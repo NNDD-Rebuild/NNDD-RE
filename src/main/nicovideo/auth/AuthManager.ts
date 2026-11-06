@@ -24,6 +24,12 @@ export interface FormLoginResult {
   blocked?: boolean;
 }
 
+/** ログイン確認 API のタイムアウト */
+const LOGIN_CHECK_TIMEOUT_MS = 10000;
+
+/** ログイン確認結果。unreachable = 通信不能 (オフライン/タイムアウト/5xx) でセッション状態は不明 */
+export type LoginState = 'ok' | 'expired' | 'unreachable';
+
 /** サイレント自動再ログイン (隠しウィンドウ) のタイムアウト */
 const SILENT_RELOGIN_TIMEOUT_MS = 15000;
 
@@ -67,14 +73,28 @@ export class AuthManager {
    * ここで受け取る Set-Cookie は破棄しない (user_session 延長の恩恵を受ける)。
    */
   static async checkLoggedIn(): Promise<boolean> {
+    return (await this.checkLoginState()) === 'ok';
+  }
+
+  /**
+   * ログイン状態を3値で返す。通信エラー・タイムアウト・認証以外のステータス (5xx 等) は
+   * 'unreachable' とし、セッション切れ ('expired': Cookie なし / 401 / 403) と区別する。
+   * オフライン時に「セッション切れ」と誤判定して再ログインを試みないために使う。
+   */
+  static async checkLoginState(): Promise<LoginState> {
     const ctx = NicoContext.get();
-    if (!(await ctx.isLoggedIn())) return false;
+    if (!(await ctx.isLoggedIn())) return 'expired';
     try {
-      const res = await ctx.http.fetch(NicoEndpoint.myMylists());
-      return res.status === 200;
+      const res = await ctx.http.fetch(NicoEndpoint.myMylists(), {
+        timeoutMs: LOGIN_CHECK_TIMEOUT_MS
+      });
+      if (res.status === 200) return 'ok';
+      if (res.status === 401 || res.status === 403) return 'expired';
+      log.warn(`checkLoginState: unexpected status ${res.status}`);
+      return 'unreachable';
     } catch (e) {
-      log.warn('checkLoggedIn failed:', e);
-      return false;
+      log.warn('checkLoginState failed:', e);
+      return 'unreachable';
     }
   }
 
@@ -263,7 +283,11 @@ export class AuthManager {
   }
 
   private static async doAutoRelogin(): Promise<AutoReloginResult> {
-    if (await this.checkLoggedIn()) return { ok: true };
+    const state = await this.checkLoginState();
+    if (state === 'ok') return { ok: true };
+    if (state === 'unreachable') {
+      return { ok: false, error: 'ニコニコに接続できません。ネットワークを確認してください' };
+    }
 
     const saved = this.getSavedCredentials();
     if (!saved) return { ok: false, noCredentials: true };

@@ -110,8 +110,10 @@ export function startSessionCheck(ctx: IpcHandlerContext): void {
     void (async (): Promise<void> => {
       if (AuthManager.isLoggedOut) return;
       try {
-        const ok = await AuthManager.checkLoggedIn();
-        if (ok) {
+        const state = await AuthManager.checkLoginState();
+        // 通信不能 (オフライン等) ではセッション状態が不明。期限切れ扱いで再ログインや通知を出さない
+        if (state === 'unreachable') return;
+        if (state === 'ok') {
           // プレミアム加入/解約やニックネーム変更を反映
           await AccountManager.refreshActiveProfile();
           return;
