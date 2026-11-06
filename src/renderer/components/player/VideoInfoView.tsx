@@ -408,6 +408,7 @@ export function VideoInfoView({
         ) : tab === 'comments' ? (
           <CommentList
             comments={comments}
+            myUserId={watch?.viewerId}
             ngList={ngList}
             onSeek={handleSeek}
             currentTimeMs={currentTimeMs}

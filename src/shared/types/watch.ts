@@ -57,6 +57,10 @@ export interface WatchPageInfo {
   isEncrypted: boolean;
   /** エコノミーかどうか */
   isEconomy: boolean;
+  /** 視聴者がプレミアム会員か。watch API の viewer.isPremium (未ログイン・取得経路で不明なら undefined) */
+  viewerIsPremium?: boolean;
+  /** 視聴者のユーザーID。watch API の viewer.id (未ログイン・不明なら undefined)。自分のコメントの判定に使う */
+  viewerId?: string;
   /** 視聴権限が足りないときの理由。API が理由を返さない取得経路では null */
   accessRestriction: WatchAccessRestriction | null;
   /** コメントスレッド情報 */

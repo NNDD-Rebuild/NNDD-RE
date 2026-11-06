@@ -568,7 +568,7 @@ export interface NicoWatchV4Data {
   /** 視聴に必要な会員種別・課金の区分 */
   payment?: NicoWatchPaymentNode | null;
   /** 視聴者自身の情報 (会員種別のみ使う) */
-  viewer?: { isPremium?: unknown } | null;
+  viewer?: { id?: unknown; isPremium?: unknown } | null;
   /** 視聴できる理由。`PURELY` は制限なし、`PAYMENT_PREVIEW_SUPPORTED` は購入/会員でないためプレビューのみ */
   okReason?: unknown;
   lazy?: { authKey?: unknown };

@@ -1,5 +1,5 @@
-import type { NNDDREComment, WatchPageInfo } from '@shared/types';
-import { NicoEndpoint } from '@shared/constants';
+import { VIDEO_COMMENT_MAX_LENGTH, type NNDDREComment, type PostVideoCommentRequest, type PostVideoCommentResult, type WatchPageInfo } from '@shared/types';
+import { NicoEndpoint, NicoHeaders, NicoApi } from '@shared/constants';
 import { NicoContext } from '../NicoContext';
 import { NicoApiError } from '../NicoHttp';
 import { CommentCommandParser } from './CommentCommandParser';
@@ -127,6 +127,66 @@ export class CommentClient {
       }
     }
     return out;
+  }
+
+  /**
+   * コメント投稿 (要ログイン)。実機で採取した手順 (2026-11-03):
+   *   1. GET nvapi /v1/comment/keys/post?threadId=… で postKey を取る
+   *   2. POST {commentServer}/v1/threads/{threadId}/comments に { videoId, commands, body, vposMs, postKey } を送る
+   * 成功は 201 + { data: { id, no, shouldRefreshKey } }。ブラウザ版は text/plain で送るが、application/json でも通る
+   * (逆に text/plain + X-Client-OS-Type を付けた再現は 400 INVALID_PARAMETER になった)。匿名投稿はコマンド "184" で表す。
+   * 会員種別によるコマンドの可否はここでは見ない (一般会員のプレミアムカラーはサーバーが 201 で受け付けるが、
+   * 色が反映されるかは未確認)。呼び出し側が UI で制限する。
+   */
+  static async postComment(
+    watch: WatchPageInfo,
+    req: PostVideoCommentRequest
+  ): Promise<PostVideoCommentResult> {
+    const body = req.body.trim();
+    if (!body) throw new Error('コメントが空です');
+    if ([...body].length > VIDEO_COMMENT_MAX_LENGTH) {
+      throw new Error(`コメントは ${VIDEO_COMMENT_MAX_LENGTH} 文字までです`);
+    }
+    const http = NicoContext.get().http;
+    if (!(await NicoContext.get().isLoggedIn())) throw new Error('コメント投稿にはログインが必要です');
+
+    const normalizeFork = (fork: string | number): string => String(fork) === '0' ? 'main' : String(fork);
+    const threadId =
+      watch.nvCommentParams?.targets.find((t) => t.fork === 'main')?.id ??
+      watch.commentThreads.find((t) => normalizeFork(t.fork) === 'main')?.id;
+    if (!threadId) throw new Error('コメントスレッドが見つかりません');
+
+    const frontendHeaders = {
+      'X-Frontend-Id': NicoHeaders.X_FRONTEND_ID,
+      'X-Frontend-Version': NicoHeaders.X_FRONTEND_VERSION,
+      'X-Niconico-Language': NicoHeaders.X_NICONICO_LANGUAGE,
+      Origin: NicoApi.WWW_BASE,
+      'X-Request-With': NicoApi.WWW_BASE
+    };
+    const key = await http.getJson<{ data?: { postKey?: string; challenge?: { isRequired?: boolean } } }>(
+      NicoEndpoint.commentPostKey(threadId),
+      { headers: frontendHeaders }
+    );
+    const postKey = key.data?.postKey;
+    if (!postKey) throw new Error('postKey を取得できませんでした');
+    if (key.data?.challenge?.isRequired) throw new Error('追加の認証 (challenge) が必要なため投稿できません');
+
+    // 184 は匿名投稿の指定。外すと投稿者の ID がコメントに紐付く (既定は匿名)
+    const commands = req.commands.filter((c) => c && c !== '184');
+    if (req.anonymous !== false) commands.push('184');
+    log.verbose(`post comment: video=${watch.videoId} thread=${threadId} commands=${commands.join(' ')} premium=${watch.viewerIsPremium}`);
+    const res = await http.postJson<{ data?: { id?: string; no?: number } }>(
+      NicoEndpoint.commentPost(watch.commentServerUrl, threadId),
+      { videoId: watch.videoId, commands, body, vposMs: Math.max(0, Math.round(req.vposMs)), postKey },
+      {
+        headers: {
+          'X-Frontend-Id': NicoHeaders.X_FRONTEND_ID,
+          'X-Frontend-Version': NicoHeaders.X_FRONTEND_VERSION,
+          Origin: NicoApi.WWW_BASE
+        }
+      }
+    );
+    return { id: String(res.data?.id ?? ''), no: Number(res.data?.no ?? 0) };
   }
 
   /**

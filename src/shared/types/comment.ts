@@ -51,6 +51,8 @@ export interface NNDDREComment {
   isPremium: boolean;
   /** 匿名投稿か */
   isAnonymity: boolean;
+  /** 自分がこのセッションで投稿したコメント (184 でも枠で囲むための目印。サーバーから取得したコメントには付かない) */
+  isMine?: boolean;
   /** 表示するかどうか (NGリスト等で操作) */
   isShow: boolean;
   /** サイズコマンド (BIG/MEDIUM/SMALL) */
@@ -148,4 +150,40 @@ export type NgListItemTypeValue =
 export interface NgListItem {
   type: NgListItemTypeValue;
   value: string;
+}
+
+/** 動画コメント投稿のリクエスト (レンダラー → main) */
+export interface PostVideoCommentRequest {
+  /** 本文 (最大 VIDEO_COMMENT_MAX_LENGTH 文字) */
+  body: string;
+  /** 動画位置 (ミリ秒) */
+  vposMs: number;
+  /** コマンド (色・サイズ・位置・フォント・その他)。184 はここに含めず anonymous で指定する (含まれていても無視) */
+  commands: string[];
+  /** 匿名 (184) で投稿するか。未指定は true (ブラウザ版の既定と同じ) */
+  anonymous?: boolean;
+}
+
+/** 動画コメント投稿の結果 */
+export interface PostVideoCommentResult {
+  id: string;
+  no: number;
+}
+
+/** 動画コメントの最大文字数 (一般・プレミアムとも。ブラウザ版の入力欄の maxlength で確認) */
+export const VIDEO_COMMENT_MAX_LENGTH = 75;
+
+/** 投稿 UI で選べるサイズ・位置 */
+export const PostableSizes = ['big', 'medium', 'small'] as const;
+export const PostablePositions = ['ue', 'naka', 'shita'] as const;
+export const PostableFonts = ['defont', 'gothic', 'mincho'] as const;
+/** コマンド欄の最大文字数 (ブラウザ版の入力欄の maxlength) */
+export const COMMENT_COMMAND_MAX_LENGTH = 64;
+
+/** 自由入力のコマンド文字列を、空白区切りのトークン配列にする。使えない文字を含むトークンは捨てる */
+export function parseCommandInput(input: string): string[] {
+  return input
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0 && t.length <= 32 && /^[A-Za-z0-9_#:@.\-]+$/.test(t));
 }

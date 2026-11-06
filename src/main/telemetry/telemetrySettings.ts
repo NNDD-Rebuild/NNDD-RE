@@ -63,6 +63,7 @@ const GROUPS: Record<string, readonly Entry[]> = {
     ['player.openVideoLinkInPlayer', 'bool'],
     ['player.resumePlayback', 'bool'],
     ['player.controlsAlwaysVisible', 'bool'],
+    ['player.showCommentPostBar', 'bool'],
     ['player.autoNextFolder', 'bool'],
     ['player.controlUiSize', { enum: ['small', 'normal', 'large'] }],
     ['player.jumpCommand', { enum: ['ask', 'auto', 'off'] }]

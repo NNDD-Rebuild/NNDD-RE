@@ -140,6 +140,7 @@ export const IpcChannel = {
   // 動画
   VIDEO_GET_WATCH_INFO: 'nndd:video:getWatchInfo',
   VIDEO_GET_COMMENTS: 'nndd:video:getComments',
+  VIDEO_POST_COMMENT: 'nndd:video:postComment',
   VIDEO_GET_RELATED: 'nndd:video:getRelated',
   VIDEO_OPEN_PLAYER: 'nndd:video:openPlayer',
   /** 「動画を開く」でユーザーが指定した任意の場所のファイルを再生する */

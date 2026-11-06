@@ -477,7 +477,7 @@ export function CommentList({
             {rowsSlice.map((c) => {
               const isActive = c === activeComment;
               const isNg = isNgComment(c);
-              const isMine = !!myUserId && !c.isAnonymity && c.userId === myUserId;
+              const isMine = c.isMine === true || (!!myUserId && !c.isAnonymity && c.userId === myUserId);
               return (
                 <tr
                   key={`${c.thread}-${c.fork ?? ''}-${c.no}`}

@@ -259,6 +259,8 @@ export interface NnddConfig {
      * フルスクリーン時の自動非表示挙動には影響しない。
      */
     controlsAlwaysVisible: boolean;
+    /** 再生画面の下部にコメント投稿欄を表示する (プレイヤーの「コメント投稿」ボタンでも切り替え) */
+    showCommentPostBar: boolean;
     /** ローカル再生時、同じフォルダの次の動画を自動で連続再生する (プレイヤーのチェックボックスで切り替え) */
     autoNextFolder: boolean;
     /** 過去ログ (過去コメント) の同時描画件数の上限。0 = 無制限 */
@@ -544,6 +546,7 @@ const DEFAULTS: NnddConfig = {
     resumePlayback: false,
     jumpCommand: 'ask',
     controlsAlwaysVisible: true,
+    showCommentPostBar: true,
     autoNextFolder: false,
     pastCommentMaxCount: 0,
     ngUpEnabled: true,

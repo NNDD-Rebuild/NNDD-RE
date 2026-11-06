@@ -134,11 +134,11 @@ export class CommentRenderer {
   }
 
   private isMine(c: NNDDREComment): boolean {
+    if (c.isMine) return true;
     return this.myUserId !== null && !c.isAnonymity && c.userId === this.myUserId;
   }
 
   private rememberMine(comments: NNDDREComment[]): void {
-    if (this.myUserId === null) return;
     for (const c of comments) {
       if (this.isMine(c)) this.mineKeys.add(CommentRenderer.mineKey(c.no, Math.floor(c.vposMs / 10)));
     }

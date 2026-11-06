@@ -22,6 +22,18 @@ export interface CommentOverlayHandle {
   hitTest: (clientX: number, clientY: number) => NNDDREComment | null;
 }
 
+/** この時刻 (ms) までは、枠のリサイズ後のコメント再構築を先送りする */
+let resizeHoldUntil = 0;
+
+/**
+ * 一時的に枠の大きさが揺れると分かっている操作 (投稿欄の表示切替で、レイアウト変更とウィンドウの縦幅変更が
+ * 少し遅れて起きる等) の前に呼ぶ。その間のリサイズでコメントを再構築せず、落ち着いた後の大きさで判断する。
+ * 最終的な大きさが変わらなければ再構築は起きない。
+ */
+export function holdCommentResize(ms: number): void {
+  resizeHoldUntil = Math.max(resizeHoldUntil, Date.now() + ms);
+}
+
 interface Props {
   /** 同期する <video> 要素 */
   videoRef: React.RefObject<HTMLVideoElement>;
@@ -33,6 +45,8 @@ interface Props {
   config?: Partial<CommentRenderConfig>;
   /** クリック透過 (デフォルト true) */
   passThrough?: boolean;
+  /** 自分のユーザーID。一致する (非184の) コメントを黄色い枠で囲む */
+  myUserId?: string;
 }
 
 /**
@@ -41,7 +55,7 @@ interface Props {
  */
 export const CommentOverlay = forwardRef<CommentOverlayHandle, Props>(
   function CommentOverlay(
-    { videoRef, comments, ngList, config, passThrough = true },
+    { videoRef, comments, ngList, config, passThrough = true, myUserId },
     ref
   ) {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -57,6 +71,7 @@ export const CommentOverlay = forwardRef<CommentOverlayHandle, Props>(
         ...config,
         ...(ngList ? { ngList } : {})
       });
+      renderer.setMyUserId(myUserId ?? null);
       renderer.setComments(comments);
       rendererRef.current = renderer;
 
@@ -113,10 +128,17 @@ export const CommentOverlay = forwardRef<CommentOverlayHandle, Props>(
         } else {
           // リサイズをデバウンス: 100ms 静止後に rebuild
           if (resizeTimer !== null) window.clearTimeout(resizeTimer);
-          resizeTimer = window.setTimeout(() => {
+          const apply = (): void => {
             resizeTimer = null;
-            renderer.onResize(rect.width, rect.height);
-          }, 100);
+            const wait = resizeHoldUntil - Date.now();
+            if (wait > 0) {
+              resizeTimer = window.setTimeout(apply, wait + 50);
+              return;
+            }
+            const cur = container.getBoundingClientRect();
+            renderer.onResize(cur.width || rect.width, cur.height || rect.height);
+          };
+          resizeTimer = window.setTimeout(apply, 100);
         }
       };
 
@@ -153,6 +175,10 @@ export const CommentOverlay = forwardRef<CommentOverlayHandle, Props>(
     useEffect(() => {
       rendererRef.current?.setComments(comments);
     }, [comments]);
+
+    useEffect(() => {
+      rendererRef.current?.setMyUserId(myUserId ?? null);
+    }, [myUserId]);
 
     // 設定/NG更新
     useEffect(() => {

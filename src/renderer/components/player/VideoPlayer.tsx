@@ -31,6 +31,8 @@ interface Props {
   onVideoClick?: () => void;
   /** 流れているコメントの上で右クリックされたとき (座標は clientX/Y) */
   onCommentContextMenu?: (comment: NNDDREComment, x: number, y: number) => void;
+  /** 自分のユーザーID。自分の (非184の) コメントを黄色い枠で囲む */
+  myUserId?: string;
 }
 
 export interface VideoPlayerHandle {
@@ -54,6 +56,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
   isHls,
   comments,
   commentConfig,
+  myUserId,
   loading,
   videoRefCallback,
   pendingSeekRef,
@@ -457,6 +460,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
         videoRef={videoRef}
         comments={comments}
         config={commentConfig}
+        myUserId={myUserId}
       />
       {(loading || error) && (
         <div className="absolute inset-0 flex items-center justify-center text-white bg-black/70 text-sm">

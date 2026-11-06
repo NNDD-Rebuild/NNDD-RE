@@ -138,6 +138,8 @@ export class WatchPageParser {
       isDownloadable: videoNodeDownloadable,
       isEncrypted: this.detectIsEncrypted(mediaNode),
       isEconomy: false,
+      viewerIsPremium: typeof data.viewer?.isPremium === 'boolean' ? data.viewer.isPremium : undefined,
+      viewerId: data.viewer?.id != null ? String(data.viewer.id) : this.uidFromThreadKey(threadKey),
       accessRestriction: this.detectAccessRestriction(data, videoNodeDownloadable),
       commentThreads,
       userKey,
@@ -157,6 +159,18 @@ export class WatchPageParser {
       actionTrackId,
       guestFetched: false
     };
+  }
+
+  /** threadKey (JWT) のペイロードにある uid。viewer.id が取れないときの代替 */
+  private static uidFromThreadKey(threadKey: string | null | undefined): string | undefined {
+    try {
+      const payload = threadKey?.split('.')[1];
+      if (!payload) return undefined;
+      const uid = (JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as { uid?: unknown }).uid;
+      return uid != null && String(uid) !== '' ? String(uid) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**

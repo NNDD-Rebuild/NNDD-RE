@@ -174,6 +174,11 @@ export const NicoEndpoint = {
   /** コメントサーバーのスレッド取得 (serverUrl は動画ごとに watch 情報から得る) */
   commentThreads: (serverUrl: string) => `${serverUrl.replace(/\/$/, '')}/v1/threads`,
 
+  /** コメント投稿用の postKey 取得 (GET) */
+  commentPostKey: (threadId: string) => `${NicoApi.NVAPI_BASE}/v1/comment/keys/post?threadId=${enc(threadId)}&pc=1`,
+  /** コメント投稿 (POST) */
+  commentPost: (serverUrl: string, threadId: string) => `${serverUrl.replace(/\/$/, '')}/v1/threads/${enc(threadId)}/comments?pc=1`,
+
   /** 検索 (スナップショット形式、日次更新) */
   searchSnapshot: (query: Query) =>
     `${NicoApi.SEARCH_SNAPSHOT_BASE}/api/v2/snapshot/video/contents/search?${query}`,

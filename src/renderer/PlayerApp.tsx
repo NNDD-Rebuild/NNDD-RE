@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { NNDDREComment, WatchPageInfo, DomandStreamCandidate, NicowariContent } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { buildLocalUrl, isLocalMediaUrl } from '@shared/constants';
@@ -10,6 +11,8 @@ import { HistoryBlockedDialog } from './components/player/HistoryBlockedDialog';
 import { NicowariBanner } from './components/player/NicowariBanner';
 import { JumpConfirmDialog } from './components/player/JumpConfirmDialog';
 import { ensureCommandResolved } from './util/commentCommands';
+import { CommentPostBar } from './components/player/CommentPostBar';
+import { holdCommentResize } from './components/player/CommentOverlay';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useConfig } from './hooks/useConfig';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
@@ -158,6 +161,9 @@ export default function PlayerApp(): JSX.Element {
 
   const [defaultQuality] = useConfig<'highest' | number>('player.defaultQuality', 'highest');
   const [controlsAlwaysVisible] = useConfig<boolean>('player.controlsAlwaysVisible', true);
+  const [showPostBar, setShowPostBar] = useConfig<boolean>('player.showCommentPostBar', true);
+  /** ライブラリ以外 (ランキング等) から開いた DL 済み動画で、投稿に使うオンライン側の動画情報 */
+  const [localPostWatch, setLocalPostWatch] = useState<WatchPageInfo | null>(null);
   const [repeat, setRepeat] = useConfig<boolean>('player.repeat', false);
   const repeatRef = useRef(repeat);
   repeatRef.current = repeat;
@@ -464,6 +470,7 @@ export default function PlayerApp(): JSX.Element {
   ): Promise<void> => {
     setIsLocal(true);
     setWatch(null);
+    setLocalPostWatch(null);
     setPastComments([]);
     setShowPastComments(false);
     setLocalCommentXmlPath(files?.commentXml);
@@ -552,6 +559,8 @@ export default function PlayerApp(): JSX.Element {
       window.nndd
         .invoke<WatchPageInfo | null>(window.nndd.channels.VIDEO_GET_WATCH_INFO, guessId)
         .then((online) => {
+          // ライブラリ以外から開いたときは、オンラインの動画情報でコメントを投稿できるようにする
+          if (noFolderPlaylist && online) setLocalPostWatch(online);
           if (online?.series) {
             setWatch((prev) => {
               if (prev) return { ...prev, series: online.series };
@@ -562,6 +571,136 @@ export default function PlayerApp(): JSX.Element {
         .catch(() => {});
     }
   };
+
+  /** コメント投稿に使う動画情報。ストリーミングは watch、ライブラリ以外から開いた DL 済み動画はオンライン側の情報 */
+  const postWatch = isLocal ? localPostWatch : watch;
+  const canPostComment = !!postWatch && postWatch.commentThreads.length > 0;
+  const viewerId = postWatch?.viewerId ?? watch?.viewerId;
+
+  // 投稿欄を切り替えたとき、映像の大きさが変わらないよう投稿欄の高さ分だけウィンドウの縦幅も増減する
+  // (全画面・最大化中は main 側で何もしない)。動画の読み込み時は VideoPlayer が映像の比に合わせるので対象外
+  const postBarRef = useRef<HTMLDivElement>(null);
+  /** 映像エリア。切り替え中は高さを固定して、映像が上下に動かないようにする */
+  const videoAreaRef = useRef<HTMLDivElement>(null);
+  /** 操作バー全体 (投稿欄を含む)。切り替え中はウィンドウ下端に固定して、UI が再配置されて見えないようにする */
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const videoAreaHeightRef = useRef(0);
+  const videoAreaFrozenRef = useRef(false);
+  useEffect(() => {
+    const el = videoAreaRef.current;
+    if (!el) return;
+    videoAreaHeightRef.current = el.getBoundingClientRect().height;
+    const ro = new ResizeObserver(() => {
+      if (!videoAreaFrozenRef.current) videoAreaHeightRef.current = el.getBoundingClientRect().height;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [audioOnly]);
+  const postBarHeightRef = useRef(0);
+  /**
+   * 実際に画面へ出している投稿欄の状態。設定 (showPostBar) の切り替えに合わせて、
+   * ウィンドウの縦幅変更と同じタイミングで出し入れする
+   */
+  const [barShown, setBarShown] = useState(showPostBar);
+  const barBusyRef = useRef(false);
+  /** 切り替えが終わったことを知らせ、その間に重ねて切り替えられていた分の続きを動かす */
+  const [barSettled, setBarSettled] = useState(0);
+  useLayoutEffect(() => {
+    const measured = postBarRef.current?.offsetHeight ?? 0;
+    if (measured > 0) postBarHeightRef.current = measured;
+  });
+  useEffect(() => {
+    if (showPostBar === barShown || barBusyRef.current) return;
+    const h = postBarHeightRef.current;
+    const area = videoAreaRef.current;
+    const frozenH = videoAreaHeightRef.current;
+    // 投稿できない・高さが未測定・映像エリアが無いときは、ウィンドウを動かさず切り替えるだけ
+    if (!canPostComment || h <= 0 || !area || frozenH <= 0) {
+      setBarShown(showPostBar);
+      return;
+    }
+    const target = showPostBar;
+    barBusyRef.current = true;
+    // 切り替え中は映像エリアの高さを固定して映像を動かさず、操作バーはウィンドウ下端に固定する
+    // (ウィンドウの縦幅が変わっても、各 UI が下端に付いたまま動き、再配置されて見えない)。コメントも再構築させない
+    const controls = controlsRef.current;
+    videoAreaFrozenRef.current = true;
+    area.style.flex = 'none';
+    area.style.height = `${frozenH}px`;
+    if (controls) {
+      controls.style.position = 'absolute';
+      controls.style.left = '0';
+      controls.style.right = '0';
+      controls.style.bottom = '0';
+    }
+    holdCommentResize(800);
+    const controlsH0 = controls?.getBoundingClientRect().height ?? 0;
+    const adjustHeight = (delta: number): Promise<number> =>
+      window.nndd.invoke<number>(window.nndd.channels.PLAYER_WINDOW_ADJUST_HEIGHT, delta);
+    // 投稿欄が実際に増減させた操作バーの高さ (offsetHeight の丸めや UI 拡大 (zoom) のぶん h とずれることがある)
+    const measuredDelta = (): number => {
+      if (!controls) return target ? h : -h;
+      const d = Math.round(controls.getBoundingClientRect().height - controlsH0);
+      return d !== 0 && d > 0 === target ? d : target ? h : -h;
+    };
+    const afterTwoFrames = (): Promise<void> =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    let job: Promise<void>;
+    if (target) {
+      // 出すときは先にウィンドウを伸ばし、伸びた分 (映像エリアと下端に固定した操作バーの間の隙間) に投稿欄を入れる。
+      // 投稿欄を先に出すと、ウィンドウが伸びるまでの間、投稿欄が映像の下端に重なって見えてちらつく
+      const inner0 = window.innerHeight;
+      job = adjustHeight(h)
+        .then(
+          () =>
+            new Promise<void>((resolve) => {
+              const done = (): void => {
+                window.removeEventListener('resize', done);
+                window.clearTimeout(timer);
+                resolve();
+              };
+              const timer = window.setTimeout(done, 150);
+              if (window.innerHeight !== inner0) done();
+              else window.addEventListener('resize', done);
+            })
+        )
+        .then(() => {
+          // 縦幅の変更が届いたのと同じフレームで投稿欄を出し、隙間が見えないようにする
+          flushSync(() => setBarShown(true));
+          return afterTwoFrames();
+        })
+        .then(async () => {
+          // 実際の高さが h とずれていれば、その差だけ追加で合わせる
+          const diff = measuredDelta() - h;
+          if (diff !== 0) await adjustHeight(diff);
+        });
+    } else {
+      // 隠すときは先に投稿欄を消す。映像エリアとの間にできる隙間は、ウィンドウの縦幅が追いついて解消する
+      setBarShown(false);
+      job = afterTwoFrames().then(async () => {
+        await adjustHeight(measuredDelta());
+      });
+    }
+    job
+      .catch(() => {})
+      .finally(() => {
+        // 縦幅変更と投稿欄の出し入れがレンダラーの表示に届くのを少し待ってから固定を外す
+        window.setTimeout(() => {
+          area.style.flex = '';
+          area.style.height = '';
+          if (controls) {
+            controls.style.position = '';
+            controls.style.left = '';
+            controls.style.right = '';
+            controls.style.bottom = '';
+          }
+          videoAreaFrozenRef.current = false;
+          videoAreaHeightRef.current = area.getBoundingClientRect().height;
+          barBusyRef.current = false;
+          setBarSettled((n) => n + 1);
+        }, 200);
+      });
+  }, [showPostBar, barShown, canPostComment, barSettled]);
 
   useWatchHistory({ currentVideoId, watch, video, playInfoRef });
   useDiscordPresence({ video, src, playInfoRef });
@@ -759,6 +898,7 @@ export default function PlayerApp(): JSX.Element {
               <NicowariBanner content={activeNicowari} video={video} onEnd={endNicowari} />
             )}
             <div
+              ref={videoAreaRef}
               className="flex-1 relative min-h-0"
               onDoubleClick={toggleFullscreen}
             >
@@ -786,6 +926,7 @@ export default function PlayerApp(): JSX.Element {
                   isHls={isHls}
                   comments={renderedComments}
                   commentConfig={commentConfig}
+                  myUserId={viewerId}
                   ref={videoPlayerRef}
                   videoRefCallback={setVideoWithRef}
                   onPipChange={setPipActive}
@@ -806,6 +947,7 @@ export default function PlayerApp(): JSX.Element {
               )}
             </div>
             <div
+              ref={controlsRef}
               className={[
                 'transition-opacity duration-200',
                 isFullscreen
@@ -816,7 +958,7 @@ export default function PlayerApp(): JSX.Element {
                   : 'opacity-0 pointer-events-none'
               ].join(' ')}
             >
-              {((commentListDisplay === 'window' && !isWebPlayer) || (isLocal && folderVideos.length > 1)) && (
+              {((commentListDisplay === 'window' && !isWebPlayer) || (isLocal && folderVideos.length > 1) || canPostComment) && (
                 <div
                   className={[
                     'absolute right-0 bottom-full transition-opacity duration-200',
@@ -835,6 +977,15 @@ export default function PlayerApp(): JSX.Element {
                         フォルダ連続再生
                       </label>
                     )}
+                    {canPostComment && (
+                      <button
+                        onClick={() => setShowPostBar(!showPostBar)}
+                        title="コメント投稿欄の表示を切り替える"
+                        className={`text-xs px-2 py-0.5 rounded border ${showPostBar ? 'border-nndd-accent text-nndd-text' : 'border-nndd-border text-nndd-subtext hover:text-nndd-text'}`}
+                      >
+                        ✏ コメント投稿
+                      </button>
+                    )}
                     {commentListDisplay === 'window' && !isWebPlayer && (
                       <button
                         onClick={openCommentWindow}
@@ -844,6 +995,15 @@ export default function PlayerApp(): JSX.Element {
                       </button>
                     )}
                   </div>
+                </div>
+              )}
+              {canPostComment && barShown && postWatch && (
+                <div ref={postBarRef}>
+                  <CommentPostBar
+                    watch={postWatch}
+                    video={video}
+                    onPosted={(c) => setComments((prev) => [...prev, ensureCommandResolved(c)])}
+                  />
                 </div>
               )}
               <VideoController

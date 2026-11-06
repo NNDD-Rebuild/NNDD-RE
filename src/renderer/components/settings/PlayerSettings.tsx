@@ -111,6 +111,7 @@ export function PlayerSettings(): JSX.Element {
     false
   );
   const [jumpCommand, setJumpCommand] = useConfig<'ask' | 'auto' | 'off'>('player.jumpCommand', 'ask');
+  const [showCommentPostBar, setShowCommentPostBar] = useConfig<boolean>('player.showCommentPostBar', true);
   const [controlsAlwaysVisible, setControlsAlwaysVisible] = useConfig<boolean>(
     'player.controlsAlwaysVisible',
     true
@@ -331,6 +332,12 @@ export function PlayerSettings(): JSX.Element {
             ]}
           />
         </Row>
+        <CheckRow
+          checked={showCommentPostBar}
+          onChange={setShowCommentPostBar}
+          label="コメント投稿欄を表示"
+          hint="ニコニコ動画の再生時 (ライブラリ以外から開いたダウンロード済み動画を含む) に、コメント投稿欄を出す。プレイヤー上のボタンでも切り替えられる"
+        />
         <CheckRow
           checked={controlsAlwaysVisible}
           onChange={setControlsAlwaysVisible}

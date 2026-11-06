@@ -1,6 +1,6 @@
 import { ipcMain, BrowserWindow } from 'electron';
 import { IpcChannel } from '@shared/types';
-import type { NgListItem, NNDDREComment, WatchPageInfo } from '@shared/types';
+import type { NgListItem, NNDDREComment, PostVideoCommentRequest, WatchPageInfo } from '@shared/types';
 import { getConfigStore } from '../../config/ConfigStore';
 import { WatchInfoHandler, CommentClient, CommentXmlReader, CommentDiffUpdater, NicoContext } from '../../nicovideo';
 import { mergeNgWithServer, pushNgAdd, pushNgRemove } from '../../nicovideo/ng/NgServerSync';
@@ -25,6 +25,10 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
     const watch = watchInfo ?? await WatchInfoHandler.fetchWatchInfo(videoId);
     return CommentClient.fetchComments(watch);
   });
+
+  ipcMain.handle(IpcChannel.VIDEO_POST_COMMENT, async (_e, watch: WatchPageInfo, req: PostVideoCommentRequest) =>
+    CommentClient.postComment(watch, req)
+  );
 
   // --- NGリスト ---
   ipcMain.handle(IpcChannel.NG_LIST_COMMENT, () =>
