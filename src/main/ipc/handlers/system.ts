@@ -11,6 +11,7 @@ import {
 import { listLogUploads } from '../../util/LogExportHistory';
 import { ConnectionDiag } from '../../nicovideo';
 import { NicoContext } from '../../nicovideo/NicoContext';
+import { openLink, openInAppBrowser } from '../../util/ExternalLinkOpener';
 import { MaintenanceMonitor } from '../../nicovideo/MaintenanceMonitor';
 import { YtDlpStreamer } from '../../nicovideo/video/YtDlpStreamer';
 import { BinaryInstaller } from '../../util/BinaryInstaller';
@@ -87,21 +88,9 @@ export function registerSystemHandlers(ctx: IpcHandlerContext): void {
   );
 
   ipcMain.handle(IpcChannel.SYS_OPEN_PATH, async (_e, p: string) => {
-    // http(s) URL は openPath (ローカルファイル用) に渡すとネイティブ層で不正動作するため openExternal で開く
+    // http(s) URL は openPath (ローカルファイル用) に渡すとネイティブ層で不正動作するため openLink で開く
     if (/^https?:\/\//i.test(p)) {
-      // Linuxでは既定ブラウザ (xdg-open) が存在しない環境で shell.openExternal を呼ぶと
-      // ネイティブクラッシュすることがあるため、事前に存在確認する
-      if (process.platform === 'linux') {
-        const { execFile } = await import('node:child_process');
-        const hasXdgOpen = await new Promise<boolean>((resolve) => {
-          execFile('which', ['xdg-open'], (err) => resolve(!err));
-        });
-        if (!hasXdgOpen) {
-          log.warn('xdg-open が見つからないため外部リンクを開けません:', p);
-          return '';
-        }
-      }
-      await shell.openExternal(p);
+      await openLink(p);
       return '';
     }
     return shell.openPath(p);
@@ -109,23 +98,20 @@ export function registerSystemHandlers(ctx: IpcHandlerContext): void {
 
   // --- 内蔵ブラウザウィンドウで開く ---
   ipcMain.handle(IpcChannel.SYS_OPEN_IN_BROWSER, (_e, url: string) => {
-    const browserWin = new BrowserWindow({
-      width: 960,
-      height: 720,
-      title: url,
-      autoHideMenuBar: true,
-      webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-        sandbox: true
-      }
-    });
     if (url.startsWith('file://') || url.startsWith('/') || /^[A-Za-z]:[/\\]/.test(url)) {
+      // ローカルファイルは Cookie 共有不要
+      const browserWin = new BrowserWindow({
+        width: 960,
+        height: 720,
+        title: url,
+        autoHideMenuBar: true,
+        webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
+      });
       void browserWin.loadURL(`file:///${url.replace(/\\/g, '/').replace(/^\/+/, '')}`);
-    } else {
-      void browserWin.loadURL(url);
+      browserWin.show();
+      return true;
     }
-    browserWin.show();
+    void openInAppBrowser(url);
     return true;
   });
 

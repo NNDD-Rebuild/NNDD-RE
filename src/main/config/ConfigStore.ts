@@ -94,6 +94,12 @@ export interface NnddConfig {
   hideWatchHistory: boolean;
 
   /**
+   * リンク (概要欄・コメント内URL等) をアプリ内ブラウザで開く。
+   * ログイン中は Cookie を共有する。デフォルト false (既定ブラウザで開く)。
+   */
+  openLinksInApp: boolean;
+
+  /**
    * hideWatchHistory ON時、年齢制限/センシティブ動画等でゲスト扱いのため
    * watch情報取得が失敗した場合の挙動。
    * 'ask' (デフォルト): 視聴履歴を残して再取得するか、都度ダイアログで確認する。
@@ -502,6 +508,7 @@ const DEFAULTS: NnddConfig = {
   skipCommentsOnAudioOnly: true,
   comment429RetryWaitSec: 185,
   hideWatchHistory: false,
+  openLinksInApp: false,
   sensitiveVideoHistoryPolicy: 'ask',
   cacheRoot: '',
   hideSensitiveContents: true,

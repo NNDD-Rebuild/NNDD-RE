@@ -1,6 +1,21 @@
 import { useConfig } from '@renderer/hooks/useConfig';
 import { CheckRow, Hint, RadioGroup, Section } from '../common';
 
+/** 設定 > 全般 > リンクの開き方 */
+export function LinkSection(): JSX.Element {
+  const [openLinksInApp, setOpenLinksInApp] = useConfig<boolean>('openLinksInApp', false);
+  return (
+    <Section title="リンク">
+      <CheckRow
+        checked={openLinksInApp}
+        onChange={setOpenLinksInApp}
+        label="URLをアプリ内ブラウザで開く"
+        hint="概要欄・コメント内のURLなどを既定ブラウザではなくアプリ内ブラウザで開きます。ニコニコにログイン中は、ログイン状態（Cookie）を共有します。"
+      />
+    </Section>
+  );
+}
+
 /** 設定 > 全般 > プライバシー (視聴履歴を残さない) */
 export function PrivacySection(): JSX.Element {
   const [hideWatchHistory, setHideWatchHistory] = useConfig<boolean>('hideWatchHistory', false);

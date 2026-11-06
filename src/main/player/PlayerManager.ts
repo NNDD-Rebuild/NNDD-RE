@@ -1,4 +1,5 @@
-import { BrowserWindow, screen, shell } from 'electron';
+import { BrowserWindow, screen } from 'electron';
+import { openLink } from '../util/ExternalLinkOpener';
 import path from 'node:path';
 import fs from 'node:fs';
 import { CommentWindowManager } from './CommentWindowManager';
@@ -107,7 +108,7 @@ export class PlayerManager {
     // 既定の新規ウィンドウ生成を拒否し外部ブラウザで開く。
     // about:blank 等 (Document Picture-in-Picture は Electron 非対応) は外部に渡さない。
     win.webContents.setWindowOpenHandler((details) => {
-      if (/^https?:/i.test(details.url)) void shell.openExternal(details.url);
+      if (/^https?:/i.test(details.url)) void openLink(details.url);
       return { action: 'deny' };
     });
 

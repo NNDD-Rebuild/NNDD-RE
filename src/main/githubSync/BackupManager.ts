@@ -26,6 +26,7 @@ const SYNCABLE_CONFIG_KEYS: (keyof NnddConfig)[] = [
   'downloadLiveToSubfolder',
   'comment429RetryWaitSec',
   'hideWatchHistory',
+  'openLinksInApp',
   'player',
   'httpServer',
   'remoteNndd',

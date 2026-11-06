@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, nativeTheme } from 'electron';
+import { app, BrowserWindow, nativeTheme } from 'electron';
 import { IpcChannel } from '@shared/types';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -9,6 +9,7 @@ import { registerIpcHandlers } from './ipc/registerIpc';
 import { shutdownHttpServer } from './ipc/handlers/http';
 import { createLogger, markSessionStart, setLogLevel } from './util/Logger';
 import { forwardRendererConsole } from './util/RendererConsole';
+import { openLink } from './util/ExternalLinkOpener';
 import { isHeadless } from './util/headless';
 import { NicoContext } from './nicovideo/NicoContext';
 import { AccountManager } from './nicovideo/auth/AccountManager';
@@ -144,7 +145,7 @@ function createMainWindow(): BrowserWindow {
   });
 
   win.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url);
+    void openLink(details.url);
     return { action: 'deny' };
   });
 

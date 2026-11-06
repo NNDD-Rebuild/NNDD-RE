@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
-import { BrowserWindow, screen, shell, type Session, type WebContents } from 'electron';
+import { BrowserWindow, screen, type Session, type WebContents } from 'electron';
 import path from 'node:path';
 import { is } from '@electron-toolkit/utils';
 import { IpcChannel, type LiveCommentRange, type LiveEvent, type LiveStartResult, type LivePostCommentRequest, type LivePostCommentResult } from '@shared/types';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
+import { openLink } from '../util/ExternalLinkOpener';
 import { forwardRendererConsole } from '../util/RendererConsole';
 import { getDiscordRpcManager } from '../discord/DiscordRpcManager';
 import { LiveSession, cookieMatches, type LiveStreamCookie } from '../nicovideo/live/LiveSession';
@@ -165,7 +166,7 @@ export class LivePlayerManager {
     });
 
     win.webContents.setWindowOpenHandler((details) => {
-      void shell.openExternal(details.url);
+      void openLink(details.url);
       return { action: 'deny' };
     });
     this.setupSession(win.webContents.session);

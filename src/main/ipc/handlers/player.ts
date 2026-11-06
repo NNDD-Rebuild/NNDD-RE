@@ -1,9 +1,8 @@
-import { ipcMain, BrowserWindow, WebContentsView, session, screen } from 'electron';
+import { ipcMain, BrowserWindow, WebContentsView, screen } from 'electron';
 import { IpcChannel } from '@shared/types';
 import type { DiscordActivityInfo } from '@shared/types';
-import { NICO_COOKIE_DOMAIN, NicoApi } from '@shared/constants';
 import { watchUrl } from '@shared/utils/nicoUrl';
-import { NicoContext } from '../../nicovideo/NicoContext';
+import { NICONICO_PARTITION, injectNicoCookies } from '../../util/ExternalLinkOpener';
 import { getDiscordRpcManager } from '../../discord/DiscordRpcManager';
 import { createLogger } from '../../util/Logger';
 
@@ -95,35 +94,13 @@ export function registerPlayerHandlers(): void {
       existing.view.webContents.close();
     }
     const view = new WebContentsView({
-      webPreferences: { partition: 'persist:niconico', contextIsolation: true }
+      webPreferences: { partition: NICONICO_PARTITION, contextIsolation: true }
     });
     const entry: NiconicoEntry = { view, bounds: null };
     win.contentView.addChildView(view);
 
     // NicoContext の Cookie (user_session 等) を persist:niconico session に注入してログイン状態を引き継ぐ
-    void (async (): Promise<void> => {
-      try {
-        const ctx = NicoContext.get();
-        const nicoSes = session.fromPartition('persist:niconico');
-        const cookies = await ctx.cookieStore.rawJar.getCookies(NicoApi.TOP);
-        for (const c of cookies) {
-          await nicoSes.cookies.set({
-            url: NicoApi.WWW_BASE,
-            name: c.key,
-            value: c.value,
-            domain: c.domain ?? NICO_COOKIE_DOMAIN,
-            path: c.path ?? '/',
-            secure: Boolean(c.secure),
-            httpOnly: Boolean(c.httpOnly),
-            ...(c.expires && c.expires !== 'Infinity'
-              ? { expirationDate: Math.floor((c.expires instanceof Date ? c.expires : new Date(c.expires as string)).getTime() / 1000) }
-              : {})
-          });
-        }
-      } catch (e) {
-        log.warn('PLAYER_NICONICO_INIT: cookie injection failed:', e);
-      }
-    })();
+    void injectNicoCookies();
 
     // did-finish-load 後もSPAの遅延レンダリングがあるので1.5s遅らせてリトライ開始
     view.webContents.on('did-finish-load', () => {

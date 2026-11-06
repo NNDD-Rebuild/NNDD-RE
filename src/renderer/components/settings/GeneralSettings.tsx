@@ -1,6 +1,6 @@
 import { LibraryRootSection } from './general/LibraryRootSection';
 import { LoginSection } from './general/LoginSection';
-import { PrivacySection } from './general/PrivacySections';
+import { LinkSection, PrivacySection } from './general/PrivacySections';
 import { TraySection, WindowResetSection } from './general/WindowSections';
 import { DeveloperSection } from './general/DeveloperSection';
 import { PageTitle, SettingsPage } from './common';
@@ -33,6 +33,7 @@ export function GeneralSettings({ onDeveloperModeChange }: GeneralSettingsProps)
 
       <LibraryRootSection />
       <LoginSection />
+      <LinkSection />
       <PrivacySection />
       <TraySection />
       <WindowResetSection />
