@@ -6,11 +6,13 @@ import type {
   LiveProgramInfo,
   LiveSsngUpdate,
   LiveStartResult,
+  LivePostCommentRequest,
+  LivePostCommentResult,
   LiveStatistics,
   NgListItem,
   NNDDREComment
 } from '@shared/types';
-import { NgListItemType } from '@shared/types';
+import { LIVE_COMMENT_MAX_LENGTH, NgListItemType } from '@shared/types';
 import { NicoHeaders } from '@shared/constants';
 import { NicoContext } from '../NicoContext';
 import { createLogger } from '../../util/Logger';
@@ -146,6 +148,10 @@ export class LiveSession {
   private chasePlay = false;
   /** 追っかけ再生を要求できるか (放送中・プレミアム会員) */
   private chasePlayAvailable = false;
+  private isLoggedIn = false;
+  private accountType = '';
+  /** postComment の応答待ち (postCommentResult / error が先着順に対応する) */
+  private pendingPosts: Array<{ resolve: (r: LivePostCommentResult) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }> = [];
   /** 過去コメント取得用 (タイムシフト / 追っかけ再生)。再接続しても取り直さない */
   private archiveNdgr: NdgrClient | null = null;
   /** 周辺取得用 (commentFetchMode = seek) */
@@ -180,6 +186,8 @@ export class LiveSession {
     this.isTimeshift = /\/timeshift(\?|$)/.test(page.webSocketUrl);
     // 追っかけ再生はプレミアム会員限定。program.isChasePlayEnabled は会員種別に関係なく true になるため、
     // 一般会員・未ログインで chasePlay: true を送ると NO_PERMISSION / NO_STREAM_AVAILABLE で断られる
+    this.isLoggedIn = page.isLoggedIn;
+    this.accountType = page.accountType;
     this.chasePlayAvailable = !this.isTimeshift && page.program.chasePlayEnabled && page.accountType === 'premium';
     // 追っかけ再生の HLS は 6 秒セグメントの通常 HLS で、公式プレイヤーの低遅延 (LL-HLS: 0.5 秒 part) より 10 秒前後遅れる。
     // 公式プレイヤーと同じく通常は chasePlay: false で受け、巻き戻したいときだけ setChasePlay(true) で切り替える
@@ -199,7 +207,9 @@ export class LiveSession {
       chasePlayAvailable: this.chasePlayAvailable,
       commentFetchMode: this.commentFetchMode,
       akashic: this.akashicInfo,
-      selfUserId: this.akashicInfo.account?.id
+      selfUserId: this.akashicInfo.account?.id,
+      isLoggedIn: this.isLoggedIn,
+      accountType: this.accountType
     };
   }
 
@@ -231,6 +241,55 @@ export class LiveSession {
   answerEnquete(index: number): void {
     if (!Number.isInteger(index) || index < 0) return;
     this.send({ type: 'answerEnquete', data: { answer: index } });
+  }
+
+  /**
+   * コメントを投稿する (ログイン済み・放送中のみ)。視聴 WebSocket に postComment を送り、
+   * postCommentResult (受理) か error (拒否) を待つ。実機で採取した形 (2026-11-04):
+   *   送信 { type: 'postComment', data: { text, vpos, isAnonymous, color?, size?, position? } }
+   *   応答 { type: 'postCommentResult', data: { chat: { content, mail, anonymity, restricted, modifier } } }
+   * 一般会員のブラウザ版は、使えない位置 (ue / shita)・サイズ (big)・プレミアムカラーを送信前に落とす。
+   */
+  postComment(req: LivePostCommentRequest): Promise<LivePostCommentResult> {
+    const text = req.text.trim();
+    if (!text) return Promise.reject(new Error('コメントが空です'));
+    if ([...text].length > LIVE_COMMENT_MAX_LENGTH) {
+      return Promise.reject(new Error(`コメントは ${LIVE_COMMENT_MAX_LENGTH} 文字までです`));
+    }
+    if (!this.isLoggedIn) return Promise.reject(new Error('コメント投稿にはログインが必要です'));
+    if (this.isTimeshift) return Promise.reject(new Error('タイムシフトではコメントを投稿できません'));
+    if (this.program?.status !== 'ON_AIR') return Promise.reject(new Error('放送中の番組にだけコメントを投稿できます'));
+    if (this.ws?.readyState !== WebSocket.OPEN) return Promise.reject(new Error('番組に接続していないため投稿できません'));
+    const premium = this.accountType === 'premium';
+    const data: Record<string, unknown> = {
+      text,
+      vpos: Math.max(0, Math.round(req.vpos)),
+      isAnonymous: req.anonymous !== false
+    };
+    if (req.color && (premium || !/2$|^(niconicowhite|truered|passionorange|madyellow|elementalgreen|marineblue|noblevioletbound)$/.test(req.color))) data.color = req.color;
+    if (req.size && (premium || req.size !== 'big')) data.size = req.size;
+    if (req.position && (premium || req.position === 'naka')) data.position = req.position;
+    log.info(`post comment: ${this.programId} account=${this.accountType} fields=${Object.keys(data).filter((k) => k !== 'text' && k !== 'vpos').join(',')}`);
+    return new Promise<LivePostCommentResult>((resolve, reject) => {
+      const entry = {
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          this.pendingPosts = this.pendingPosts.filter((p) => p !== entry);
+          reject(new Error('コメントサーバーから応答がありませんでした'));
+        }, 10_000)
+      };
+      this.pendingPosts.push(entry);
+      this.send({ type: 'postComment', data });
+    });
+  }
+
+  private settlePost(result: LivePostCommentResult | Error): void {
+    const p = this.pendingPosts.shift();
+    if (!p) return;
+    clearTimeout(p.timer);
+    if (result instanceof Error) p.reject(result);
+    else p.resolve(result);
   }
 
   private streamRequest(): Record<string, unknown> {
@@ -439,8 +498,17 @@ export class LiveSession {
         }
         break;
       }
+      case 'postCommentResult': {
+        const chat = (d.chat ?? {}) as { content?: unknown; mail?: unknown; anonymity?: unknown };
+        this.settlePost({ content: String(chat.content ?? ''), mail: String(chat.mail ?? ''), anonymity: Number(chat.anonymity) === 1 });
+        break;
+      }
       case 'error':
         log.warn('ws error message:', JSON.stringify(d));
+        if (this.pendingPosts.length > 0 && d.code !== 'NO_PERMISSION' && d.code !== 'NO_STREAM_AVAILABLE') {
+          this.settlePost(new Error(`コメントを投稿できませんでした (${String(d.code ?? 'unknown')})`));
+          break;
+        }
         if ((d.code === 'NO_STREAM_AVAILABLE' || d.code === 'NO_PERMISSION') && this.chasePlay) {
           // 追っかけ再生を断られた (プレミアム会員でない場合、公式番組は NO_PERMISSION、
           // チャンネル・ユーザー番組は NO_STREAM_AVAILABLE になる)。通常のライブ視聴でつなぎ直す

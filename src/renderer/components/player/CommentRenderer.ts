@@ -133,9 +133,21 @@ export class CommentRenderer {
     return `${no}-${vpos}`;
   }
 
+  /** 自分が投稿した 184 コメントから分かった、自分の匿名ユーザーID (生放送) */
+  private myAnonymousIds = new Set<string>();
+
   private isMine(c: NNDDREComment): boolean {
     if (c.isMine) return true;
-    return this.myUserId !== null && !c.isAnonymity && c.userId === this.myUserId;
+    if (c.isAnonymity) return this.myAnonymousIds.has(c.userId);
+    return this.myUserId !== null && c.userId === this.myUserId;
+  }
+
+  /** 自分の匿名ユーザーIDを覚え、既に読み込んだコメントにも枠を付ける */
+  addMyAnonymousId(id: string): void {
+    if (!id || this.myAnonymousIds.has(id)) return;
+    this.myAnonymousIds.add(id);
+    this.mineKeys.clear();
+    this.rememberMine(this.comments);
   }
 
   private rememberMine(comments: NNDDREComment[]): void {
@@ -149,7 +161,7 @@ export class CommentRenderer {
     this.myUserId = id;
     this.mineKeys.clear();
     this.rememberMine(this.comments);
-    if (id === null) this.clearMarks();
+    if (id === null && this.myAnonymousIds.size === 0) this.clearMarks();
   }
 
   private clearMarks(): void {

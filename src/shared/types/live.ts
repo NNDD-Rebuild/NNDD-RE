@@ -223,6 +223,10 @@ export interface LiveStartResult {
   akashic: LiveAkashicInfo;
   /** ログイン中の自分のユーザーID (未ログインなら無し)。自分のコメントを枠で囲むのに使う */
   selfUserId?: string;
+  /** ログインしているか。コメント投稿の可否に使う */
+  isLoggedIn: boolean;
+  /** watchページの user.accountType (premium / standard / 未ログインは non 等)。コメント投稿の色・位置・サイズの制限に使う */
+  accountType: string;
   /**
    * NCV を起動した (起動予定の) か。NCV 連携 ON で開いた場合だけ入る。
    * タイムシフトでは設定 live.ncvTimeshift が OFF なら起動しない
@@ -396,3 +400,29 @@ export interface LiveRecordReservation {
 
 /** 録画予約の追加に必要な項目 (予約時刻は main が付ける) */
 export type LiveRecordReserveRequest = Omit<LiveRecordReservation, 'reservedAtMs' | 'account'>;
+
+/** 生放送コメント投稿のリクエスト (レンダラー → main) */
+export interface LivePostCommentRequest {
+  text: string;
+  /** コメント位置 (1/100秒。番組の vpos 基準時刻からの経過) */
+  vpos: number;
+  /** 匿名 (184) で投稿するか。未指定は true */
+  anonymous?: boolean;
+  /** 色名 (white / red2 など) */
+  color?: string;
+  /** big / medium / small */
+  size?: string;
+  /** ue / naka / shita */
+  position?: string;
+}
+
+/** 生放送コメントの最大文字数 (ユーザー指定。動画は VIDEO_COMMENT_MAX_LENGTH = 75) */
+export const LIVE_COMMENT_MAX_LENGTH = 60;
+
+/** 投稿が受理されたとき、サーバーが返す内容 */
+export interface LivePostCommentResult {
+  content: string;
+  /** サーバーが反映したコマンド列 (例: "184 red") */
+  mail: string;
+  anonymity: boolean;
+}

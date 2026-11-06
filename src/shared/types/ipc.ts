@@ -277,6 +277,8 @@ export const IpcChannel = {
   LIVE_SET_CHASE_PLAY: 'nndd:live:setChasePlay',
   /** アンケートに回答する (選択肢の 0 始まりインデックス) */
   LIVE_ANSWER_ENQUETE: 'nndd:live:answerEnquete',
+  /** コメント投稿 (LivePostCommentRequest) → LivePostCommentResult */
+  LIVE_POST_COMMENT: 'nndd:live:postComment',
   /** 録画の開始前の確認 (最初から録画できる番組なら選ばせる)。戻り値は 'fromStart' | 'now' | 'cancel' */
   LIVE_RECORD_ASK: 'nndd:live:recordAsk',
   /** 録画予約の追加 (放送予定の番組を開始時刻に自動録画) */

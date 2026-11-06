@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
-import { BrowserWindow, shell, type Session, type WebContents } from 'electron';
+import { BrowserWindow, screen, shell, type Session, type WebContents } from 'electron';
 import path from 'node:path';
 import { is } from '@electron-toolkit/utils';
-import { IpcChannel, type LiveCommentRange, type LiveEvent, type LiveStartResult } from '@shared/types';
+import { IpcChannel, type LiveCommentRange, type LiveEvent, type LiveStartResult, type LivePostCommentRequest, type LivePostCommentResult } from '@shared/types';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
 import { forwardRendererConsole } from '../util/RendererConsole';
@@ -145,9 +145,10 @@ export class LivePlayerManager {
 
   private createWindow(programId: string, ncv: NcvLink | undefined): void {
     const bgColor = getConfigStore().get('ui').theme === 'light' ? '#f0f0f0' : '#000000';
+    const workArea = screen.getPrimaryDisplay().workArea;
     const win = new BrowserWindow({
-      width: 1280,
-      height: 760,
+      width: Math.min(1440, workArea.width),
+      height: Math.min(900, workArea.height),
       minWidth: 640,
       minHeight: 400,
       autoHideMenuBar: true,
@@ -237,6 +238,12 @@ export class LivePlayerManager {
 
   answerEnquete(webContentsId: number, index: number): void {
     this.sessions.get(webContentsId)?.answerEnquete(index);
+  }
+
+  postComment(webContentsId: number, req: LivePostCommentRequest): Promise<LivePostCommentResult> {
+    const session = this.sessions.get(webContentsId);
+    if (!session) return Promise.reject(new Error('視聴セッションがありません'));
+    return session.postComment(req);
   }
 
   private setupSession(ses: Session): void {

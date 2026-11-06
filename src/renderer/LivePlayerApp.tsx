@@ -1,3 +1,4 @@
+import { LiveCommentPostBar } from './components/live/LiveCommentPostBar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type Hls from 'hls.js';
 import type {
@@ -127,7 +128,10 @@ export default function LivePlayerApp(): JSX.Element {
   const [akashicInfo, setAkashicInfo] = useState<LiveAkashicInfo | null>(null);
   /** 自分のユーザーID。コメントリストで自分のコメントを塗るのに使う */
   const [selfUserId, setSelfUserId] = useState<string | undefined>(undefined);
+  const [accountInfo, setAccountInfo] = useState<{ isLoggedIn: boolean; accountType: string }>({ isLoggedIn: false, accountType: '' });
   const selfUserIdRef = useRef<string | undefined>(undefined);
+  /** 184 で投稿した直後の本文。流れてきた自分のコメントを見分けるのに使う */
+  const postedAnonTextsRef = useRef<Array<{ text: string; at: number }>>([]);
   const akashicBusRef = useRef(createAkashicBus());
   const [state, setState] = useState<LiveConnectionState>('connecting');
   const [stateMessage, setStateMessage] = useState('');
@@ -143,6 +147,8 @@ export default function LivePlayerApp(): JSX.Element {
   const [commentLayout, setCommentLayout] = useState<LiveCommentLayout>('normal');
   /** video 要素 (VideoController に渡す) */
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  /** video を収める枠 (映像の比に合わせてウィンドウの縦幅を調整するための基準) */
+  const videoBoxRef = useRef<HTMLDivElement>(null);
   const { ngList, addNg: handleAddNg, removeNg: handleRemoveNg } = useNgList();
   const [ssngList, setSsngList] = useState<NgListItem[]>([]);
   const { sidebarWidth, isSidebarDragging, onSidebarDividerMouseDown } = useSidebarResize();
@@ -217,9 +223,21 @@ export default function LivePlayerApp(): JSX.Element {
         case 'akashic':
           pushAkashicBatch(akashicBusRef.current, ev.batch);
           break;
-        case 'comments':
+        case 'comments': {
+          // 自分が 184 で投稿した本文と一致する匿名コメントから、自分の匿名ユーザーIDを知る (以降の 184 コメントも枠で囲める)
+          const posted = postedAnonTextsRef.current;
+          if (posted.length > 0) {
+            for (const c of ev.comments) {
+              if (!c.isAnonymity) continue;
+              const i = posted.findIndex((p) => p.text === c.text.trim() && Date.now() - p.at < 30_000);
+              if (i < 0) continue;
+              posted.splice(i, 1);
+              rendererRef.current?.addMyAnonymousId(c.userId);
+            }
+          }
           handleLiveComments(ev.comments);
           break;
+        }
         case 'archiveComments':
           handleArchiveComments(ev.comments, ev.done);
           break;
@@ -356,6 +374,7 @@ export default function LivePlayerApp(): JSX.Element {
         rendererRef.current?.setMyUserId(r.selfUserId ?? null);
         selfUserIdRef.current = r.selfUserId;
         setSelfUserId(r.selfUserId);
+        setAccountInfo({ isLoggedIn: r.isLoggedIn, accountType: r.accountType });
         document.title = `${r.program.title} - NNDD-RE Live`;
         // 番組情報より先にコメントウィンドウが開いていたら、番組情報込みで送り直す
         if (commentWindowOpenRef.current) sendSnapshotRef.current();
@@ -395,6 +414,46 @@ export default function LivePlayerApp(): JSX.Element {
   };
 
   // ---- HLS 再生 ----
+  // 映像の大きさが分かったら、映像の比に合わせてウィンドウの縦幅を調整し上下の黒帯をなくす。
+  // 幅は変えない (ユーザーが決めた幅と、横のサイドパネルの幅を尊重)。全画面・最大化中は main 側で何もしない。
+  useEffect(() => {
+    if (!videoEl) return;
+    const fit = (): void => {
+      const box = videoBoxRef.current;
+      if (!box) return;
+      const { videoWidth: vw, videoHeight: vh } = videoEl;
+      const w = box.clientWidth;
+      const h = box.clientHeight;
+      if (vw <= 0 || vh <= 0 || w <= 0 || h <= 0) return;
+      // 画面の作業領域を超えて伸ばさない
+      const room = window.screen.availHeight - window.outerHeight;
+      const delta = Math.min(Math.round((w * vh) / vw - h), Math.max(0, room));
+      if (Math.abs(delta) < 4) return;
+      void window.nndd.invoke(window.nndd.channels.PLAYER_WINDOW_ADJUST_HEIGHT, delta).catch(() => {});
+    };
+    // 映像枠の幅が変わったとき (サイドパネルの表示・幅変更、ウィンドウの横幅変更) も合わせ直す。
+    // 縦幅だけの変化 (自分で調整した縦幅や、この調整自身) では動かさない
+    let timer: number | null = null;
+    let lastWidth = 0;
+    const ro = new ResizeObserver(() => {
+      const w = videoBoxRef.current?.clientWidth ?? 0;
+      if (w === lastWidth) return;
+      lastWidth = w;
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(fit, 200);
+    });
+    if (videoBoxRef.current) ro.observe(videoBoxRef.current);
+    videoEl.addEventListener('loadedmetadata', fit);
+    videoEl.addEventListener('resize', fit);
+    fit();
+    return () => {
+      ro.disconnect();
+      if (timer !== null) window.clearTimeout(timer);
+      videoEl.removeEventListener('loadedmetadata', fit);
+      videoEl.removeEventListener('resize', fit);
+    };
+  }, [videoEl]);
+
   useLiveHls({ videoRef, hlsRef, streamUri, isTimeshiftRef, chasePlayRef, holdPlaybackRef, setStateMessage });
 
   // ---- お試し視聴の終了 (NDGR の trial_panel) ----
@@ -675,7 +734,7 @@ export default function LivePlayerApp(): JSX.Element {
           isFullscreen && !controlsVisible ? 'cursor-none' : ''
         ].join(' ')}
       >
-        <div className="flex-1 relative min-h-0" onDoubleClick={toggleFullscreen}>
+        <div ref={videoBoxRef} className="flex-1 relative min-h-0" onDoubleClick={toggleFullscreen}>
           <video
             ref={(el) => {
               (videoRef as React.MutableRefObject<HTMLVideoElement | null>).current = el;
@@ -758,6 +817,16 @@ export default function LivePlayerApp(): JSX.Element {
             !isFullscreen || controlsVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           ].join(' ')}
         >
+          {!isTimeshift && program?.status === 'ON_AIR' && (
+            <LiveCommentPostBar
+              isLoggedIn={accountInfo.isLoggedIn}
+              accountType={accountInfo.accountType}
+              getVpos={() => Math.max(0, Math.round(currentVposRef.current()))}
+              onPosted={(text, anonymous) => {
+                if (anonymous) postedAnonTextsRef.current.push({ text, at: Date.now() });
+              }}
+            />
+          )}
           <VideoController
             video={videoEl}
             showComments={showComments}
