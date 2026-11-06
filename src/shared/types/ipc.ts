@@ -132,6 +132,8 @@ export const IpcChannel = {
   MYLIST_SERVER_REMOVE_ITEM: 'nndd:mylist:serverRemoveItem',
   /** ローカルとニコニコのサーバー側コメントNGを、前回同期時点との3者比較でマージ (削除も伝える)。引数 {force?: boolean} → NgSyncResult */
   NG_SERVER_SYNC: 'nndd:ng:serverSync',
+  /** ニコニコのサーバー側コメントNGのうちローカルに無いものを取り込む (削除なし)。→ {pulled, serverCount} */
+  NG_SERVER_PULL: 'nndd:ng:serverPull',
   /** あとで見る (サーバー側) の全件取得 → {items: MyListItem[], total: number}。項目に itemId を含む */
   WATCH_LATER_FETCH: 'nndd:watchLater:fetch',
   /** あとで見るから削除 ({itemIds: number[]}) → true。itemId は WATCH_LATER_FETCH の値 (動画IDではない) */

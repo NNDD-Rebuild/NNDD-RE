@@ -3,7 +3,7 @@ import { IpcChannel } from '@shared/types';
 import type { NgListItem, NNDDREComment, PostVideoCommentRequest, WatchPageInfo } from '@shared/types';
 import { getConfigStore } from '../../config/ConfigStore';
 import { WatchInfoHandler, CommentClient, CommentXmlReader, CommentDiffUpdater, NicoContext } from '../../nicovideo';
-import { mergeNgWithServer, pushNgAdd, pushNgRemove } from '../../nicovideo/ng/NgServerSync';
+import { mergeNgWithServer, pullNgFromServer, pushNgAdd, pushNgRemove } from '../../nicovideo/ng/NgServerSync';
 import { CommentWindowManager } from '../../player/CommentWindowManager';
 import { AccountManager } from '../../nicovideo/auth/AccountManager';
 import { createLogger } from '../../util/Logger';
@@ -90,6 +90,23 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
       if (result.pulled > 0 || result.deletedLocal > 0) {
         if (!result.aborted) broadcastNgChanged();
       }
+      return result;
+    })
+  );
+  // ニコニコのサーバー側NGをローカルへ取り込むだけ (削除は双方とも行わない)
+  ipcMain.handle(IpcChannel.NG_SERVER_PULL, () =>
+    runExclusive('ng-sync', async () => {
+      const dao = library.ngListDao;
+      const localAccount = AccountManager.key;
+      const result = await pullNgFromServer({
+        localAccount,
+        list: () => dao.listComment(localAccount),
+        add: (item) => dao.addComment(localAccount, item),
+        remove: (item) => dao.removeComment(localAccount, item),
+        getBase: (account) => dao.getSyncBase(account),
+        setBase: (account, items) => dao.setSyncBase(account, items)
+      });
+      if (result.pulled > 0) broadcastNgChanged();
       return result;
     })
   );

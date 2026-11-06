@@ -29,6 +29,7 @@ const EVENTS: Partial<Record<IpcChannelValue, EventDef>> = {
   [IpcChannel.PLAYLIST_ADOPT_SERVER]: () => ['mylist_op', { op: 'playlist_adopt' }],
   [IpcChannel.PLAYLIST_SERVER_SYNC]: () => ['mylist_op', { op: 'playlist_sync' }],
   [IpcChannel.NG_SERVER_SYNC]: () => ['ng_server_sync'],
+  [IpcChannel.NG_SERVER_PULL]: () => ['ng_server_pull'],
   [IpcChannel.WATCH_LATER_REMOVE]: () => ['mylist_op', { op: 'remove_deflist' }],
   [IpcChannel.LIBRARY_SCAN]: () => ['library_scan'],
   [IpcChannel.HONKE_APPLY]: () => ['honke_import_apply'],

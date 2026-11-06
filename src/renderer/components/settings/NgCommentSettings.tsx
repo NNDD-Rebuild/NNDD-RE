@@ -44,6 +44,26 @@ export function NgCommentSettings(): JSX.Element {
   /** 削除が大量で中断されたとき、確認のうえ削除を含めて再実行するための保持 */
   const [pendingMassDelete, setPendingMassDelete] = useState(false);
 
+  const handlePull = async (): Promise<void> => {
+    setSyncing(true);
+    setSyncMessage(null);
+    setPendingMassDelete(false);
+    try {
+      const r = await window.nndd.invoke<{ pulled: number; serverCount: number }>(IpcChannel.NG_SERVER_PULL);
+      setSyncMessage({
+        kind: 'ok',
+        text:
+          r.pulled > 0
+            ? `ニコニコ側から ${r.pulled} 件取り込みました (ニコニコ側 ${r.serverCount} 件)`
+            : `取り込む NG はありませんでした (ニコニコ側 ${r.serverCount} 件)`
+      });
+    } catch (e) {
+      setSyncMessage({ kind: 'error', text: `取り込みに失敗しました: ${toUserFriendlyErrorMessage(e)}` });
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const handleSync = async (force = false): Promise<void> => {
     setSyncing(true);
     setSyncMessage(null);
@@ -130,6 +150,9 @@ export function NgCommentSettings(): JSX.Element {
           <Btn variant="primary" onClick={() => void handleSync()} disabled={!isLoggedIn || syncing}>
             {syncing ? '同期中…' : '今すぐ同期'}
           </Btn>
+          <Btn onClick={() => void handlePull()} disabled={!isLoggedIn || syncing}>
+            ニコニコから取り込む
+          </Btn>
           {pendingMassDelete && (
             <Btn onClick={() => void handleSync(true)} disabled={syncing}>
               削除を含めて同期する
@@ -139,6 +162,7 @@ export function NgCommentSettings(): JSX.Element {
         </div>
         <Hint>
           前回の同期との差分で、追加も削除も双方に反映します (どちらかで消した NG は、もう一方からも消えます)。初回は足し合わせるだけで、何も消えません。
+          「ニコニコから取り込む」は、ニコニコ側にあってこちらに無い NG を追加するだけで、何も削除しません。
           対応するのは「NGワード (部分一致)」と「NGユーザーID」です。完全一致ワード・コマンド・許可IDはこのアプリだけで保持します。
           {!isLoggedIn && ' ログインすると使えます。'}
         </Hint>

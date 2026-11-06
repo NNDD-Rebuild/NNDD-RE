@@ -247,6 +247,28 @@ export async function mergeNgWithServer(
   return result;
 }
 
+/**
+ * サーバー NG のうち、ローカルに無いものをローカルへ追加するだけ (ダウンロード専用)。
+ * サーバーにもローカルにも削除は行わず、基準 (前回同期時点の一覧) も変更しない。
+ * ローカルで削除済みでも、サーバーに残っていれば再び取り込む。
+ */
+export async function pullNgFromServer(local: LocalNgStore): Promise<{ pulled: number; serverCount: number }> {
+  const account = await getMyUserId();
+  if (account !== local.localAccount) {
+    throw new Error('ログイン中のアカウントが切り替わったため、NGの取り込みを中止しました');
+  }
+  const serverItems = await NgServerClient.list();
+  let pulled = 0;
+  let serverCount = 0;
+  for (const s of serverItems) {
+    const mapped = fromServerNg(s);
+    if (!mapped) continue;
+    serverCount++;
+    if (local.add(mapped)) pulled++;
+  }
+  return { pulled, serverCount };
+}
+
 /** 自動同期 ON のとき、ローカルでの NG 追加をサーバーへ即時反映する (失敗してもローカル操作は成功扱い) */
 export async function pushNgAdd(item: NgListItem): Promise<void> {
   const mapped = toServerNg(item);
