@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { Mp4RepairProgress, Mp4RepairResult } from '@shared/types';
 import { useConfig } from '@renderer/hooks/useConfig';
 import { Btn, CheckRow, Hint, PageTitle, Section, SettingsPage, TextInput } from './common';
 
@@ -23,6 +24,36 @@ export function DebugSettings(): JSX.Element {
   const [liveId, setLiveId] = useState('');
   const [liveRunning, setLiveRunning] = useState(false);
   const [liveResult, setLiveResult] = useState<string[]>([]);
+
+  const [repairRunning, setRepairRunning] = useState(false);
+  const [repairResult, setRepairResult] = useState<Mp4RepairResult | null>(null);
+  const [repairError, setRepairError] = useState('');
+  const [repairProgress, setRepairProgress] = useState<Mp4RepairProgress | null>(null);
+
+  useEffect(() => {
+    return window.nndd.on(window.nndd.channels.LIBRARY_REPAIR_MP4_PROGRESS, (p: Mp4RepairProgress) =>
+      setRepairProgress(p)
+    );
+  }, []);
+
+  const runRepair = async (dryRun: boolean): Promise<void> => {
+    if (!dryRun && !window.confirm('ライブラリ内の対象 mp4 を書き換えます。事前にバックアップを取ることをおすすめします。実行しますか？')) {
+      return;
+    }
+    setRepairRunning(true);
+    setRepairError('');
+    setRepairProgress(null);
+    try {
+      setRepairResult(
+        await window.nndd.invoke<Mp4RepairResult>(window.nndd.channels.LIBRARY_REPAIR_MP4, { dryRun })
+      );
+    } catch (e) {
+      setRepairResult(null);
+      setRepairError(String(e));
+    } finally {
+      setRepairRunning(false);
+    }
+  };
 
   const runLivePoc = async (): Promise<void> => {
     if (!liveId.trim()) return;
@@ -136,6 +167,72 @@ export function DebugSettings(): JSX.Element {
           <pre className="text-[11px] bg-nndd-bg border border-nndd-border p-2 max-h-80 overflow-auto whitespace-pre-wrap break-all">
             {liveResult.join('\n')}
           </pre>
+        )}
+      </Section>
+
+      <Section title="本家 NNDD 互換修復 (mp4)">
+        <Hint className="mb-2">
+          以前の NNDD-RE (mediabunny 結合) でダウンロードした mp4 は、本家 NNDD で再生できないことがあります。
+          ライブラリ内の mp4 の edit list (moov 部分のみ) を書き換えて、再生できる形に直します。
+          映像・音声データは変わらず、ファイルサイズも同じです。対象外のファイルには触りません。
+          先に「調べる」で対象を確認し、実行前にバックアップを取ることをおすすめします。
+        </Hint>
+        <div className="flex items-center gap-2 mb-2">
+          <Btn onClick={() => void runRepair(true)} disabled={repairRunning}>
+            {repairRunning ? '処理中...' : '調べる'}
+          </Btn>
+          <Btn
+            onClick={() => void runRepair(false)}
+            disabled={repairRunning || !repairResult || !repairResult.dryRun || repairResult.targets.length === 0}
+          >
+            修復を実行
+          </Btn>
+          {repairRunning && (
+            <Btn onClick={() => void window.nndd.invoke(window.nndd.channels.LIBRARY_REPAIR_MP4_CANCEL)}>中断</Btn>
+          )}
+        </div>
+        {repairRunning && (
+          <div className="mb-2">
+            <div className="h-2 bg-nndd-border rounded overflow-hidden">
+              <div
+                className="h-full bg-nndd-accent transition-all"
+                style={{
+                  width:
+                    repairProgress?.total != null && repairProgress.total > 0
+                      ? `${Math.round((repairProgress.done / repairProgress.total) * 100)}%`
+                      : '0%'
+                }}
+              />
+            </div>
+            <Hint className="mt-1">
+              {repairProgress?.total == null
+                ? 'mp4 を探しています...'
+                : `${repairProgress.done} / ${repairProgress.total} 件 (対象 ${repairProgress.targets} 件)`}
+            </Hint>
+            {repairProgress && (
+              <Hint className="truncate">
+                {repairProgress.current}
+              </Hint>
+            )}
+          </div>
+        )}
+        {repairError && <Hint className="text-red-500">エラー: {repairError}</Hint>}
+        {repairResult && (
+          <>
+            <Hint className="mb-1">
+              {repairResult.dryRun ? '調査' : '修復'}結果: mp4 {repairResult.scanned} 件を確認 / 対象{' '}
+              {repairResult.targets.length} 件{repairResult.dryRun ? '' : ' (修復済み)'} / 失敗{' '}
+              {repairResult.failed.length} 件{repairResult.cancelled ? ' (中断しました)' : ''}
+            </Hint>
+            {(repairResult.targets.length > 0 || repairResult.failed.length > 0) && (
+              <pre className="text-[11px] bg-nndd-bg border border-nndd-border p-2 max-h-60 overflow-auto whitespace-pre-wrap break-all">
+                {[
+                  ...repairResult.targets,
+                  ...repairResult.failed.map((f) => `[失敗] ${f.path}: ${f.error}`)
+                ].join('\n')}
+              </pre>
+            )}
+          </>
         )}
       </Section>
 

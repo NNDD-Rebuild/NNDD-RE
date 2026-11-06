@@ -478,6 +478,12 @@ export const IpcChannel = {
   LIBRARY_FOLDER_VIDEOS: 'nndd:library:folder:videos',
   /** ニコ割SWFから画像・音声を取り出す (swfPath: string) → NicowariContent */
   LIBRARY_NICOWARI_READ: 'nndd:library:nicowari:read',
+  /** ライブラリ内の mp4 を、本家 NNDD で再生できる形に直す (開発者向け)。{ dryRun: boolean } → Mp4RepairResult */
+  LIBRARY_REPAIR_MP4: 'nndd:library:repairMp4',
+  /** mp4 修復の進捗通知 (main→renderer) → Mp4RepairProgress */
+  LIBRARY_REPAIR_MP4_PROGRESS: 'nndd:library:repairMp4Progress',
+  /** 実行中の mp4 修復を中断 → 中断対象があったか (boolean) */
+  LIBRARY_REPAIR_MP4_CANCEL: 'nndd:library:repairMp4Cancel',
 
   // 外部ツール (バイナリ管理)
   /** yt-dlp / ffmpeg の検出状態を返す → { ytDlp: BinaryStatus, ffmpeg: BinaryStatus } */

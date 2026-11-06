@@ -7,7 +7,8 @@ import type {
   AccountDataTransferRequest,
   LibraryScanOptions,
   LibraryScanProgress,
-  LibraryScanResult
+  LibraryScanResult,
+  Mp4RepairResult
 } from '@shared/types';
 import { getConfigStore } from '../../config/ConfigStore';
 import { MyListClient, NicoContext, NicoHistoryClient } from '../../nicovideo';
@@ -27,6 +28,7 @@ import {
 } from '../../nicovideo/mylist/PlaylistServerSync';
 import { LibraryScanner } from '../../library/LibraryScanner';
 import { NICOWARI_MARK, readNicowariSwf } from '../../library/NicowariSwf';
+import { repairLibraryMp4 } from '../../library/Mp4Repair';
 import { createLogger } from '../../util/Logger';
 import { runExclusive } from '../../util/KeyedMutex';
 import type { IpcHandlerContext } from './context';
@@ -688,5 +690,32 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       throw new Error('ニコ割のSWFファイルではありません');
     }
     return readNicowariSwf(swfPath);
+  });
+
+  // mediabunny 出力の mp4 を本家 NNDD で再生できる形に直す (設定 > デバッグ)
+  let repairController: AbortController | null = null;
+  ipcMain.handle(IpcChannel.LIBRARY_REPAIR_MP4_CANCEL, () => {
+    if (!repairController) return false;
+    repairController.abort();
+    return true;
+  });
+  ipcMain.handle(IpcChannel.LIBRARY_REPAIR_MP4, async (_e, args: { dryRun?: boolean }): Promise<Mp4RepairResult> => {
+    if (repairController) throw new Error('mp4 の修復は実行中です');
+    const controller = new AbortController();
+    repairController = controller;
+    try {
+      return await repairLibraryMp4({
+        rootDir: library.videoDir,
+        dryRun: args?.dryRun !== false,
+        signal: controller.signal,
+        onProgress: (progress) => {
+          for (const wc of webContents.getAllWebContents()) {
+            wc.send(IpcChannel.LIBRARY_REPAIR_MP4_PROGRESS, progress);
+          }
+        }
+      });
+    } finally {
+      repairController = null;
+    }
   });
 }

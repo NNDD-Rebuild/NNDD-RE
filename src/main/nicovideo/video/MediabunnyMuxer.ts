@@ -12,6 +12,7 @@ import {
   EncodedPacketSink
 } from 'mediabunny';
 import { concatBinary } from './SegmentConcat';
+import { normalizeMp4EditLists } from './Mp4EditListFix';
 import { createLogger } from '../../util/Logger';
 import type { MergeSegmentsOptions } from './FFmpegManager';
 
@@ -183,6 +184,13 @@ export class MediabunnyMuxer {
       log.debug('audio packets written:', audioPacketCount);
 
       await output.finalize();
+      // mediabunny の edit list (先頭の空 edit + ctts v1) は本家 NNDD (AIR) で再生できないため、ffmpeg 出力と同じ形に直す。
+      // 直せなくても Chromium では再生できるので、失敗は警告にとどめる
+      try {
+        normalizeMp4EditLists(opts.outputPath);
+      } catch (e) {
+        log.warn('edit list の補正に失敗 (補正なしのまま続行):', e);
+      }
       const stat = fs.statSync(opts.outputPath);
       log.info('mux finalized:', opts.outputPath, `${stat.size} bytes`);
       opts.onProgress?.(totalMs ?? 0, totalMs);

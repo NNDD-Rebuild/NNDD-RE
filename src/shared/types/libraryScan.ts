@@ -32,3 +32,28 @@ export interface LibraryScanOptions {
   /** true なら変更の有無に関わらず全件の付帯情報を読み直す */
   full?: boolean;
 }
+
+/** ライブラリ内 mp4 の本家 NNDD 互換修復 (LIBRARY_REPAIR_MP4) の結果 */
+export interface Mp4RepairResult {
+  dryRun: boolean;
+  /** 調べた mp4 の数 */
+  scanned: number;
+  /** 修復が必要だった (dryRun) / 修復した mp4 のパス */
+  targets: string[];
+  /** 修復に失敗した mp4 */
+  failed: { path: string; error: string }[];
+  /** 途中で中断した */
+  cancelled: boolean;
+}
+
+/** mp4 修復の進捗 (LIBRARY_REPAIR_MP4_PROGRESS) */
+export interface Mp4RepairProgress {
+  /** 対象 mp4 の総数。数え終わるまで null */
+  total: number | null;
+  /** 処理済みの数 */
+  done: number;
+  /** 修復が必要だった (dryRun) / 修復した数 */
+  targets: number;
+  /** 処理中のファイル */
+  current: string;
+}
