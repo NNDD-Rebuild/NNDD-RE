@@ -7,6 +7,7 @@ import { NicoContext } from '../NicoContext';
 import { NicoHttp } from '../NicoHttp';
 import { MyListClient } from '../mylist/MyListClient';
 import { createLogger } from '../../util/Logger';
+import { INAPP_BROWSER_PARTITION, NICONICO_PARTITION } from '../../util/ExternalLinkOpener';
 import { CookieStore } from './CookieStore';
 import { accountCookiePath, anonymousCookiePath } from './accountPaths';
 
@@ -177,11 +178,13 @@ export class AccountManager {
     onSwitched?.();
     // 自分のマイリスト所有確認キャッシュはアカウント固有
     MyListClient.clearOwnMylistCache();
-    // プレイヤー用 partition に前アカウントの Cookie が残らないようにする (次回表示時に再注入される)
-    await session
-      .fromPartition('persist:niconico')
-      .clearStorageData({ storages: ['cookies'] })
-      .catch((e) => log.warn('clear persist:niconico cookies failed:', e));
+    // プレイヤー用・アプリ内ブラウザ用 partition に前アカウントの Cookie が残らないようにする (次回表示時に再注入される)
+    for (const partition of [NICONICO_PARTITION, INAPP_BROWSER_PARTITION]) {
+      await session
+        .fromPartition(partition)
+        .clearStorageData({ storages: ['cookies'] })
+        .catch((e) => log.warn(`clear ${partition} cookies failed:`, e));
+    }
   }
 
   /** アカウント削除。Cookie ファイルと保存パスワードも破棄する */

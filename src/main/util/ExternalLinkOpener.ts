@@ -6,13 +6,18 @@ import { createLogger } from './Logger';
 
 const log = createLogger('ExternalLink');
 
-/** アプリ内ブラウザとニコニコ埋め込みビューで共有する session の partition */
+/** ニコニコ埋め込みプレイヤー用 session の partition */
 export const NICONICO_PARTITION = 'persist:niconico';
+/**
+ * アプリ内ブラウザ用の partition。ズーム倍率は partition 内でホスト単位に共有されるため、
+ * 埋め込みプレイヤーが nicovideo.jp に掛けた拡大率を引き継がないよう分ける
+ */
+export const INAPP_BROWSER_PARTITION = 'persist:niconico-browser';
 
-/** NicoContext の Cookie (user_session 等) を persist:niconico session へ注入し、ログイン状態を引き継ぐ */
-export async function injectNicoCookies(): Promise<void> {
+/** NicoContext の Cookie (user_session 等) を指定 partition の session へ注入し、ログイン状態を引き継ぐ */
+export async function injectNicoCookies(partition: string = NICONICO_PARTITION): Promise<void> {
   try {
-    const nicoSes = session.fromPartition(NICONICO_PARTITION);
+    const nicoSes = session.fromPartition(partition);
     const cookies = await NicoContext.get().cookieStore.rawJar.getCookies(NicoApi.TOP);
     for (const c of cookies) {
       await nicoSes.cookies.set({
@@ -40,7 +45,7 @@ const isHttpUrl = (url: string): boolean => /^https?:\/\//i.test(url);
  * ページ内の window.open / target=_blank は同じウィンドウで遷移させる。
  */
 export async function openInAppBrowser(url: string): Promise<void> {
-  await injectNicoCookies();
+  await injectNicoCookies(INAPP_BROWSER_PARTITION);
   const win = new BrowserWindow({
     width: 1100,
     height: 780,
@@ -50,7 +55,7 @@ export async function openInAppBrowser(url: string): Promise<void> {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
-      partition: NICONICO_PARTITION
+      partition: INAPP_BROWSER_PARTITION
     }
   });
   win.webContents.setWindowOpenHandler((details) => {
