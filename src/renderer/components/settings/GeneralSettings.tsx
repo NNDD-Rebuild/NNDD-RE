@@ -1,4 +1,5 @@
 import { LibraryRootSection } from './general/LibraryRootSection';
+import { ImageCacheSection } from './general/ImageCacheSection';
 import { LoginSection } from './general/LoginSection';
 import { LinkSection, PrivacySection } from './general/PrivacySections';
 import { TraySection, WindowResetSection } from './general/WindowSections';
@@ -12,12 +13,13 @@ import { PageTitle, SettingsPage } from './common';
  *
  *  - 動画の保存先
  *  - ログイン
+ *  - 画像キャッシュ (サムネイル・アイコン)
  *  - プライバシー
  *  - システムトレイ・ウィンドウ位置リセット
  *  - 開発者オプション
  *
  * HTTPサーバー・LANライブラリは「外部ツール・連携 > サーバー・LAN」、Discord・Webhook・
- * チャンネル監視は「外部ツール・連携 > 通知・連携」、画像キャッシュは「ライブラリ」、
+ * チャンネル監視は「外部ツール・連携 > 通知・連携」、
  * 本家NNDDインポートは「バックアップ・移行」に移動した。
  *
  * 各設定グループは general/ 配下のコンポーネントが自分の state と初期読み込みを持つ。
@@ -34,6 +36,7 @@ export function GeneralSettings({ onDeveloperModeChange }: GeneralSettingsProps)
       <LibraryRootSection />
       <LoginSection />
       <LinkSection />
+      <ImageCacheSection />
       <PrivacySection />
       <TraySection />
       <WindowResetSection />

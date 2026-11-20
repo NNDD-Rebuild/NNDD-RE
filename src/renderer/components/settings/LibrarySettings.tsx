@@ -3,7 +3,6 @@ import { useConfig } from '@renderer/hooks/useConfig';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { IpcChannel } from '@shared/types';
 import type { BinaryStatuses } from './ExternalToolsSettings';
-import { ImageCacheSection } from './general/ImageCacheSection';
 import {
   Btn,
   CheckRow,
@@ -221,8 +220,6 @@ export function LibrarySettings(): JSX.Element {
           ライブラリを開いたときの初期ソート。リスト・グリッド両方に適用されます。
         </Hint>
       </Section>
-
-      <ImageCacheSection />
     </SettingsPage>
   );
 }
