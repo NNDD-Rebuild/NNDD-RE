@@ -35,54 +35,44 @@ export function registerPlayerHandlers(): void {
   interface NiconicoEntry { view: WebContentsView; bounds: NicoBounds | null }
   const niconicoViews = new Map<number, NiconicoEntry>();
 
-  // プレイヤー要素に合わせてzoom + view位置オフセットでヘッダーをウィンドウ外へ追い出す
-  // PlayerPresenter は React SPA が後から注入するため、最大 retries 回リトライする
-  const fitPlayerToView = async (entry: NiconicoEntry, retries = 8, delayMs = 1500): Promise<void> => {
-    if (!entry.bounds || entry.bounds.width <= 0) return;
-    try {
-      const rect = await entry.view.webContents.executeJavaScript(`
-        (() => {
-          const el = document.querySelector('[class*="PlayerPresenter"]');
-          if (!el) return null;
-          const r = el.getBoundingClientRect();
-          // プレイヤー要素本体の幅（zoom 反映前）
-          const nativeWidth = el.scrollWidth || el.offsetWidth;
-          return {
-            x: r.left + window.scrollX,
-            y: r.top + window.scrollY,
-            w: r.width,
-            h: r.height,
-            nativeW: nativeWidth
-          };
-        })()
-      `);
-      if (!rect || rect.nativeW <= 0) {
-        // 要素未生成 → リトライ
-        if (retries > 0) {
-          setTimeout(() => { void fitPlayerToView(entry, retries - 1, delayMs); }, delayMs);
-        }
-        return;
-      }
-      const { x, y, width, height } = entry.bounds;
-      const MARGIN = 8;
-      const LEFT_MARGIN = -30; // 左側マージン調整: 0 = 詰まる、正数で右に移動、負数で左に詰まる
-      // プレイヤー要素本体がコンテナにぴったり収まるように zoom を計算
-      // zoomScale: 1.0 = 標準、0.9 = 10%小さく、1.1 = 10%大きく
-      const zoomScale = 0.97;
-      const zoom = ((width - MARGIN) / rect.nativeW) * zoomScale;
-      entry.view.webContents.setZoomFactor(zoom);
-      // プレイヤー右端をdiv右端に揃える
-      const xOff = Math.max(0, Math.round((rect.x + rect.w) * zoom - width) - LEFT_MARGIN);
-      const yOff = Math.round(rect.y * zoom);
-      log.verbose('fitPlayerToView:', {
-        'nativeW (player)': rect.nativeW,
-        'entry.bounds.width': width,
-        'baseZoom': (width - MARGIN) / rect.nativeW,
-        'zoomScale': zoomScale,
-        'calculatedZoom': zoom
-      });
-      entry.view.setBounds({ x: x - xOff, y: y - yOff, width: width + xOff, height: height + yOff });
-    } catch (e) { log.error('fitPlayerToView error:', e); }
+  // ビューはラッパー div の矩形にそのまま合わせ (はみ出させない)、ニコニコ側のレイアウトを CSS で
+  // 「ヘッダーとサイドバーを除いた 1 カラム (プレイヤー + 操作列 + タグ/説明など)」に固定し、
+  // ズームだけで幅に合わせる。ページは表示幅 EMBED_VIEWPORT_WIDTH (CSS px) で描画されるため、レイアウトが
+  // ウィンドウサイズに左右されず、測定やずらし量の計算が要らない。
+  // (以前は測定値でズームとビュー位置を決めていたが、ウィンドウの最大化/復元で値がぶれて見切れていた)
+  // クラス名は panda-css のハッシュ付きなので前方一致で拾う。プレイヤー幅は 728px 固定 + 余白
+  const EMBED_VIEWPORT_WIDTH = 735;
+  // ページが縦に確保すべき最低の高さ (プレイヤー 461px + 余白)。これより低いと映像が縮められずに見切れるため、
+  // 横長のビュー (最大化時など) では幅ではなく高さで倍率を決め、余った横はページ側の余白にする
+  const EMBED_MIN_VIEWPORT_HEIGHT = 480;
+  const EMBED_CSS = `
+    /* main 以外 (共通ヘッダー・サイトヘッダー・お知らせ帯・フッターなど) は出さない */
+    div[class*="min-w_[min-content]"] > :not(main) { display: none !important; }
+    html, body { overflow-x: hidden !important; }
+    /* 縦スクロールバー (約15px) が表示幅を削ってプレイヤーの右端が切れるため隠す (スクロール自体はできる) */
+    ::-webkit-scrollbar { display: none !important; }
+    div[class*="min-w_[min-content]"] { min-width: 0 !important; }
+    div[class*="w_fit-content"] { padding: 0 !important; }
+    section[class*="grid-template-areas"] {
+      grid-template-columns: var(--watch-player-width) !important;
+      grid-template-areas: "player" "bottom" !important;
+      column-gap: 0 !important; padding-top: 0 !important;
+    }
+    div[class*="grid-area_[sidebar]"] { display: none !important; }
+  `;
+  const applyEmbedZoom = (entry: NiconicoEntry): void => {
+    if (!entry.bounds || entry.bounds.width <= 0 || entry.view.webContents.isDestroyed()) return;
+    entry.view.webContents.setZoomFactor(
+      Math.min(entry.bounds.width / EMBED_VIEWPORT_WIDTH, entry.bounds.height / EMBED_MIN_VIEWPORT_HEIGHT)
+    );
+    // 調査用 (原因確認後に削除): 実際に効いたズームと、ページから見た表示領域・プレイヤー位置
+    const wc = entry.view.webContents;
+    setTimeout(() => {
+      if (wc.isDestroyed()) return;
+      void wc.executeJavaScript(`(() => { const p = document.querySelector('[class*="PlayerPresenter"]')?.getBoundingClientRect(); return [innerWidth, innerHeight, devicePixelRatio, p && [Math.round(p.left), Math.round(p.top), Math.round(p.width)]]; })()`)
+        .then((r) => log.info('[nico-embed] page', 'zoom', wc.getZoomFactor(), 'inner/dpr/player', r, 'viewBounds', entry.view.getBounds()))
+        .catch(() => undefined);
+    }, 400);
   };
 
   ipcMain.on(IpcChannel.PLAYER_NICONICO_INIT, (e, { videoId }: { videoId: string }) => {
@@ -102,27 +92,59 @@ export function registerPlayerHandlers(): void {
     // NicoContext の Cookie (user_session 等) を persist:niconico session に注入してログイン状態を引き継ぐ
     void injectNicoCookies();
 
-    // did-finish-load 後もSPAの遅延レンダリングがあるので1.5s遅らせてリトライ開始
-    view.webContents.on('did-finish-load', () => {
-      setTimeout(() => { void fitPlayerToView(entry); }, 1500);
+    // 文書が読み込まれるたびにレイアウト固定の CSS とズームを適用する
+    view.webContents.on('dom-ready', () => {
+      applyEmbedZoom(entry);
+      void view.webContents.insertCSS(EMBED_CSS);
     });
     view.webContents.loadURL(watchUrl(videoId));
     niconicoViews.set(win.id, entry);
 
     // niconicoプレイヤー内の requestFullscreen() を拾ってviewをリサイズ
     view.webContents.on('enter-html-full-screen', () => {
+      log.info('[nico-embed] enter-html-full-screen', win.getContentSize());
       const [w, h] = win.getContentSize();
       view.setBounds({ x: 0, y: 0, width: w, height: h });
       e.sender.send(IpcChannel.PLAYER_NICONICO_FULLSCREEN, true);
     });
     view.webContents.on('leave-html-full-screen', () => {
+      log.info('[nico-embed] leave-html-full-screen', entry.bounds);
       // 元のboundsに戻す
       if (entry.bounds) view.setBounds(entry.bounds);
       e.sender.send(IpcChannel.PLAYER_NICONICO_FULLSCREEN, false);
     });
 
+    // ウィンドウ自体の全画面解除はニコニコ側の通知より遅れるため、解除後にも再送を促す
+    // (レンダラーはこの通知でビューの範囲を測り直して送る)
+    const onLeaveWindowFullScreen = (): void => {
+      if (!e.sender.isDestroyed()) e.sender.send(IpcChannel.PLAYER_NICONICO_FULLSCREEN, false);
+    };
+    win.on('leave-full-screen', onLeaveWindowFullScreen);
+
+    // 最大化/元に戻す直後、描画が旧倍率のまま残る不具合 (実アプリのみ。素の Electron では再現せず) への対策。
+    // ビューを一度外して付け直し (ページは作り直さないので再生は途切れない)、ズームも振り直して描画を作り直させる
+    let reattachTimer: NodeJS.Timeout | null = null;
+    const reattachView = (): void => {
+      if (reattachTimer) clearTimeout(reattachTimer);
+      reattachTimer = setTimeout(() => {
+        reattachTimer = null;
+        if (win.isDestroyed() || view.webContents.isDestroyed() || !entry.bounds) return;
+        log.info('[nico-embed] reattach after maximize/restore', entry.bounds);
+        try { win.contentView.removeChildView(view); } catch { /* 外れていても続行 */ }
+        win.contentView.addChildView(view);
+        view.setBounds(entry.bounds);
+        applyEmbedZoom(entry);
+      }, 400);
+    };
+    win.on('maximize', reattachView);
+    win.on('unmaximize', reattachView);
+
     // ウィンドウ × 閉じ時に WebContentsView を確実に破棄 (音が残るのを防ぐ)
     win.once('closed', () => {
+      win.off('leave-full-screen', onLeaveWindowFullScreen);
+      win.off('maximize', reattachView);
+      win.off('unmaximize', reattachView);
+      if (reattachTimer) clearTimeout(reattachTimer);
       try { entry.view.webContents.close(); } catch { /* 破棄済みなら何もしない */ }
       niconicoViews.delete(win.id);
     });
@@ -192,9 +214,9 @@ export function registerPlayerHandlers(): void {
     const entry = niconicoViews.get(win.id);
     if (entry && bounds.width > 0 && bounds.height > 0) {
       entry.bounds = { x: Math.round(bounds.x), y: Math.round(bounds.y), width: Math.round(bounds.width), height: Math.round(bounds.height) };
-      // 初期配置はdiv境界そのまま (fitPlayerToViewで補正される)
+      log.info('[nico-embed] resize', entry.bounds, 'content', win.getContentSize(), win.isMaximized() ? 'maximized' : 'normal');
       entry.view.setBounds(entry.bounds);
-      void fitPlayerToView(entry);
+      applyEmbedZoom(entry);
     }
   });
 
