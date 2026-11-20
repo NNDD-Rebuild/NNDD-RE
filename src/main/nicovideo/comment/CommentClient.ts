@@ -62,6 +62,17 @@ const rateLimiter = new CommentRateLimiter();
  *
  * エンドポイント: POST {commentServer}/v1/threads
  */
+/** 投稿 API の失敗を利用者向けの文言にする (生の URL/HTTP 表記を見せない)。それ以外のエラーはそのまま */
+function toPostError(e: unknown): unknown {
+  if (!(e instanceof NicoApiError)) return e;
+  const code = e.errorCode ? ` (${e.errorCode})` : '';
+  if (e.httpStatus === 401) return new Error(`ログインが切れています。再ログインしてください${code}`);
+  if (e.httpStatus === 403) return new Error(`この動画にはコメントを投稿できません。チャンネル会員限定などで投稿権限がない可能性があります${code}`);
+  if (e.httpStatus === 429) return new Error(`投稿が多すぎます。しばらく待ってからやり直してください${code}`);
+  if (e.httpStatus === 400) return new Error(`コメントを受け付けられませんでした${code}${e.errorMessage ? `: ${e.errorMessage}` : ''}`);
+  return new Error(`コメントを投稿できませんでした (HTTP ${e.httpStatus})${code}`);
+}
+
 export class CommentClient {
   /**
    * 最新コメントを1リクエストで取得 (再生時に使用)。
@@ -151,9 +162,12 @@ export class CommentClient {
     if (!(await NicoContext.get().isLoggedIn())) throw new Error('コメント投稿にはログインが必要です');
 
     const normalizeFork = (fork: string | number): string => String(fork) === '0' ? 'main' : String(fork);
+    // ch 動画などは main スレッドが複数ある。投稿先は isDefaultPostTarget のスレッド
+    // (それ以外へ postKey を要求すると 403 NOT_ALLOWED になる)
+    const mainThreads = watch.commentThreads.filter((t) => normalizeFork(t.fork) === 'main');
+    const postThread = mainThreads.find((t) => t.isDefaultPostTarget) ?? mainThreads[0];
     const threadId =
-      watch.nvCommentParams?.targets.find((t) => t.fork === 'main')?.id ??
-      watch.commentThreads.find((t) => normalizeFork(t.fork) === 'main')?.id;
+      postThread?.id ?? watch.nvCommentParams?.targets.find((t) => t.fork === 'main')?.id;
     if (!threadId) throw new Error('コメントスレッドが見つかりません');
 
     const frontendHeaders = {
@@ -166,14 +180,15 @@ export class CommentClient {
     const key = await http.getJson<{ data?: { postKey?: string; challenge?: { isRequired?: boolean } } }>(
       NicoEndpoint.commentPostKey(threadId),
       { headers: frontendHeaders }
-    );
+    ).catch((e) => { throw toPostError(e); });
     const postKey = key.data?.postKey;
     if (!postKey) throw new Error('postKey を取得できませんでした');
     if (key.data?.challenge?.isRequired) throw new Error('追加の認証 (challenge) が必要なため投稿できません');
 
     // 184 は匿名投稿の指定。外すと投稿者の ID がコメントに紐付く (既定は匿名)
     const commands = req.commands.filter((c) => c && c !== '184');
-    if (req.anonymous !== false) commands.push('184');
+    // 184 強制スレッド (ch 動画など) は匿名指定を外せない
+    if (req.anonymous !== false || postThread?.is184Forced) commands.push('184');
     log.verbose(`post comment: video=${watch.videoId} thread=${threadId} commands=${commands.join(' ')} premium=${watch.viewerIsPremium}`);
     const res = await http.postJson<{ data?: { id?: string; no?: number } }>(
       NicoEndpoint.commentPost(watch.commentServerUrl, threadId),
@@ -185,7 +200,7 @@ export class CommentClient {
           Origin: NicoApi.WWW_BASE
         }
       }
-    );
+    ).catch((e) => { throw toPostError(e); });
     return { id: String(res.data?.id ?? ''), no: Number(res.data?.no ?? 0) };
   }
 
