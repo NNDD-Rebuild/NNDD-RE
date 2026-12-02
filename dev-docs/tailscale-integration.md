@@ -68,11 +68,17 @@ npm run build
 - 画面から先にリリース(タグ)を作らない。タグ push でも workflow が動いて `gh release create` が衝突する(修正ブランチ `fix/release-existing` は既存リリースへの添付に対応)。
 - ピンの更新: `node scripts/update-sidecar-pin.mjs v0.1.0`。各バイナリを取得して自前でハッシュを計算し、`SHA256SUMS` と突き合わせてから `sidecarPin.ts` を書き換える。差分(バージョンと 4 つのハッシュだけ)をレビューしてコミットする。`v0.1.0` は設定済み。
 
-### 自動追従(PR を作るところまで。マージは人)
-- サイドカー側 `update-tailscale.yml`: 毎週月曜 日本時間 5:00(`0 20 * * 0` UTC)に `tailscale.com@latest` を確認し、更新があれば gofmt / vet / test / 4 ターゲットのビルドを通して `chore/update-tailscale-<ver>` の PR を作る。マージ後に release を手動実行する。
-- 本体側 `update-sidecar-pin.yml`: 毎週月曜 日本時間 6:00(`0 21 * * 0` UTC)にサイドカーの最新リリース(prerelease なので一覧の先頭を取る)を確認し、ピンと違えば `scripts/update-sidecar-pin.mjs` で更新して tc:all / check:ipc を通し、`chore/update-sidecar-<tag>` の PR を作る。
-- **自動マージはしない**: ピンは利用者の PC で実行されるバイナリを決める。CI ではログイン・接続の動作確認ができない。
-- 両リポジトリで Settings → Actions → General →「Allow GitHub Actions to create and approve pull requests」を有効にする。`GITHUB_TOKEN` が作った PR では他の workflow が動かないため、検証は各 workflow の中で行っている。Actions が作るコミットは `github-actions[bot]`(署名なし)だが、GitHub の Web で squash マージすれば、マージコミットは GitHub が署名する。
+### 自動追従(サイドカー側は自動マージ + 自動リリース、本体側はリリース前に実行)
+- サイドカー側 `update-tailscale.yml`: 毎週月曜 日本時間 5:00(`0 20 * * 0` UTC)に `tailscale.com@latest` を確認し、更新があれば gofmt / vet / test / 4 ターゲットのビルドを通して `chore/update-tailscale-<ver>` の PR を作り、そのままマージする。続けて patch を 1 つ上げたタグで `release` を `gh workflow run` で起動する(`GITHUB_TOKEN` の push では他の workflow が動かないため、workflow_dispatch を使う)。`go` ディレクティブ / toolchain が変わる更新は、自動マージせず PR のまま人に回す。
+- サイドカーの `release` は、使った Go のバージョンを `GO_VERSION` として添付する(本体側の再現ビルド用)。
+- 本体側 `prepare-release.yml`: **本体のリリースを作る直前に Actions から手動実行する**。サイドカーの最新リリースがピンと違えば、次を行う。
+  1. `scripts/update-sidecar-pin.mjs` でバイナリを取得し、自前で SHA256 を計算してピンを更新
+  2. サイドカーを tag のソースから再ビルドし(`GO_VERSION` の Go、`CGO_ENABLED=0 -trimpath` で 4 ターゲット)、ピンのハッシュと一致することを確認(`scripts/verify-sidecar-repro.mjs`)
+  3. tc:all / check:ipc
+  4. 差分が `sidecarPin.ts` だけであることを確認し、PR を作ってマージ
+  その後に GitHub で Release を publish すれば、タグに新しいピンが入る。
+- **自動マージする理由と安全策**: ピンは利用者の PC で実行されるバイナリを決める。そのため、ハッシュを「公開されたリリースの値」ではなく「ソースから再ビルドした値」と照合してからマージする。一致しない・差分が想定外のときは失敗してマージしない(人が調査する)。CI ではログイン・接続の動作確認はできないので、必要なら実機確認をリリース前に行う。
+- 両リポジトリで Settings → Actions → General →「Allow GitHub Actions to create and approve pull requests」を有効にする。Actions が作るコミットは `github-actions[bot]`(署名なし)だが、squash マージのマージコミットは GitHub が署名する。ブランチ保護で必須チェックを付けると、`GITHUB_TOKEN` の PR では CI が走らず自動マージが止まるので付けない(検証は各 workflow の中で行っている)。
 - プロトコルを非互換に変えるリリースは、人が本体の `SIDECAR_PROTOCOL` と同時に直す(自動では行わない)。
 
 ## 5. リスクと未確認事項

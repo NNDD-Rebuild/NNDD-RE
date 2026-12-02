@@ -1,0 +1,111 @@
+name: prepare-release
+
+# NNDD-RE のリリースを作る直前に、手動で実行する (Actions → prepare-release → Run workflow)。
+# Tailscale サイドカー (nndd-re-tailscale) の最新リリースがピンと違えば、次の順で取り込む。
+#   1. scripts/update-sidecar-pin.mjs でバイナリを取得し、自前で SHA256 を計算してピンを更新
+#   2. サイドカーを tag から再ビルドし、ピンのハッシュと一致することを確認 (scripts/verify-sidecar-repro.mjs)
+#   3. 型チェック・IPC チェック
+#   4. PR を作って、そのままマージ
+# ピンは利用者の PC で実行されるバイナリを決める。2 の再現ビルド照合が一致しないときはマージせず失敗する。
+# マージが終わってから GitHub で Release を publish すれば、タグに新しいピンが入る。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: find latest sidecar release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # リリースは prerelease なので releases/latest は使えない (一覧の先頭を取る)
+          latest=$(gh release list --repo NNDD-Rebuild/nndd-re-tailscale --limit 1 --json tagName --jq '.[0].tagName // ""')
+          current=$(sed -n "s/^  version: '\(.*\)',$/\1/p" src/main/server/tailscale/sidecarPin.ts | head -n1)
+          echo "latest=${latest} current=${current}"
+          echo "latest=${latest}" >> "$GITHUB_OUTPUT"
+          if [ -z "${latest}" ] || [ "${latest}" = "${current}" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "サイドカーの更新はありません (${current})"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "current=${current}" >> "$GITHUB_OUTPUT"
+            # release workflow が使った Go のバージョン (再現ビルド用)。無い古いリリースはソースの go.mod に従う
+            if gh release download "${latest}" --repo NNDD-Rebuild/nndd-re-tailscale --pattern GO_VERSION --output GO_VERSION 2>/dev/null; then
+              echo "go=$(tr -d '[:space:]' < GO_VERSION)" >> "$GITHUB_OUTPUT"
+            else
+              echo "go=" >> "$GITHUB_OUTPUT"
+            fi
+            rm -f GO_VERSION
+          fi
+      - name: update pin
+        if: steps.latest.outputs.changed == 'true'
+        run: |
+          npm ci --ignore-scripts
+          node scripts/update-sidecar-pin.mjs "${{ steps.latest.outputs.latest }}"
+      - name: checkout sidecar source
+        if: steps.latest.outputs.changed == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: NNDD-Rebuild/nndd-re-tailscale
+          ref: ${{ steps.latest.outputs.latest }}
+          path: sidecar-src
+      - uses: actions/setup-go@v5
+        if: steps.latest.outputs.changed == 'true'
+        with:
+          go-version: ${{ steps.latest.outputs.go }}
+          go-version-file: ${{ steps.latest.outputs.go == '' && 'sidecar-src/go.mod' || '' }}
+      - name: verify reproducible build
+        if: steps.latest.outputs.changed == 'true'
+        run: node scripts/verify-sidecar-repro.mjs sidecar-src "${{ steps.latest.outputs.latest }}"
+      - name: typecheck
+        if: steps.latest.outputs.changed == 'true'
+        run: |
+          npm run tc:all
+          npm run check:ipc
+      - name: open pull request and merge
+        if: steps.latest.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.latest.outputs.latest }}
+          CURRENT: ${{ steps.latest.outputs.current }}
+        run: |
+          # ピン以外が変わっていたら (想定外) マージしない
+          changed=$(git status --porcelain --untracked-files=no | sed 's/^...//')
+          if [ "${changed}" != "src/main/server/tailscale/sidecarPin.ts" ]; then
+            echo "想定外の差分があります:"; git status --porcelain --untracked-files=no; exit 1
+          fi
+          branch="chore/update-sidecar-${LATEST}"
+          if git ls-remote --exit-code --heads origin "${branch}" >/dev/null 2>&1; then
+            echo "ブランチ ${branch} は既にあります。前回の実行の残りを確認してください"
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "${branch}"
+          git add src/main/server/tailscale/sidecarPin.ts
+          git commit -m "chore: Tailscale サイドカーのピンを ${LATEST} に更新する"
+          git push origin "${branch}"
+          url=$(gh pr create --base main --head "${branch}" \
+            --title "chore: Tailscale サイドカーのピンを ${LATEST} に更新する" \
+            --body "Tailscale サイドカー ${CURRENT:-未設定} → ${LATEST}
+
+          prepare-release が自動作成し、続けてマージします。次を確認済みです。
+          - リリースの各バイナリを取得し、自前で計算した SHA256 が SHA256SUMS と一致
+          - サイドカーを [${LATEST}](https://github.com/NNDD-Rebuild/nndd-re-tailscale/releases/tag/${LATEST}) のソースから再ビルドし、ピンのハッシュと一致 (再現ビルド照合)
+          - 差分が \`sidecarPin.ts\` だけ
+          - 型チェック・IPC チェック")
+          gh pr merge "${url}" --squash --delete-branch
+          echo "ピンを ${LATEST} に更新してマージしました。続けて Release を publish できます"
