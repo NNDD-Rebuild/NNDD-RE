@@ -13,8 +13,6 @@ npm run check:ipc   # IpcChannel と ipcMain.handle 登録の突き合わせ
 npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生成
 ```
 
-詳細は CLAUDE.md を参照。
-
 ---
 
 ## アーキテクチャ概観
@@ -686,7 +684,7 @@ npm run tc:web      # web側のみ
 
 ### 6. 既知の型エラーをスキップ
 
-既知の型エラーリストは無い。`npm run tc:all` のエラーは基準 0 (CLAUDE.md「型エラーの基準」) なので、出たら自分の変更を疑う。
+既知の型エラーリストは無い。`npm run tc:all` のエラーは基準 0 なので、出たら自分の変更を疑う。
 
 ---
 
@@ -733,7 +731,6 @@ npm ci  # 依存を入れ直す (package.json に rebuild スクリプトは無�
 
 ## リソース
 
-- **CLAUDE.md**: プロジェクトクイック操作 (`.gitignore` 対象でリポジトリには含まれない)
 - **README.md**: ユーザー向けドキュメント
 - **src/shared/types/**: 全型定義
 - **src/main/nicovideo**: ニコニコ API クライアント
