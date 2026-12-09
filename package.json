@@ -8,6 +8,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.js",
+    "dev:fresh": "node scripts/dev.js --fresh",
     "build": "electron-vite build && npm run build:library-comment-bundle",
     "build:library-comment-bundle": "node scripts/buildLibraryCommentBundle.js",
     "preview": "electron-vite preview",

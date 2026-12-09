@@ -10,6 +10,7 @@ npm run dev          # 開発実行 (main + renderer HMR)
 npm run tc:all      # 型チェック (node + web 両方)
 npm run build       # プロダクションビルド
 npm run check:ipc   # IpcChannel と ipcMain.handle 登録の突き合わせ
+npm run dev:fresh   # 設定・DB・Cookie を一時フォルダへ隔離し、まっさらな状態で起動 (初回起動の確認用)
 npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生成
 ```
 

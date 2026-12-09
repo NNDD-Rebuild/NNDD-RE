@@ -2,6 +2,7 @@ import { app, BrowserWindow, nativeTheme } from 'electron';
 import { IpcChannel } from '@shared/types';
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
 import { LibraryManager } from './db/LibraryManager';
 import { getConfigStore } from './config/ConfigStore';
@@ -36,6 +37,16 @@ import type { CmdApi } from './ipc/registerIpc';
 import { initTelemetry, saveTelemetryQueue, startTelemetry } from './telemetry/Telemetry';
 
 const log = createLogger('Main');
+
+// 開発用: `npm run dev:fresh` (= --fresh) は、設定・DB・Cookie を一時フォルダへ隔離して毎回まっさらな状態で起動する。
+// 実データには触れない。初回起動の挙動 (統計同意・本家移行の案内など) の確認用。設定を読む前に切り替える
+if (!app.isPackaged && process.argv.includes('--fresh')) {
+  const freshRoot = path.join(os.tmpdir(), 'nndd-re-fresh');
+  fs.rmSync(freshRoot, { recursive: true, force: true });
+  app.setPath('userData', path.join(freshRoot, 'userData'));
+  app.setPath('documents', path.join(freshRoot, 'Documents'));
+  log.info(`--fresh: data isolated in ${freshRoot}`);
+}
 
 let mainWindow: BrowserWindow | null = null;
 let library: LibraryManager | null = null;
