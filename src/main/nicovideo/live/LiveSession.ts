@@ -69,6 +69,13 @@ interface WsMessage {
 }
 
 const MAX_RECONNECTS = 5;
+/** 投稿中に返る ws error の code → 利用者向けの理由。未掲載のコードはコードだけ表示する */
+const LIVE_POST_ERROR_MESSAGES: Record<string, string> = {
+  COMMENT_LOCKED: '放送者によりコメントが制限されています',
+  COMMENT_POST_NOT_ALLOWED: 'この番組ではコメントを投稿できません (コミュニティ/チャンネル会員限定など)',
+  INVALID_MESSAGE: 'コメントの形式が受け付けられませんでした',
+  NOT_LOGIN: 'ログインが必要です'
+};
 /** これを超えるコメント数の番組は全件取得せず、再生位置の周辺だけ取得する */
 const FULL_ARCHIVE_LIMIT = 10_000;
 /** 周辺取得の範囲: 指定位置の何秒後から、何秒前まで遡るか */
@@ -504,9 +511,13 @@ export class LiveSession {
         break;
       }
       case 'error':
+        // コード (固定の列挙値) だけは調査用に平文で残す。本文は LogMask が伏せる
+        log.warn(`ws error code=${String(d.code ?? 'unknown')} pendingPosts=${this.pendingPosts.length}`);
         log.warn('ws error message:', JSON.stringify(d));
         if (this.pendingPosts.length > 0 && d.code !== 'NO_PERMISSION' && d.code !== 'NO_STREAM_AVAILABLE') {
-          this.settlePost(new Error(`コメントを投稿できませんでした (${String(d.code ?? 'unknown')})`));
+          const code = String(d.code ?? 'unknown');
+          const reason = LIVE_POST_ERROR_MESSAGES[code];
+          this.settlePost(new Error(reason ? `コメントを投稿できませんでした: ${reason} (${code})` : `コメントを投稿できませんでした (${code})`));
           break;
         }
         if ((d.code === 'NO_STREAM_AVAILABLE' || d.code === 'NO_PERMISSION') && this.chasePlay) {
