@@ -139,7 +139,7 @@ src/
 
 ### 必要なソフトウェア
 
-- **Node.js 20+** (LTS推奨)
+- **Node.js 22.12 以上** (LTS推奨)
 - **Visual Studio Build Tools** (Windows) または Python (better-sqlite3 ビルド用)
 
 ### インストール
