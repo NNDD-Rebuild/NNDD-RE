@@ -118,6 +118,33 @@ export function mapSearchType(searchType: number): NNDDRESearchTypeValue {
   return searchType === 1 ? NNDDRESearchType.TAG : NNDDRESearchType.KEYWORD;
 }
 
+/** 本家が起動時に自動で追加する初期の検索項目 (SearchItemManager.DEF_SEARCH_ITEMS) の検索語。ユーザーの保存検索ではない */
+const HONKE_DEFAULT_SEARCH_WORDS: ReadonlySet<string> = new Set([
+  '音楽', 'エンターテイメント', 'アニメ', 'ゲーム', 'ラジオ', 'スポーツ', '科学', '料理', '政治', '動物', '歴史', '自然',
+  'ニコニコ動画講座', '演奏してみた', '歌ってみた', '踊ってみた', '投稿者コメント', '日記', 'アンケート', 'チャット',
+  'テスト', 'ニコニ・コモンズ', 'ひとこと動画', 'その他', 'R-18'
+]);
+
+/**
+ * 本家の初期項目そのもの (フォルダ直下・タグ検索・名前が #検索語・コメント数の多い順) か。
+ * 並び順や名前を変えたものはユーザーの編集とみなして false
+ */
+export function isHonkeDefaultSearchItem(item: {
+  name: string;
+  word: string;
+  searchType: number;
+  sortType: number;
+  parent: number;
+}): boolean {
+  return (
+    item.parent === -1 &&
+    item.searchType === 1 &&
+    item.sortType === 4 &&
+    item.name === `#${item.word}` &&
+    HONKE_DEFAULT_SEARCH_WORDS.has(item.word)
+  );
+}
+
 /**
  * 本家の sortType (= sort*2 + order) を RE のソート種別へ。
  * sort: 0投稿日 1再生数 2コメント数 3コメント日時 4マイリスト数 5再生時間 / order: 0降順 1昇順。

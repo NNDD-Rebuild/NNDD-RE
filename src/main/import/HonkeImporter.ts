@@ -47,6 +47,7 @@ import {
 import {
   HONKE_CONFIG_MAP,
   HONKE_CONFIG_NEVER_IMPORT,
+  isHonkeDefaultSearchItem,
   mapMyListType,
   mapNgKind,
   mapSearchType,
@@ -600,8 +601,13 @@ export class HonkeImporter {
     const seen = new Set<string>();
     const candidateIndex = new Map<number, number>();
     let duplicate = 0;
+    let defaults = 0;
     list.forEach((s, i) => {
       const parent = candidateIndex.get(s.parent) ?? -1;
+      if (!s.isDir && isHonkeDefaultSearchItem(s)) {
+        defaults++;
+        return;
+      }
       if (s.isDir) {
         candidateIndex.set(i, items.length);
         items.push({ name: s.name, word: '', type: NNDDRESearchType.KEYWORD, sortType: NNDDRESearchSortType.REGISTERED_AT_DESC, isDir: true, parent });
@@ -617,6 +623,7 @@ export class HonkeImporter {
       if (existing.has(key)) duplicate++;
       items.push({ name: s.name || s.word, word: s.word, type, sortType: sort.value, isDir: false, parent });
     });
+    if (defaults > 0) skipped.unshift(`本家の初期の検索項目 ${defaults} 件 (カテゴリのタグ) は取り込みません`);
     return { total: list.length, items, duplicate, skipped };
   }
 
