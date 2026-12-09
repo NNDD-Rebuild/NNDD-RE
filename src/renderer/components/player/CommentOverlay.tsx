@@ -10,6 +10,7 @@ import {
   DEFAULT_RENDER_CONFIG,
   type CommentRenderConfig
 } from './CommentRenderer';
+import { attachCommentDebugInfo } from './commentDebugInfo';
 
 export interface CommentOverlayHandle {
   /** コメント一覧をセット */
@@ -153,6 +154,11 @@ export const CommentOverlay = forwardRef<CommentOverlayHandle, Props>(
       video.addEventListener('loadedmetadata', resize);
       video.addEventListener('resize', resize);
 
+      // 開発起動 (npm run dev) のときだけ、再生中のデバッグ情報を左上に出す
+      const detachDebug = import.meta.env.DEV
+        ? attachCommentDebugInfo(container, video, renderer)
+        : null;
+
       const onSeek = (): void => renderer.onSeek();
       video.addEventListener('seeking', onSeek);
       video.addEventListener('seeked', onSeek);
@@ -160,6 +166,7 @@ export const CommentOverlay = forwardRef<CommentOverlayHandle, Props>(
       return () => {
         if (resizeTimer !== null) window.clearTimeout(resizeTimer);
         if (startRafId !== null) cancelAnimationFrame(startRafId);
+        detachDebug?.();
         ro.disconnect();
         video.removeEventListener('loadedmetadata', resize);
         video.removeEventListener('resize', resize);

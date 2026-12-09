@@ -115,6 +115,8 @@ export class CommentRenderer {
   private mineKeys = new Set<string>();
   /** 自分のコメントの枠を描く 2D canvas (コメント本体は WebGL2 なので別 canvas に描く) */
   private markCanvas: HTMLCanvasElement | null = null;
+  /** デバッグ表示用: tick 1回 (drawCanvas + 目印描画) の CPU 側所要時間の集計。getDebugStats で取り出すたびにリセット */
+  private tickStat = { sumMs: 0, maxMs: 0, count: 0 };
 
   /**
    * @param container コメント canvas を配置するコンテナ要素。
@@ -516,10 +518,43 @@ export class CommentRenderer {
       if (!this.config.enabled) this.clearCanvas();
       return;
     }
+    const t0 = performance.now();
     const vpos = this.currentVpos(this.video);
     this.nc.drawCanvas(vpos);
     this.lastVpos = vpos;
     this.drawMarks(vpos);
+    const ms = performance.now() - t0;
+    this.tickStat.sumMs += ms;
+    if (ms > this.tickStat.maxMs) this.tickStat.maxMs = ms;
+    this.tickStat.count++;
+  }
+
+  /**
+   * デバッグ表示用の統計を返し、tick 時間の集計をリセットする。
+   * tickMs は CPU 側の所要時間のみ (GPU の描画待ちは含まない)。
+   */
+  getDebugStats(): {
+    tickAvgMs: number;
+    tickMaxMs: number;
+    ticks: number;
+    canvasW: number;
+    canvasH: number;
+    cssW: number;
+    cssH: number;
+    commentCount: number;
+  } {
+    const { sumMs, maxMs, count } = this.tickStat;
+    this.tickStat = { sumMs: 0, maxMs: 0, count: 0 };
+    return {
+      tickAvgMs: count > 0 ? sumMs / count : 0,
+      tickMaxMs: maxMs,
+      ticks: count,
+      canvasW: this.canvas.width,
+      canvasH: this.canvas.height,
+      cssW: this.lastW,
+      cssH: this.lastH,
+      commentCount: this.comments.length
+    };
   }
 
   /**
