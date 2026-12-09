@@ -16,7 +16,6 @@ Thumbs.db
 *.env
 *.env.local
 *.tsbuildinfo
-CLAUDE.md
 # Native binary build artifacts
 *.node
 prebuilds/
@@ -31,9 +30,6 @@ resources/library-assets/
 test-shots/
 apitest/
 test-*.mjs
-
-# Claude Code local settings (contains personal paths)
-.claude/
 
 # TypeScript output
 tc_out.txt
