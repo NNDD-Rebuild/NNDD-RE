@@ -56,6 +56,7 @@ export class LiveCommentWindowManager {
       height: pb?.height ?? 700
     };
 
+    log.info(`open comment window: saved=${saved ? 'visible' : 'none/offscreen'} onTop=${live?.commentWindowOnTop ?? true}`);
     const win = new BrowserWindow({
       ...bounds,
       minWidth: 280,
@@ -92,7 +93,25 @@ export class LiveCommentWindowManager {
       this.playerOf.delete(winId);
       this.sendToPlayer(player, { type: 'closed' });
     });
-    win.on('ready-to-show', () => win.show());
+    win.on('ready-to-show', () => {
+      log.info('comment window ready-to-show');
+      win.show();
+    });
+    // 読み込みに失敗すると ready-to-show が来ず、ウィンドウが出ないまま原因も残らない
+    win.webContents.on('did-fail-load', (_e, code, desc, url) => {
+      log.error(`comment window did-fail-load: ${code} ${desc} ${url}`);
+    });
+    win.webContents.on('render-process-gone', (_e, details) => {
+      log.error(`comment window render-process-gone: ${details.reason} exitCode=${details.exitCode}`);
+    });
+    // それでも出なければ、読み込み途中でも表示して利用者がウィンドウを確認できるようにする
+    const showTimer = setTimeout(() => {
+      if (!win.isDestroyed() && !win.isVisible()) {
+        log.warn('comment window not shown within 5s, showing anyway');
+        revealWindow(win);
+      }
+    }, 5000);
+    win.once('closed', () => clearTimeout(showTimer));
     forwardRendererConsole(win.webContents, log, 'renderer', 'warning');
 
     // プレイヤーが閉じたらコメントウィンドウも閉じる
