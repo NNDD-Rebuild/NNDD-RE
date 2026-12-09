@@ -338,6 +338,11 @@ export interface NnddConfig {
     nodeHostname: string;
     /** Host ヘッダーとして追加で許可する名前 (`example.lan` / `*.example.lan`)。DNS リバインディング対策の例外 */
     allowedHosts: string[];
+    /**
+     * TV版へニコニコのアカウント Cookie を渡す API (/api/tv/accounts*) を許可する。
+     * 端末固有の設定。Gist バックアップには含めず、復元でも上書きしない
+     */
+    shareAccountCookies: boolean;
   };
 
   /** リモートNNDDサーバー (LANライブラリ参照、本家NNDD互換) */
@@ -591,7 +596,8 @@ const DEFAULTS: NnddConfig = {
     allowVideo: true,
     allowMyList: true,
     nodeHostname: 'nndd-re',
-    allowedHosts: []
+    allowedHosts: [],
+    shareAccountCookies: false
   },
   remoteNndd: {
     enabled: false,

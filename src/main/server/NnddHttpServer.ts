@@ -23,6 +23,10 @@ import { clientIpOf, createHostGuard, createSidecarTrust } from './accessControl
 import type { Exposure, ExposureStatus } from './tailscale/exposure';
 import { TailscaleSidecar } from './tailscale/TailscaleSidecar';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
+import { CookieStore } from '../nicovideo/auth/CookieStore';
+import { accountCookiePath } from '../nicovideo/auth/accountPaths';
+import { NicoContext } from '../nicovideo/NicoContext';
+import { NicoAuthCookieName } from '@shared/constants';
 
 const log = createLogger('HTTPServer');
 
@@ -262,6 +266,91 @@ export class NnddHttpServer {
 
     this.app.get('/api/mylist', (_req, res) => {
       res.json(this.library.myListDao.list(AccountManager.key).filter((m) => !m.isDir));
+    });
+
+    // --- TV版向け: アカウント Cookie の共有 (設定 httpServer.shareAccountCookies が ON のときだけ) ---
+    // Cookie の値は秘密情報。ログには出さず、応答はキャッシュさせない
+    this.app.get('/api/tv/accounts', (_req, res) => {
+      res.set('Cache-Control', 'no-store');
+      if (!getConfigStore().get('httpServer').shareAccountCookies) {
+        res.status(403).json({ error: 'cookie sharing disabled' });
+        return;
+      }
+      // getState() の hasCredentials (保存パスワードの有無) は返さない
+      const { accounts, activeId } = AccountManager.getState();
+      res.json({
+        accounts: accounts.map((a) => ({
+          id: a.id,
+          nickname: a.nickname,
+          iconUrl: a.iconUrl,
+          isPremium: a.isPremium
+        })),
+        activeId
+      });
+    });
+
+    this.app.get('/api/tv/accounts/:id/cookies', async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      if (!getConfigStore().get('httpServer').shareAccountCookies) {
+        res.status(403).json({ error: 'cookie sharing disabled' });
+        return;
+      }
+      const id = req.params.id;
+      // accountCookiePath に渡す前に検証 (パストラバーサル防止)
+      if (!/^\d+$/.test(id)) {
+        res.status(400).json({ error: 'invalid id' });
+        return;
+      }
+      if (!AccountManager.getState().accounts.some((a) => a.id === id)) {
+        res.status(404).json({ error: 'account not found' });
+        return;
+      }
+      try {
+        // アクティブアカウントはメモリ上の Jar が最新なのでそちらを使う。それ以外はファイルから直接読む
+        const jar =
+          AccountManager.activeId === id
+            ? NicoContext.get().cookieStore.rawJar
+            : (await CookieStore.load(accountCookiePath(id))).rawJar;
+        const serialized = (await jar.serialize()).cookies as Array<Record<string, unknown>>;
+        const now = Date.now();
+        const cookies = serialized
+          .filter((c) => {
+            const d = String(c['domain'] ?? '');
+            return d === 'nicovideo.jp' || d.endsWith('.nicovideo.jp');
+          })
+          .flatMap((c) => {
+            let expires: number | undefined;
+            if (c['expires'] && c['expires'] !== 'Infinity') {
+              const t = new Date(String(c['expires'])).getTime();
+              if (!isNaN(t)) {
+                if (t <= now) return []; // 期限切れは返さない
+                expires = Math.floor(t / 1000);
+              }
+            }
+            // tough-cookie は Domain 属性の先頭の . を落として持つ。hostOnly でなければ元の形に戻す
+            const domain = c['hostOnly'] ? String(c['domain']) : `.${String(c['domain'])}`;
+            return [
+              {
+                name: String(c['key'] ?? ''),
+                value: String(c['value'] ?? ''),
+                domain,
+                path: String(c['path'] ?? '/'),
+                ...(expires !== undefined ? { expires } : {}),
+                secure: !!c['secure'],
+                httpOnly: !!c['httpOnly']
+              }
+            ];
+          });
+        if (!cookies.some((c) => c.name === NicoAuthCookieName.USER_SESSION)) {
+          res.status(404).json({ error: 'not logged in' });
+          return;
+        }
+        res.json({ id, cookies });
+      } catch (e) {
+        // Cookie の値が混ざらないよう、例外の中身は出さずメッセージだけ記録する
+        log.warn('account cookie export failed:', e instanceof Error ? e.message : 'unknown');
+        res.status(500).json({ error: 'internal error' });
+      }
     });
 
     this.app.get('/api/video/:id', (req, res) => {
