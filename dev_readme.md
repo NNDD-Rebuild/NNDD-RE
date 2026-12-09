@@ -129,6 +129,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - DAO の一覧・追加・削除は第1引数に `account` を取る。IPC ハンドラは `AccountManager.key` を渡す。非同期の長い処理 (スケジュール実行、マイリスト一括更新、プレイリストの取り込み) は、開始時点の `account` を控えて渡す。途中で切り替わっても、始めたアカウントの行を更新するため
 - `playlist_item` / `playlist_sync_base` は `playlist_id` で結びつくので `account` を持たない。ニコニコ側に触れるプレイリスト操作は、`library.ts` の `assertOwnPlaylist` で今のアカウントのものか確かめる
 - バージョン 17 以前 (NG・視聴履歴は 18 以前) のデータは `account=''` になり、最初にログインしたアカウントへ一度だけ引き継ぐ (`registerIpc.ts` の `AccountManager.onActiveChange` → `LibraryManager.adoptUnscopedData`、設定 `accountScopeAdopted` で一回限り。コメントNG・ニコ動視聴履歴は版 19 で後から対象になったため、設定 `accountScopeAdoptedNgHistory` で別に一度だけ引き継ぐ)
+- 初回起動時の本家NNDD移行案内: 設定 `honkeImportPrompt` (`pending`/`unasked`/`dismissed`/`done`)。`pending` (既定) なら `registerIpc.ts` が起動時に決める (統計同意が未回答の新規ユーザーは `unasked`、既存ユーザーは `dismissed`)。`App.tsx` が `HONKE_DETECT` で候補があれば `HonkeMigrationPromptDialog` を統計同意ダイアログの後に表示し、「移行する」で設定 > バックアップ・移行へ遷移。`HONKE_APPLY` 成功時に main が `done` にする
 - アカウント間の移動・コピーは `LibraryManager.transferAccountData` (DB) と `library.ts` の `ACCOUNT_DATA_TRANSFER` (録画予約は config)。UI は設定 > バックアップ・移行 > アカウントのデータ移動 (`general/AccountDataSection.tsx`)。プレイリストは移動・コピーでニコニコ側との同期を解除する。移動先に同じ URL / 番組 / ID があれば移動先を優先する
 - 録画予約 (`liveRecordReservations`) は各予約に `account` を持つ。`LiveRecordScheduler` は今のアカウントの予約だけ実行する
 - 切り替えで捨てる基準: `LiveFollowNotifier.seen` と `ChannelWatcher.lastSeenVideoId` はアカウントごとに持つ。renderer は `useAppStore` の `accounts.activeId` を依存にして読み込み直す

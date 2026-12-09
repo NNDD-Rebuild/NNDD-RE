@@ -74,6 +74,14 @@ export function registerIpcHandlers(
   // ブラウザ版プレイヤー用に ipcMain.handle の登録内容を記録する (以降の handle より前に呼ぶ)
   installIpcRegistry();
 
+  // 本家NNDD移行の案内ダイアログ: 新規ユーザー (統計同意が未回答) にだけ初回に出す。既存ユーザーには出さない
+  {
+    const store = getConfigStore();
+    if (store.get('honkeImportPrompt') === 'pending') {
+      store.set('honkeImportPrompt', store.get('telemetry').consent === 'unknown' ? 'unasked' : 'dismissed');
+    }
+  }
+
   // --- ダウンロードマネージャ (シングルトン) ---
   const dlManager = new DownloadManager(library);
   const autoDl = new MyListAutoDownloader(library, dlManager);

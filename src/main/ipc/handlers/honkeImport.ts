@@ -7,6 +7,7 @@ import {
 } from '@shared/types';
 import { HonkeImporter } from '../../import/HonkeImporter';
 import { setLibraryVideoDirs } from '../../player/LocalVideoProtocol';
+import { getConfigStore } from '../../config/ConfigStore';
 import type { IpcHandlerContext } from './context';
 
 function broadcast(channel: string, payload?: unknown): void {
@@ -36,6 +37,11 @@ export function registerHonkeImportHandlers(ctx: IpcHandlerContext): void {
   ipcMain.handle(IpcChannel.HONKE_APPLY, (_e, selection: HonkeImportSelection) =>
     createImporter()
       .apply(selection)
+      .then((report) => {
+        // 一度でも取り込んだら、初回の移行案内は出さない
+        getConfigStore().set('honkeImportPrompt', 'done');
+        return report;
+      })
       .finally(() => setLibraryVideoDirs(ctx.library.videoDao.list().map((v) => v.uri)))
   );
 }

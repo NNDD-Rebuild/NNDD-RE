@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -177,27 +178,51 @@ export class HonkeImporter {
 
   // ---- ソース検出 ----
 
-  /** %APPDATA% 配下の AIR Local Store から本家NNDDの config.xml を探す */
+  /** AIR の Local Store を探す親フォルダ候補 (OS ごと。Linux/macOS は AIR 版や Wine の配置も見る) */
+  private static detectRoots(): string[] {
+    const roots: string[] = [];
+    try {
+      roots.push(app.getPath('appData'));
+    } catch {
+      return roots;
+    }
+    const home = os.homedir();
+    if (process.platform === 'darwin') {
+      roots.push(path.join(home, 'Library', 'Preferences'));
+    } else if (process.platform === 'linux') {
+      roots.push(path.join(home, '.appdata'));
+    }
+    if (process.platform !== 'win32') {
+      // Wine で動かしていた本家: ~/.wine/drive_c/users/<user>/AppData/Roaming
+      const users = path.join(home, '.wine', 'drive_c', 'users');
+      try {
+        for (const u of fs.readdirSync(users)) roots.push(path.join(users, u, 'AppData', 'Roaming'));
+      } catch {
+        // Wine 環境なし
+      }
+    }
+    return roots;
+  }
+
+  /** AIR の Local Store (%APPDATA% / ~/Library/Preferences / ~/.appdata など) から本家NNDDの config.xml を探す */
   static detect(): HonkeImportSource[] {
     const out: HonkeImportSource[] = [];
-    let appData: string;
-    try {
-      appData = app.getPath('appData');
-    } catch {
-      return out;
-    }
-    let names: string[] = [];
-    try {
-      names = fs.readdirSync(appData);
-    } catch {
-      return out;
-    }
-    for (const name of names) {
-      if (!name.toLowerCase().includes('nndd')) continue;
-      const configPath = path.join(appData, name, 'Local Store', 'config.xml');
-      if (!fs.existsSync(configPath)) continue;
-      const resolved = HonkeImporter.resolve(path.dirname(configPath));
-      if (resolved) out.push({ ...resolved, label: `${name} (${resolved.systemDir ?? 'system フォルダ未検出'})` });
+    const seen = new Set<string>();
+    for (const root of HonkeImporter.detectRoots()) {
+      let names: string[] = [];
+      try {
+        names = fs.readdirSync(root);
+      } catch {
+        continue;
+      }
+      for (const name of names) {
+        if (!name.toLowerCase().includes('nndd')) continue;
+        const configPath = path.join(root, name, 'Local Store', 'config.xml');
+        if (seen.has(configPath) || !fs.existsSync(configPath)) continue;
+        seen.add(configPath);
+        const resolved = HonkeImporter.resolve(path.dirname(configPath));
+        if (resolved) out.push({ ...resolved, label: `${name} (${resolved.systemDir ?? 'system フォルダ未検出'})` });
+      }
     }
     return out;
   }

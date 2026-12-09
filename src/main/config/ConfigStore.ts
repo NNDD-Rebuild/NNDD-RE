@@ -407,6 +407,11 @@ export interface NnddConfig {
   accountScopeAdopted: boolean;
   /** 後からアカウント別になったコメントNG・ニコ動視聴履歴を、最初にログインしたアカウントへ引き継ぎ済みか */
   accountScopeAdoptedNgHistory: boolean;
+  /**
+   * 初回起動時の「本家NNDDのデータを移行しますか？」ダイアログの状態。
+   * 'pending' は起動時に決める (新規は 'unasked'、既存ユーザーは 'dismissed')
+   */
+  honkeImportPrompt: 'pending' | 'unasked' | 'dismissed' | 'done';
 
   /** 旧単一アカウント時代の保存済み認証情報 (safeStorage で暗号化)。accounts へ移行済みなら空 */
   auth: {
@@ -614,6 +619,7 @@ const DEFAULTS: NnddConfig = {
   accounts: { list: [] },
   accountScopeAdopted: false,
   accountScopeAdoptedNgHistory: false,
+  honkeImportPrompt: 'pending',
   auth: {},
   githubSync: {
     profiles: [],

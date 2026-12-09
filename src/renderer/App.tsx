@@ -15,6 +15,7 @@ import { LoginArea } from './components/common/LoginArea';
 import { StatusBar } from './components/common/StatusBar';
 import { MaintenanceBanner } from './components/common/MaintenanceBanner';
 import { OpenVideoDialog } from './components/common/OpenVideoDialog';
+import { HonkeMigrationPromptDialog } from './components/import/HonkeMigrationPromptDialog';
 import { TelemetryConsentDialog } from './components/telemetry/TelemetryConsentDialog';
 import { trackRenderer } from './util/telemetry';
 
@@ -51,6 +52,19 @@ export default function App(): JSX.Element {
     window.nndd
       .invoke<TelemetryState>(window.nndd.channels.TELEMETRY_GET_STATE)
       .then((s) => setConsentDialog(s.needsConsent))
+      .catch(() => {});
+  }, []);
+
+  // 初回起動で本家NNDDのデータが見つかったら、移行するかを尋ねる (統計同意ダイアログの後に出す)
+  const [honkePromptNeeded, setHonkePromptNeeded] = useState(false);
+  useEffect(() => {
+    window.nndd
+      .invoke<string | undefined>(window.nndd.channels.CONFIG_GET, 'honkeImportPrompt')
+      .then(async (v) => {
+        if (v !== 'unasked') return;
+        const found = await window.nndd.invoke<unknown[]>(window.nndd.channels.HONKE_DETECT);
+        if (found && found.length > 0) setHonkePromptNeeded(true);
+      })
       .catch(() => {});
   }, []);
 
@@ -212,6 +226,9 @@ export default function App(): JSX.Element {
       <StatusBar />
       {openVideoDialog && <OpenVideoDialog onClose={() => setOpenVideoDialog(false)} />}
       {consentDialog && <TelemetryConsentDialog onDone={() => setConsentDialog(false)} />}
+      {!consentDialog && honkePromptNeeded && (
+        <HonkeMigrationPromptDialog onDone={() => setHonkePromptNeeded(false)} />
+      )}
       {toastMessage && (
         <div className="fixed bottom-10 right-4 z-50 px-4 py-2 bg-nndd-accent text-white text-sm rounded shadow-lg pointer-events-none">
           {toastMessage}
