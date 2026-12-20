@@ -20,6 +20,18 @@ nav_order: 3
 
 インストーラーにはコード署名をしていないため、OSの警告（Windows の SmartScreen や macOS の Gatekeeper など）が表示されることがあります。
 
+### Windows: winget でインストールする
+
+Windows では、[winget](https://learn.microsoft.com/ja-jp/windows/package-manager/winget/) でもインストールできます。コマンドプロンプトまたは PowerShell で、次を実行してください。
+
+```
+winget install nndd-re
+```
+
+パッケージ ID は `NNDDRebuild.NNDD-RE` です。この ID を指定しても同じです。入手先は上の GitHub Releases と同じインストーラーです。
+
+winget のパッケージは、新しい版がリリースされてから登録されるまでに時間がかかります。そのため、winget で入れた版が最新ではなく、インストール直後にアプリから「アップデートがあります」と表示されることがあります。その場合は、表示に従って更新してください。
+
 ## 初回起動
 
 初回起動時に、匿名の利用統計を送るかどうかを聞くダイアログが表示されます。「送信しない」を選んでも、機能は変わりません。送信する内容は[プライバシー](/NNDD-RE/privacy/)に書いてあります。

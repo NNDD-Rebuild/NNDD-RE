@@ -135,7 +135,16 @@ src/
     └── utils/                 NG判定など共通ロジック
 ```
 
-## セットアップ
+## インストール (利用者向け)
+
+ビルド済みのアプリを使う場合は、次のどちらかで入手できます。
+
+- **Windows (winget)**: `winget install nndd-re` (winget への登録は新版のリリースより遅れるため、インストール直後にアプリからアップデートを案内されることがあります)
+- **GitHub Releases**: [Releases](https://github.com/NNDD-Rebuild/NNDD-RE/releases/latest) から、お使いのOS向けのファイルをダウンロードします
+
+詳しくは [インストール・アップデート](https://nndd-rebuild.github.io/NNDD-RE/install/) を参照してください。配布物にコード署名がない点は、後述の「配布物についての注意」にあります。
+
+## セットアップ (開発者向け)
 
 ### 必要なソフトウェア
 
