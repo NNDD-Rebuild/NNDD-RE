@@ -67,6 +67,8 @@ export interface SearchResultItem {
   isChannelVideo?: boolean;
   /** プレミアム会員向けの動画か (チャンネル動画のうちプレミアム会員が視聴できるもの。一覧から分かる場合のみ) */
   isPremiumVideo?: boolean;
+  /** 有料 (チャンネル入会や都度購入が必要) か。判定できる API (nvapi) の結果にのみ入る */
+  isPaymentRequired?: boolean;
 }
 
 /**

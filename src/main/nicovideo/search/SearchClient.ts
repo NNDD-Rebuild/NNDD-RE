@@ -25,7 +25,24 @@ export interface SearchOptions {
   sortType: NNDDRESearchSortTypeValue;
   offset?: number;
   limit?: number;
+  /** 有料の動画 (snapshot では判定できないためチャンネル動画全部) を除き、limit 件そろうまで追加取得する */
+  excludePaid?: boolean;
 }
+
+export interface SearchResponse {
+  items: SearchResultItem[];
+  /** API 上の総件数 (除外前) */
+  totalCount: number;
+  /** 次のページの取得開始位置 (API 上の位置) */
+  nextOffset: number;
+  /** このページを作る途中で除外した件数 */
+  excludedCount: number;
+}
+
+/** 除外ありの検索で1回に取得する件数 (両 API の上限) */
+const EXCLUDE_CHUNK = 100;
+/** 除外ありの検索で1ページあたりに投げるリクエストの上限 */
+const MAX_EXCLUDE_REQUESTS = 10;
 
 /**
  * ニコニコ動画検索クライアント。
@@ -40,22 +57,77 @@ export class SearchClient {
   static async search(
     opts: SearchOptions,
     apiMode: SearchApiMode = 'snapshot'
-  ): Promise<{
-    items: SearchResultItem[];
-    totalCount: number;
-  }> {
+  ): Promise<SearchResponse> {
     const videoId = extractVideoIdFromInput(opts.word);
     if (videoId) {
+      // ID/URL で直接指定された動画は除外の対象にしない
       const item = await this.fetchByVideoId(videoId);
-      if (item) return { items: [item], totalCount: 1 };
+      if (item) return { items: [item], totalCount: 1, nextOffset: 1, excludedCount: 0 };
     }
+    if (opts.excludePaid) return this.searchExcludingPaid(opts, apiMode);
+    const res = await this.fetchPage(opts, apiMode);
+    return {
+      items: this.applyCachedThumbs(res.items),
+      totalCount: res.totalCount,
+      nextOffset: (opts.offset ?? 0) + (opts.limit ?? 32),
+      excludedCount: 0
+    };
+  }
+
+  /**
+   * どちらの API にも有料/チャンネル動画を除く条件指定が無いため、
+   * 100件ずつ取得して手元で除き、limit 件そろうまで読み進める。
+   */
+  private static async searchExcludingPaid(
+    opts: SearchOptions,
+    apiMode: SearchApiMode
+  ): Promise<SearchResponse> {
+    const limit = opts.limit ?? 32;
+    let offset = opts.offset ?? 0;
+    let totalCount = 0;
+    let excludedCount = 0;
+    const items = new Map<string, SearchResultItem>();
+    for (let i = 0; i < MAX_EXCLUDE_REQUESTS && items.size < limit; i++) {
+      // nvapi はページ番号指定なので、取得開始位置をチャンクの境界にそろえる
+      const chunkStart = offset - (offset % EXCLUDE_CHUNK);
+      const res = await this.fetchPage(
+        { ...opts, offset: chunkStart, limit: EXCLUDE_CHUNK },
+        apiMode
+      );
+      totalCount = res.totalCount;
+      if (res.items.length === 0) {
+        offset = totalCount;
+        break;
+      }
+      for (const item of res.items.slice(offset - chunkStart)) {
+        if (items.size >= limit) break;
+        offset++;
+        // nvapi は有料かどうかで判定する。snapshot には有料の情報が無いのでチャンネル動画を除く
+        if (item.isPaymentRequired ?? item.isChannelVideo) excludedCount++;
+        else items.set(item.videoId, item);
+      }
+      // チャンクを読み切った (100件に満たない応答でも次のチャンクへ進む)
+      if (items.size < limit) offset = chunkStart + EXCLUDE_CHUNK;
+      if (offset >= totalCount) break;
+    }
+    return {
+      items: this.applyCachedThumbs([...items.values()]),
+      totalCount,
+      nextOffset: offset,
+      excludedCount
+    };
+  }
+
+  private static async fetchPage(
+    opts: SearchOptions,
+    apiMode: SearchApiMode
+  ): Promise<{ items: SearchResultItem[]; totalCount: number }> {
     if (apiMode === 'nvapi') return this.searchNvapi(opts);
     const url = this.buildUrl(opts);
     log.verbose('search:', url);
     const res = await NicoContext.get().http.getJson<NicoSnapshotV2Response>(url);
-    const items = (res.data ?? []).map(this.toItem);
     return {
-      items: this.applyCachedThumbs(items),
+      items: (res.data ?? []).map(this.toItem),
       totalCount: res.meta?.totalCount ?? 0
     };
   }
@@ -68,10 +140,7 @@ export class SearchClient {
     log.verbose('searchNvapi:', url);
     const res = await NicoContext.get().http.getJson<NicoNvapiSearchResponse>(url);
     const items = (res.data?.items ?? []).map(this.toItemFromNvapi);
-    return {
-      items: this.applyCachedThumbs(items),
-      totalCount: res.data?.totalCount ?? 0
-    };
+    return { items, totalCount: res.data?.totalCount ?? 0 };
   }
 
   private static applyCachedThumbs(items: SearchResultItem[]): SearchResultItem[] {
@@ -238,7 +307,8 @@ export class SearchClient {
         ? { id: d.owner.id, nickname: d.owner.name, iconUrl: d.owner.iconUrl }
         : undefined,
       isChannelVideo,
-      isPremiumVideo: d.acf68865 === true
+      isPremiumVideo: d.acf68865 === true,
+      isPaymentRequired: d.isPaymentRequired === true
     };
   }
 

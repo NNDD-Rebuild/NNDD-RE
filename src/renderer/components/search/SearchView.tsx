@@ -18,8 +18,7 @@ import { extractLiveIdFromInput } from '@shared/utils/liveId';
 import { extractVideoIdFromInput } from '@shared/utils/videoId';
 import type { DownloadKind } from '@shared/types/download';
 import { enqueueDownload } from '../../util/enqueueDownload';
-import { useSearchHistory } from '@renderer/hooks/useInputHistory';
-import { SavedSearchSidebar } from './SavedSearchSidebar';
+import { useSearchHistory } from '@renderer/hooks/useInputHistory';import { SavedSearchSidebar } from './SavedSearchSidebar';
 import { SEARCH_SORT_OPTIONS } from './searchOptions';
 
 /**
@@ -28,6 +27,7 @@ import { SEARCH_SORT_OPTIONS } from './searchOptions';
  */
 const SESSION_KEY = 'nndd:search:state';
 const LIMIT = 32;
+const EXCLUDE_PAID_KEY = 'nndd:search:excludePaid';
 
 type DisplayMode = 'grid' | 'list';
 
@@ -38,6 +38,18 @@ interface PersistedState {
   results: SearchResultItem[];
   total: number;
   page: number;
+  /** 表示中の結果が除外ありの検索か */
+  appliedExclude?: boolean;
+  excludedCount?: number;
+  /** pageStarts[n] = n+1 ページ目の取得開始位置 (除外ありだとページごとに変わる) */
+  pageStarts?: number[];
+}
+
+interface SearchResponse {
+  items: SearchResultItem[];
+  totalCount: number;
+  nextOffset: number;
+  excludedCount: number;
 }
 
 function loadPersistedState(): PersistedState | null {
@@ -71,6 +83,19 @@ export function SearchView(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [savedSearches, setSavedSearches] = useState<SearchItem[]>([]);
   const { downloadedIds, checkDownloaded } = useLibraryCheck();
+  // タブは一度開くとマウントされたままなので、表示されるたびに検索APIの設定を読み直す
+  const isActiveTab = useAppStore((s) => s.activeTab === 'search');
+  const [searchApi, setSearchApi] = useState<'snapshot' | 'nvapi'>('snapshot');
+  useEffect(() => {
+    if (!isActiveTab) return;
+    void window.nndd
+      .invoke<'snapshot' | 'nvapi'>(window.nndd.channels.CONFIG_GET, 'searchApi')
+      .then((v) => setSearchApi(v === 'nvapi' ? 'nvapi' : 'snapshot'));
+  }, [isActiveTab]);
+  const [excludePaid, setExcludePaid] = useState(() => localStorage.getItem(EXCLUDE_PAID_KEY) === '1');
+  const [appliedExclude, setAppliedExclude] = useState(persisted?.appliedExclude ?? false);
+  const [excludedCount, setExcludedCount] = useState(persisted?.excludedCount ?? 0);
+  const [pageStarts, setPageStarts] = useState<number[]>(persisted?.pageStarts ?? [0]);
   const videoIds = useMemo(() => results.map((r) => r.videoId), [results]);
   const watchedIds = useWatchedIds(videoIds);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -93,11 +118,24 @@ export function SearchView(): JSX.Element {
 
   // sessionStorage に保存
   useEffect(() => {
-    const state: PersistedState = { word, type, sortType, results, total, page };
+    const state: PersistedState = {
+      word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts
+    };
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(state));
     } catch { /* ignore */ }
-  }, [word, type, sortType, results, total, page]);
+  }, [word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts]);
+
+  /** 検索結果を画面の状態へ反映する */
+  const applyResponse = (r: SearchResponse, targetPage: number, exclude: boolean): void => {
+    setResults(r.items);
+    setTotal(r.totalCount);
+    setPage(targetPage);
+    setAppliedExclude(exclude);
+    setExcludedCount(r.excludedCount);
+    setPageStarts((prev) => [...(targetPage === 1 ? [0] : prev.slice(0, targetPage)), r.nextOffset]);
+    void checkDownloaded(r.items.map((i) => i.videoId));
+  };
 
   const reloadSaved = (): void => {
     window.nndd
@@ -123,15 +161,13 @@ export function SearchView(): JSX.Element {
     setLoading(true);
     setError(null);
     window.nndd
-      .invoke<{ items: SearchResultItem[]; totalCount: number }>(
+      .invoke<SearchResponse>(
         window.nndd.channels.SEARCH_EXECUTE,
-        { word: tag, type: NNDDRESearchType.TAG, sortType, offset: 0, limit: LIMIT }
+        { word: tag, type: NNDDRESearchType.TAG, sortType, offset: 0, limit: LIMIT, excludePaid }
       )
       .then((r) => {
         if (seq !== searchSeqRef.current) return;
-        setResults(r.items);
-        setTotal(r.totalCount);
-        void checkDownloaded(r.items.map((i) => i.videoId));
+        applyResponse(r, 1, excludePaid);
       })
       .catch((e) => {
         if (seq === searchSeqRef.current) setError(toUserFriendlyErrorMessage(e));
@@ -169,38 +205,37 @@ export function SearchView(): JSX.Element {
 
   const handleSearch = async (
     targetPage = 1,
-    overrides?: { word: string; type: NNDDRESearchTypeValue; sortType: NNDDRESearchSortTypeValue }
+    overrides?: { word: string; type: NNDDRESearchTypeValue; sortType: NNDDRESearchSortTypeValue },
+    // 除外チェックの切り替えによる再検索 (画面遷移・履歴追加・自動再生はしない)
+    toggledExclude?: boolean
   ): Promise<void> => {
+    const toggled = toggledExclude !== undefined;
+    const exclude = toggledExclude ?? (targetPage === 1 ? excludePaid : appliedExclude);
     const w = overrides?.word ?? word;
     const t = overrides?.type ?? type;
     const st = overrides?.sortType ?? sortType;
     const trimmed = w.trim();
     if (!trimmed) return;
     // マイリスト/シリーズURLならナビゲーション
-    if (targetPage === 1 && handleNavigate(trimmed)) return;
-    if (targetPage === 1) void addSearchHistory(trimmed);
+    if (targetPage === 1 && !toggled && handleNavigate(trimmed)) return;
+    if (targetPage === 1 && !toggled) void addSearchHistory(trimmed);
     const seq = ++searchSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const r = await window.nndd.invoke<{
-        items: SearchResultItem[];
-        totalCount: number;
-      }>(window.nndd.channels.SEARCH_EXECUTE, {
+      const r = await window.nndd.invoke<SearchResponse>(window.nndd.channels.SEARCH_EXECUTE, {
         word: trimmed,
         type: t,
         sortType: st,
-        offset: (targetPage - 1) * LIMIT,
-        limit: LIMIT
+        offset: targetPage === 1 ? 0 : pageStarts[targetPage - 1] ?? (targetPage - 1) * LIMIT,
+        limit: LIMIT,
+        excludePaid: exclude
       });
       if (seq !== searchSeqRef.current) return;
-      setResults(r.items);
-      setTotal(r.totalCount);
-      setPage(targetPage);
+      applyResponse(r, targetPage, exclude);
       scrollRef.current?.scrollTo({ top: 0 });
-      void checkDownloaded(r.items.map((i) => i.videoId));
       // 動画ID/URL を入力した検索で1件だけ見つかった場合は自動で再生する
-      if (targetPage === 1 && r.items.length === 1 && extractVideoIdFromInput(trimmed)) {
+      if (targetPage === 1 && !toggled && r.items.length === 1 && extractVideoIdFromInput(trimmed)) {
         handlePlay(r.items[0].videoId);
       }
     } catch (e) {
@@ -295,7 +330,9 @@ export function SearchView(): JSX.Element {
     handleSearch(1, { word: s.word, type: s.type, sortType: s.sortType });
   };
 
+  // 除外ありだと総ページ数は分からないので、次のページの開始位置が総件数の手前かで判断する
   const totalPages = total > 0 ? Math.ceil(total / LIMIT) : 0;
+  const hasNext = appliedExclude ? (pageStarts[page] ?? total) < total : page < totalPages;
 
   return (
     <div className="h-full flex">
@@ -309,7 +346,8 @@ export function SearchView(): JSX.Element {
 
       {/* 右: 検索フォーム + 結果 */}
       <main className="flex-1 flex flex-col">
-        <div className="p-2 border-b border-nndd-border bg-nndd-panel flex flex-wrap items-center gap-2">
+        <div className="p-2 border-b border-nndd-border bg-nndd-panel grid grid-cols-[minmax(200px,1fr)_auto_auto_auto] gap-2">
+          {/* 1段目: 検索条件 */}
           <input
             value={word}
             list="nndd-search-history"
@@ -319,7 +357,7 @@ export function SearchView(): JSX.Element {
             }}
             placeholder="検索ワード / 動画・生放送・マイリストの URL または ID"
             title="動画の URL/ID は該当動画を表示、生放送・マイリスト・シリーズの URL/ID は各タブへ移動して表示します"
-            className="flex-1 min-w-[200px] bg-nndd-bg border border-nndd-border px-2 py-1 text-sm"
+            className="bg-nndd-bg border border-nndd-border px-2 py-1 text-sm"
           />
           <datalist id="nndd-search-history">
             {searchHistory.map((w) => <option key={w} value={w} />)}
@@ -349,24 +387,45 @@ export function SearchView(): JSX.Element {
             {loading ? '検索中…' : '検索'}
           </button>
 
-          {/* 保存ボタン */}
-          <span className="border-l border-nndd-border h-6 mx-1" />
-          <input
-            value={saveName}
-            onChange={(e) => setSaveName(e.target.value)}
-            placeholder="保存名"
-            className="w-32 bg-nndd-bg border border-nndd-border px-2 py-1 text-sm"
-          />
-          <button
-            onClick={handleSave}
-            disabled={!saveName.trim() || !word.trim()}
-            className="text-xs px-3 py-1 bg-nndd-border rounded hover:bg-nndd-accent disabled:opacity-50"
+          {/* 2段目: 保存 / 除外チェック (ソート順の下) / 表示切替 */}
+          <div className="flex gap-2">
+            <input
+              value={saveName}
+              onChange={(e) => setSaveName(e.target.value)}
+              placeholder="保存名"
+              className="w-32 bg-nndd-bg border border-nndd-border px-2 py-1 text-sm"
+            />
+            <button
+              onClick={handleSave}
+              disabled={!saveName.trim() || !word.trim()}
+              className="text-xs px-3 py-1 bg-nndd-border rounded hover:bg-nndd-accent disabled:opacity-50"
+            >
+              保存
+            </button>
+          </div>
+          <label
+            className="col-start-3 flex items-center gap-1 text-xs"
+            title={
+              searchApi === 'nvapi'
+                ? 'チャンネル入会や購入が必要な動画を結果から除きます'
+                : 'スナップショット検索では有料かどうかが分からないため、チャンネル動画をすべて除きます'
+            }
           >
-            保存
-          </button>
+            <input
+              type="checkbox"
+              checked={excludePaid}
+              onChange={(e) => {
+                setExcludePaid(e.target.checked);
+                localStorage.setItem(EXCLUDE_PAID_KEY, e.target.checked ? '1' : '0');
+                // 表示中の結果があれば、新しい条件で1ページ目から取り直す
+                if (total > 0 || loading) void handleSearch(1, undefined, e.target.checked);
+              }}
+            />
+            {searchApi === 'nvapi' ? '有料チャンネルを除外' : 'チャンネル動画を除外'}
+          </label>
 
           {/* 表示切替 */}
-          <div className="flex border border-nndd-border rounded overflow-hidden ml-auto">
+          <div className="justify-self-end flex border border-nndd-border rounded overflow-hidden">
             <button
               onClick={() => setDisplayMode('grid')}
               className={`text-xs px-2 py-1 ${displayMode === 'grid' ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}
@@ -381,12 +440,16 @@ export function SearchView(): JSX.Element {
         </div>
 
         {/* 件数 + ページネーション (固定バー) */}
-        {(results.length > 0 || loading) && (
+        {(results.length > 0 || total > 0 || loading) && (
           <div className="shrink-0 flex items-center gap-2 px-3 py-1.5 border-b border-nndd-border bg-nndd-panel text-xs">
             <span className="text-nndd-subtext">
-              {total > 0
-                ? `${total.toLocaleString()} 件中 ${(page - 1) * LIMIT + 1}–${Math.min(page * LIMIT, total)} 件表示`
-                : loading ? '検索中…' : ''}
+              {loading
+                ? '検索中…'
+                : total === 0
+                  ? ''
+                  : appliedExclude
+                    ? `${results.length} 件表示 (${excludedCount}件を除外 / 除外前の全 ${total.toLocaleString()} 件)`
+                    : `${total.toLocaleString()} 件中 ${(page - 1) * LIMIT + 1}–${Math.min(page * LIMIT, total)} 件表示`}
             </span>
             <ContinuousPlayButton
               disabled={loading || results.length === 0}
@@ -406,10 +469,12 @@ export function SearchView(): JSX.Element {
                 disabled={loading || page <= 1}
                 className="px-2 py-0.5 bg-nndd-border rounded hover:bg-nndd-accent disabled:opacity-40"
               >◀ 前</button>
-              <span className="text-nndd-subtext px-2">{page} / {totalPages || 1}</span>
+              <span className="text-nndd-subtext px-2">
+                {appliedExclude ? `${page} ページ` : `${page} / ${totalPages || 1}`}
+              </span>
               <button
                 onClick={() => handleSearch(page + 1)}
-                disabled={loading || page >= totalPages}
+                disabled={loading || !hasNext}
                 className="px-2 py-0.5 bg-nndd-border rounded hover:bg-nndd-accent disabled:opacity-40"
               >次 ▶</button>
             </div>
@@ -422,7 +487,9 @@ export function SearchView(): JSX.Element {
           )}
           {!loading && results.length === 0 && !error && (
             <div className="text-nndd-subtext text-sm">
-              キーワードを入力して検索してください。
+              {appliedExclude && total > 0
+                ? '取得した範囲の動画はすべて除外されました。'
+                : 'キーワードを入力して検索してください。'}
             </div>
           )}
           {results.length > 0 && (

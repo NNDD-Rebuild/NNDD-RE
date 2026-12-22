@@ -38,6 +38,8 @@ export interface NicoNvapiSearchItem {
   registeredAt: string;
   count: { view: number; comment: number; mylist: number; like: number };
   isChannelVideo?: boolean;
+  /** チャンネル入会や都度購入が必要な動画なら true */
+  isPaymentRequired?: boolean;
   /** プレミアム会員向けの動画なら true。キー名は難読化されており仕様ではない (watch の payment.video.isPremium と一致することを実測) */
   acf68865?: boolean;
   owner?: {
