@@ -135,11 +135,6 @@ export interface NicoFeedActivitiesResponse {
   impressionId?: string;
 }
 
-export interface NicoFeedActorsResponse {
-  code: string;
-  actors: NicoFeedActor[];
-}
-
 // フォロー: nvapi フォロー中ユーザー・投稿動画一覧
 export interface NicoNvapiUser {
   id: number | string;

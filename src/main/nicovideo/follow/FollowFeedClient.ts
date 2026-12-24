@@ -3,7 +3,7 @@ import { NicoApi, NicoEndpoint } from '@shared/constants/api';
 import { NicoContext } from '../NicoContext';
 import { createLogger } from '../../util/Logger';
 import { ImageCache } from '../../util/ImageCache';
-import type { NicoFeedActivitiesResponse, NicoFeedActorsResponse, NicoNvapiFollowingResponse, NicoNvapiVideosResponse } from '../apiTypes';
+import type { NicoFeedActivitiesResponse, NicoNvapiFollowingResponse, NicoNvapiVideosResponse } from '../apiTypes';
 
 const log = createLogger('FollowFeedClient');
 
@@ -236,30 +236,6 @@ async function tryFeedApi(limit: number, cursor?: string): Promise<FeedResult | 
   }
 }
 
-/** フォロー中ユーザー一覧を api.feed.nicovideo.jp/v1/actors で取得 */
-async function getFeedActors(): Promise<FollowingUser[]> {
-  const http = NicoContext.get().http;
-  const url = NicoEndpoint.feedActors(100);
-  try {
-    const res = await http.fetch(url, { timeoutMs: 10000, headers: { 'Accept': 'application/json', 'Origin': NicoApi.WWW_BASE } });
-    if (!res.ok) return [];
-    const json = await res.json() as NicoFeedActorsResponse;
-    if (json.code !== 'ok') return [];
-    const users: FollowingUser[] = json.actors
-      .filter(a => a.type === 'user')
-      .map(a => ({ id: a.id, nickname: a.name, iconUrl: a.iconUrl }));
-    if (ImageCache.isEnabled()) {
-      const h = NicoContext.get().http;
-      const urls = ImageCache.cacheUrlList(users.map(u => u.iconUrl), h);
-      return users.map((u, i) => ({ ...u, iconUrl: urls[i] }));
-    }
-    return users;
-  } catch (e) {
-    log.verbose('getFeedActors error:', e);
-    return [];
-  }
-}
-
 /** フォローユーザーの動画を集約してフィードを構築 */
 async function buildFeedFromFollowings(
   limit: number,
@@ -319,8 +295,6 @@ async function buildFeedFromFollowings(
 export class FollowFeedClient {
 
   static async fetchUsers(maxCount = 100): Promise<FollowingUser[]> {
-    const feedActors = await getFeedActors();
-    if (feedActors.length > 0) return feedActors;
     return getFollowingUsers(maxCount);
   }
 
