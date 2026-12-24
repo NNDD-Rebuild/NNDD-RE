@@ -69,8 +69,6 @@ export interface WatchPageInfo {
   userKey: string;
   /** スレッドキー (V3コメントAPI用) */
   threadKey: string | null;
-  /** Niconicome の DMC レスポンスJSON (heartbeat用、生文字列) */
-  dmcResponseJsonData: string | null;
   /** マスター M3U8 URL (DMS の場合) */
   contentUrl: string | null;
   /** セッションID */
@@ -87,11 +85,6 @@ export interface WatchPageInfo {
   domandVideos: DomandStreamCandidate[];
   /** DMSの音声ストリーム候補 */
   domandAudios: DomandStreamCandidate[];
-  /**
-   * DMC 旧仕様のセッション作成用 JSON (動画にdomandが無い場合に使用)。
-   * DMCサーバーへの POST /api/sessions の body のテンプレートとして使う。
-   */
-  dmcSessionRequestJson: string | null;
   /** nvComment.params (コメント取得 POST body の params に直接使う) */
   nvCommentParams: {
     targets: Array<{ id: string; fork: string }>;

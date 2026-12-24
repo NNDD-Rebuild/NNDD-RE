@@ -30,9 +30,6 @@ export const NicoApi = {
   ACCOUNT_FRONTEND_ID: '8',
   ACCOUNT_FRONTEND_VERSION: '2',
 
-  /** DMC (旧 HLS セッション API) のオリジン */
-  DMC_API_BASE: 'https://api.dmc.nico',
-
   /** コメントサーバー (nvComment) のオリジン */
   NVCOMMENT_BASE: 'https://public.nvcomment.nicovideo.jp',
 
@@ -53,8 +50,6 @@ export const NicoApi = {
   /** Cookie 注入 (ses.cookies.set) 用の URL。www. 無しのホストで固定 */
   COOKIE_URL: 'https://nicovideo.jp/',
 
-  /** api.nicovideo.jp のオリジン (旧ニコレポ等) */
-  API_BASE: 'https://api.nicovideo.jp',
   /** フォローフィードAPI のオリジン */
   FEED_API_BASE: 'https://api.feed.nicovideo.jp',
 
@@ -141,8 +136,6 @@ export const NicoEndpoint = {
   /** フォロー中ユーザー一覧 */
   followingUsers: (userId: string, query: Query) =>
     `${NicoApi.NVAPI_BASE}/v1/users/${enc(userId)}/following/users?${query}`,
-  /** 動画情報の一括取得 (ids はカンマ区切り) */
-  videosByIds: (ids: string) => `${NicoApi.NVAPI_BASE}/v1/videos?ids=${enc(ids)}`,
   /** 視聴履歴 */
   watchHistory: (query: Query) => `${NicoApi.NVAPI_BASE}/v2/users/me/watch/history?${query}`,
   /** 視聴履歴の1件削除 (DELETE、ボディなし)。ブラウザ版の「視聴履歴から削除」と同じ */
@@ -165,12 +158,6 @@ export const NicoEndpoint = {
   watchAccessRightsHls: (videoId: string, actionTrackId: string) =>
     `${NicoApi.NVAPI_BASE}/v1/watch/${enc(videoId)}/access-rights/hls?actionTrackId=${actionTrackId}`,
 
-  /** DMC (旧 HLS) セッション作成 */
-  dmcSessions: () => `${NicoApi.DMC_API_BASE}/api/sessions?_format=json`,
-  /** DMC セッションの heartbeat */
-  dmcSessionHeartbeat: (sessionId: string) =>
-    `${NicoApi.DMC_API_BASE}/api/sessions/${enc(sessionId)}?_format=json&_method=PUT`,
-
   /** コメントサーバーのスレッド取得 (serverUrl は動画ごとに watch 情報から得る) */
   commentThreads: (serverUrl: string) => `${serverUrl.replace(/\/$/, '')}/v1/threads`,
 
@@ -190,12 +177,6 @@ export const NicoEndpoint = {
   /** ランキング (ジャンル別。featuredKey はジャンルページのキー) */
   rankingGenre: (featuredKey: string, query: Query) =>
     `${NicoApi.WWW_BASE}/ranking/genre/${enc(featuredKey)}?${query}`,
-  /** 話題のランキング (nvapi) */
-  rankingHotTopic: (genre: string) =>
-    `${NicoApi.NVAPI_BASE}/v1/ranking/hot-topic?genre=${enc(genre)}&pageSize=100`,
-  /** 話題のランキング (RSS) */
-  rankingHotTopicRss: (genre: string) =>
-    `${NicoApi.WWW_BASE}/ranking/hot-topic?genre=${enc(genre)}&rss=2.0&lang=ja-jp`,
 
   /** チャンネル動画一覧ページ (HTML) */
   channelVideos: (channelId: string, page: number) =>
@@ -211,12 +192,6 @@ export const NicoEndpoint = {
   feedActors: (limit: number) => `${NicoApi.FEED_API_BASE}/v1/actors?limit=${limit}`,
   /** 未読状態 (api.feed) */
   feedUnread: () => `${NicoApi.FEED_API_BASE}/v1/unread`,
-  /** ニコレポ (自分、ユーザーID不要) */
-  nicorepoMy: (term: string, query: Query) =>
-    `${NicoApi.API_BASE}/v1/timelines/nicorepo/${term}/my/pc/entries.json?${query}`,
-  /** ニコレポ (ユーザーID指定) */
-  nicorepoUser: (term: string, userId: string, query: Query) =>
-    `${NicoApi.API_BASE}/v1/timelines/nicorepo/${term}/users/${enc(userId)}/pc/entries.json?${query}`,
 
   /** 生放送: タイムシフト予約 (POST 予約 / PATCH 視聴開始) */
   liveTimeshiftReservation: (programId: string) =>

@@ -80,7 +80,7 @@ export class WatchInfoHandler {
       try {
         const htmlInfo = await WatchInfoHandler.fetchViaHtml(videoId, hideHistory);
         log.info(
-          `[DEBUG-HB] HTML scrape OK: isDownloadable=${htmlInfo.isDownloadable} guestFetched=${htmlInfo.guestFetched} accessRightKey=${!!htmlInfo.domandAccessRightKey} videos=${htmlInfo.domandVideos?.length ?? -1} dmc=${!!htmlInfo.dmcSessionRequestJson}`
+          `[DEBUG-HB] HTML scrape OK: isDownloadable=${htmlInfo.isDownloadable} guestFetched=${htmlInfo.guestFetched} accessRightKey=${!!htmlInfo.domandAccessRightKey} videos=${htmlInfo.domandVideos?.length ?? -1}`
         );
         return htmlInfo;
       } catch (e3) {

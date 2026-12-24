@@ -110,10 +110,10 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 #### 検索・ランキング・マイリスト
 
 - **`SearchClient`**: snapshot API v2 / nvapi (`SearchApiMode`、キーワード・タグ検索)
-- **`RankingClient`**: ニコニコ動画本体のランキングページの BFF (`/ranking/genre/{featuredKey}?term=…&responseType=json`) を取得。ジャンルは新体系の `featuredKey`、期間は `RankingTerm` (`hour` / `24h` / `week` / `month` / `total`)。急上昇 (`fetchHot`) は nvapi、失敗時のみ RSS にフォールバック
+- **`RankingClient`**: ニコニコ動画本体のランキングページの BFF (`/ranking/genre/{featuredKey}?term=…&responseType=json`) を取得。ジャンルは新体系の `featuredKey`、期間は `RankingTerm` (`hour` / `24h` / `week` / `month` / `total`)
 - **`MyListClient`**: nvapi (`/v2/mylists/{id}` 公開マイリスト、`/v1/users/me/mylists` 自分のマイリスト)。取得は `MylistFetcher`、サーバー側プレイリスト同期は `PlaylistServerSync`
-- **`FollowFeedClient`**: フォロー情報・ニコレポ取得
-- **Pマーク (プレミアム会員向けの動画)**: 動画カードの右上に出す。判定元は watch ページの `payment.video.isPremium` と一致することを実測した一覧側の値で、検索 (nvapi) とランキングは各項目の `acf68865` (難読化されたキー名で、仕様ではないため変わる可能性あり)、検索 (スナップショット) はタグ「プレミアム限定動画（プレミアム）」。同じ「…（お試し）」タグは無料動画に付くので対象外。マイリスト・フォロー・ニコレポの一覧には判定できる値が無く、Pマークは出ない
+- **`FollowFeedClient`**: フォロー情報・新着動画の取得
+- **Pマーク (プレミアム会員向けの動画)**: 動画カードの右上に出す。判定元は watch ページの `payment.video.isPremium` と一致することを実測した一覧側の値で、検索 (nvapi) とランキングは各項目の `acf68865` (難読化されたキー名で、仕様ではないため変わる可能性あり)、検索 (スナップショット) はタグ「プレミアム限定動画（プレミアム）」。同じ「…（お試し）」タグは無料動画に付くので対象外。マイリスト・フォローの一覧には判定できる値が無く、Pマークは出ない
 
 ### DB（src/main/db）
 

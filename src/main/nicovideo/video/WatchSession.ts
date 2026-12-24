@@ -13,12 +13,8 @@ const log = createLogger('WatchSession');
 export interface SessionResult {
   /** マスター m3u8 URL */
   contentUrl: string;
-  /** セッションID (DMC のみ。DMSは使わない) */
-  sessionId: string | null;
-  /** DMS なら true、DMC なら false */
+  /** DMS で配信されているか */
   isDMS: boolean;
-  /** heartbeat 用 JSON 文字列 (DMC のみ) */
-  dmcResponseJson: string | null;
   /** 失効までの予想時刻 (ms) */
   expireAt: number;
   /**
@@ -36,12 +32,10 @@ export interface SessionResult {
  * 元: Niconicome-develop の Download/Video/V3/Session/WatchSession.cs
  *  (アドオン経由部分はここで直接実装)
  *
- * 内部的に 2 系統:
- *  1. DMS (media.domand): 新方式。POST /v1/watch/{id}/access-rights/hls で master.m3u8 URL を得る
- *  2. DMC (media.delivery): 旧方式。POST /api/sessions、定期heartbeat (40秒間隔)
+ * 配信は DMS (media.domand) のみ。POST /v1/watch/{id}/access-rights/hls で master.m3u8 URL を得る。
+ * 旧方式の DMC (api.dmc.nico) はニコニコ側で停止済み。
  */
 export class WatchSession {
-  private heartbeatTimer: NodeJS.Timeout | null = null;
   private session: SessionResult | null = null;
   private videoId: string;
 
@@ -66,31 +60,21 @@ export class WatchSession {
       );
     }
 
-    // audioOnly は DMS 必須（DMC は音声のみ非対応）
     if (audioOnly) {
       if (!this.watch.domandAccessRightKey || this.watch.domandAudios.length === 0) {
-        throw new Error('音声のみ再生には DMS が必要ですが、この動画では利用できません');
+        throw new Error('この動画は音声のみの再生に対応していません');
       }
       this.session = await this.ensureDMS(true);
       return this.session;
     }
 
-    // DMS が利用可能なら優先、失敗時は DMC にフォールバック
-    if (this.watch.domandAccessRightKey && this.watch.domandVideos.length > 0) {
-      try {
-        this.session = await this.ensureDMS(false, videoQualityId);
-      } catch (dmsErr) {
-        if (this.watch.dmcSessionRequestJson) {
-          log.warn('DMS failed, falling back to DMC:', dmsErr);
-          this.session = await this.ensureDMC();
-        } else {
-          throw new Error(`DMS セッション取得失敗 (ログインが必要な可能性があります): ${String(dmsErr)}`);
-        }
-      }
-    } else if (this.watch.dmcSessionRequestJson) {
-      this.session = await this.ensureDMC();
-    } else {
-      throw new Error('利用可能なストリームが見つかりません (DMSもDMCも未提供)');
+    if (!this.watch.domandAccessRightKey || this.watch.domandVideos.length === 0) {
+      throw new Error('利用可能なストリームが見つかりません');
+    }
+    try {
+      this.session = await this.ensureDMS(false, videoQualityId);
+    } catch (dmsErr) {
+      throw new Error(`DMS セッション取得失敗 (ログインが必要な可能性があります): ${String(dmsErr)}`);
     }
 
     return this.session;
@@ -197,104 +181,13 @@ export class WatchSession {
 
     return {
       contentUrl,
-      sessionId: null,
       isDMS: true,
-      dmcResponseJson: null,
       expireAt,
       domandBidCookie
     };
   }
 
-  /**
-   * DMC 旧方式でセッションを確立する。
-   *
-   * POST https://api.dmc.nico/api/sessions?_format=json
-   * Body: watch JSONの media.delivery.movie.session そのまま (ラップして"session"プロパティに入れる)
-   * Response: { data: { session: { id, content_uri, ... } } }
-   *
-   * その後 PUT /api/sessions/{id}?_format=json&_method=PUT を 40秒間隔で送る (heartbeat)
-   */
-  private async ensureDMC(): Promise<SessionResult> {
-    const ctx = NicoContext.get();
-    const reqTemplate = JSON.parse(this.watch.dmcSessionRequestJson!);
-    const body = { session: reqTemplate };
-
-    interface DmcSessionResponse {
-      data?: {
-        session?: {
-          id: string;
-          content_uri: string;
-          [k: string]: unknown;
-        };
-      };
-    }
-
-    // debugDumpPath の設定 (設定画面から有効化)
-    let debugDumpPath: string | undefined;
-    const configStore = (await import('../../config/ConfigStore')).getConfigStore();
-    const developerEnabled = configStore.get('developer.enabled') ?? false;
-    const developerTargets = configStore.get('developer.apiDumpTargets') ?? [];
-
-    if (developerEnabled && developerTargets.includes('session')) {
-      debugDumpPath = configStore.get('developer.apiDumpPath') || path.join(process.cwd(), 'apitest');
-      log.info(`Session API dump enabled: ${debugDumpPath}`);
-    }
-
-    const url = NicoEndpoint.dmcSessions();
-    const res = await ctx.http.postJson<DmcSessionResponse>(url, body, {
-      debugDumpPath,
-      debugLabel: 'session-dmc'
-    });
-    const session = res?.data?.session;
-    if (!session?.id || !session.content_uri) {
-      throw new Error('DMC session APIから ID/content_uri が取得できません');
-    }
-
-    // heartbeat 開始 (40秒間隔)
-    this.startHeartbeat(session.id, session);
-
-    return {
-      contentUrl: session.content_uri,
-      sessionId: session.id,
-      isDMS: false,
-      dmcResponseJson: JSON.stringify({ session }),
-      expireAt: Date.now() + 1000 * 60 * 60,
-      domandBidCookie: null
-    };
-  }
-
-  private startHeartbeat(
-    sessionId: string,
-    sessionData: Record<string, unknown>
-  ): void {
-    this.stopHeartbeat();
-    const interval = 40_000;
-    const ctx = NicoContext.get();
-    const url = NicoEndpoint.dmcSessionHeartbeat(sessionId);
-    this.heartbeatTimer = setInterval(() => {
-      ctx.http
-        .fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ session: sessionData })
-        })
-        .then((r) => {
-          if (!r.ok) log.warn('heartbeat failed:', r.status);
-          else log.debug('heartbeat ok');
-        })
-        .catch((e) => log.warn('heartbeat error:', e));
-    }, interval);
-  }
-
-  private stopHeartbeat(): void {
-    if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
-    }
-  }
-
   dispose(): void {
-    this.stopHeartbeat();
     this.session = null;
   }
 

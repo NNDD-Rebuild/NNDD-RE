@@ -140,20 +140,6 @@ export interface NicoFeedActorsResponse {
   actors: NicoFeedActor[];
 }
 
-// フォロー: ニコレポ (public.api.nicovideo.jp)
-export interface NicoNicorepoEntry {
-  id: string;
-  updated: string;
-  actor?: { name?: string; url?: string; iconUrl?: string };
-  title?: string;
-  object?: { type?: string; url?: string; name?: string; image?: string };
-}
-
-export interface NicoNicorepoResponse {
-  meta?: { status?: number; hasNext?: boolean; maxId?: string; minId?: string };
-  data?: NicoNicorepoEntry[];
-}
-
 // フォロー: nvapi フォロー中ユーザー・投稿動画一覧
 export interface NicoNvapiUser {
   id: number | string;
@@ -198,20 +184,6 @@ export interface NicoNvapiVideosResponse {
     items?: NicoNvapiVideoItem[];
     totalCount?: number;
   };
-}
-
-export interface NicoNvapiVideoBulkItem {
-  id?: string;
-  title?: string;
-  thumbnail?: { url?: string; middleUrl?: string };
-  registeredAt?: string;
-  count?: { view?: number; comment?: number; mylist?: number; like?: number };
-  duration?: number;
-}
-
-export interface NicoNvapiVideoBulkResponse {
-  meta?: { status?: number };
-  data?: { videos?: NicoNvapiVideoBulkItem[] };
 }
 
 // コメント: nv-comment V3 API

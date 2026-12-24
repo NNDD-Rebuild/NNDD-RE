@@ -86,7 +86,6 @@ export class WatchPageParser {
 
     const isDMS = this.detectIsDMS(mediaNode);
     const domandInfo = this.parseDomand(mediaNode);
-    const dmcSessionJson = this.extractDmcSessionJson(mediaNode);
 
     const commentThreads = this.parseCommentThreads(commentNode);
     const threadKey = this.findThreadKey(commentNode);
@@ -98,7 +97,7 @@ export class WatchPageParser {
       .filter(Boolean);
 
     const videoNodeDownloadable =
-      !Boolean(videoNode.isDeleted) && (domandInfo.accessRightKey !== null || dmcSessionJson !== null);
+      !Boolean(videoNode.isDeleted) && domandInfo.accessRightKey !== null;
 
     return {
       videoId: String(videoNode.id ?? videoId),
@@ -144,14 +143,12 @@ export class WatchPageParser {
       commentThreads,
       userKey,
       threadKey,
-      dmcResponseJsonData: null,
       contentUrl: null,
       sessionId: null,
       commentServerUrl: this.findCommentServerUrl(commentNode, clientNode),
       domandAccessRightKey: domandInfo.accessRightKey,
       domandVideos: domandInfo.videos,
       domandAudios: domandInfo.audios,
-      dmcSessionRequestJson: dmcSessionJson,
       nvCommentParams,
       series: seriesNode && seriesNode.id
         ? { id: String(seriesNode.id), title: String(seriesNode.title ?? '') }
@@ -310,7 +307,7 @@ export class WatchPageParser {
 
   /**
    * DMSドメイン (新システム) で配信されているかを判定。
-   * media.domand が存在する場合は DMS、media.delivery のみは DMC。
+   * media.domand が存在する場合は DMS、media.delivery のみは旧方式 (DMC)。
    */
   private static detectIsDMS(media: NicoWatchMediaNode): boolean {
     if (media.domand) return true;
@@ -417,27 +414,6 @@ export class WatchPageParser {
       width: n.width ? Number(n.width) : undefined,
       height: n.height ? Number(n.height) : undefined
     };
-  }
-
-  /**
-   * DMC 旧仕様のセッション作成リクエストJSONを抽出。
-   * 元の data-api-data には media.delivery.movie.session が含まれる。
-   * これを元に DMC API へ POST /api/sessions する JSON テンプレートを作る。
-   */
-  private static extractDmcSessionJson(
-    media: NicoWatchMediaNode
-  ): string | null {
-    const delivery = media.delivery;
-    if (!delivery) return null;
-    const movie = delivery.movie;
-    if (!movie) return null;
-    const session = movie.session;
-    if (!session) return null;
-    try {
-      return JSON.stringify(session);
-    } catch {
-      return null;
-    }
   }
 
   private static findCommentServerUrl(

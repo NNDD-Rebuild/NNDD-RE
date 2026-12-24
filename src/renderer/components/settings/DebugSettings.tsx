@@ -14,7 +14,7 @@ type ApiDumpTarget = 'watch' | 'session' | 'comment';
 
 const DUMP_TARGETS: { key: ApiDumpTarget; label: string; note: string }[] = [
   { key: 'watch', label: 'Watch v3/v3_guest API', note: '動画情報・セッション' },
-  { key: 'session', label: 'セッション確立 API', note: 'DMS/DMC' },
+  { key: 'session', label: 'セッション確立 API', note: 'DMS' },
   { key: 'comment', label: 'コメント取得 API', note: 'nvComment v1/threads' }
 ];
 

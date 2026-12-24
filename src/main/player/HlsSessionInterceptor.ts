@@ -4,8 +4,6 @@ import { NicoContext } from '../nicovideo/NicoContext';
 
 const NICO_URL_PATTERNS = [
   'https://*.nicovideo.jp/*',
-  'https://*.dmc.nico/*',
-  'https://dmc.nico/*',
   `${NicoApi.NVAPI_BASE}/*`,
   'https://*.nimg.jp/*',
 ];

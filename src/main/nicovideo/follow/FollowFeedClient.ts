@@ -3,7 +3,7 @@ import { NicoApi, NicoEndpoint } from '@shared/constants/api';
 import { NicoContext } from '../NicoContext';
 import { createLogger } from '../../util/Logger';
 import { ImageCache } from '../../util/ImageCache';
-import type { NicoFeedActivitiesResponse, NicoFeedActorsResponse, NicoNicorepoEntry, NicoNicorepoResponse, NicoNvapiFollowingResponse, NicoNvapiVideosResponse, NicoNvapiVideoBulkItem, NicoNvapiVideoBulkResponse } from '../apiTypes';
+import type { NicoFeedActivitiesResponse, NicoFeedActorsResponse, NicoNvapiFollowingResponse, NicoNvapiVideosResponse } from '../apiTypes';
 
 const log = createLogger('FollowFeedClient');
 
@@ -27,8 +27,6 @@ export interface FeedResult {
   /** ユーザーモード時のみ: API が返す総動画数 (ページネーション判定用) */
   totalCount?: number;
 }
-
-const TERMS = ['last-6-months', 'last-1-month'] as const;
 
 /** ユーザーID取得 */
 export async function getMyUserId(): Promise<string> {
@@ -192,73 +190,6 @@ async function batchAsync<T, R>(
   return results;
 }
 
-/** NicorepoEntry → SearchResultItem (型エラーなし版) */
-function parseNicorepoToItems(entries: NicoNicorepoEntry[]): SearchResultItem[] {
-  const results: SearchResultItem[] = [];
-  for (const e of entries) {
-    if (e.object?.type !== 'video' || !e.object.url) continue;
-    const match = e.object.url.match(/\/watch\/((?:sm|nm|so|ss)?\d+)/);
-    const videoId = match?.[1] ?? '';
-    if (!videoId) continue;
-    const actorIdMatch = e.actor?.url?.match(/\/user\/(\d+)/);
-    const authorId = actorIdMatch?.[1] ?? '';
-    results.push({
-      videoId,
-      title: e.object.name ?? e.title ?? videoId,
-      description: '',
-      thumbnailUrl: e.object.image ?? '',
-      length: 0,
-      viewCount: 0,
-      commentCount: 0,
-      mylistCount: 0,
-      likeCount: 0,
-      registeredAt: new Date(e.updated),
-      tags: [],
-      ...(authorId ? { author: { id: authorId, nickname: e.actor?.name ?? '', iconUrl: e.actor?.iconUrl ?? '' } } : {}),
-    });
-  }
-  return results;
-}
-
-/** nvapi /v1/videos?ids=... でviewCount/duration等を補完 (失敗時は元データそのまま) */
-async function enrichVideoInfo(items: SearchResultItem[]): Promise<SearchResultItem[]> {
-  if (items.length === 0) return items;
-  const http = NicoContext.get().http;
-  const ids = items.map(i => i.videoId).join(',');
-  const url = NicoEndpoint.videosByIds(ids);
-  try {
-    const res = await http.fetch(url, { timeoutMs: 8000 });
-    if (!res.ok) { log.verbose(`enrichVideoInfo: ${res.status}`); return items; }
-    const json = await res.json() as NicoNvapiVideoBulkResponse;
-    const map = new Map<string, NicoNvapiVideoBulkItem>();
-    for (const v of json.data?.videos ?? []) { if (v.id) map.set(v.id, v); }
-    let enriched = items.map((item): SearchResultItem => {
-      const v = map.get(item.videoId);
-      if (!v) return item;
-      return {
-        ...item,
-        title: v.title ?? item.title,
-        thumbnailUrl: v.thumbnail?.middleUrl ?? v.thumbnail?.url ?? item.thumbnailUrl,
-        length: v.duration ?? item.length,
-        viewCount: v.count?.view ?? item.viewCount,
-        commentCount: v.count?.comment ?? item.commentCount,
-        mylistCount: v.count?.mylist ?? item.mylistCount,
-        likeCount: v.count?.like ?? item.likeCount,
-        registeredAt: v.registeredAt ? new Date(v.registeredAt) : item.registeredAt,
-      };
-    });
-    if (ImageCache.isEnabled()) {
-      const thumbUrls = ImageCache.cacheUrlList(enriched.map(v => v.thumbnailUrl), http);
-      enriched = enriched.map((v, idx) => ({ ...v, thumbnailUrl: thumbUrls[idx] }));
-    }
-    log.info(`enrichVideoInfo: ${map.size}/${items.length}件補完`);
-    return enriched;
-  } catch (e) {
-    log.verbose('enrichVideoInfo error:', e);
-    return items;
-  }
-}
-
 /** api.feed.nicovideo.jp でフォローフィードを取得。失敗時は null */
 async function tryFeedApi(limit: number, cursor?: string): Promise<FeedResult | null> {
   const http = NicoContext.get().http;
@@ -329,47 +260,6 @@ async function getFeedActors(): Promise<FollowingUser[]> {
   }
 }
 
-/** ニコレポAPIでフォローフィードを取得。全候補失敗時は null */
-async function tryNicorepoFeed(limit: number, cursor?: string): Promise<FeedResult | null> {
-  const http = NicoContext.get().http;
-  const params = new URLSearchParams({
-    'object[type]': 'video',
-    'list': 'followingUser',
-    'limit': String(Math.min(limit, 50)),
-  });
-  if (cursor) params.set('maxId', cursor);
-
-  // public.api.nicovideo.jp は ENOTFOUND のため api.nicovideo.jp を使用
-  // 候補A: /my/ パス (ユーザーID不要)
-  const candidateUrls: string[] = [
-    NicoEndpoint.nicorepoMy('last-1-month', params),
-  ];
-  // 候補B/C: /users/{id}/ パス
-  let userId: string | null = null;
-  try { userId = await getMyUserId(); } catch { /* skip */ }
-  if (userId) {
-    candidateUrls.push(NicoEndpoint.nicorepoUser('last-1-month', userId, params));
-    candidateUrls.push(NicoEndpoint.nicorepoUser('last-6-months', userId, params));
-  }
-
-  for (const url of candidateUrls) {
-    try {
-      const res = await http.fetch(url, { timeoutMs: 10000 });
-      if (!res.ok) { log.verbose(`nicorepo: ${url} → ${res.status}`); continue; }
-      const json = await res.json() as NicoNicorepoResponse;
-      const rawItems = parseNicorepoToItems(json.data ?? []);
-      const items = await enrichVideoInfo(rawItems);
-      const hasNext = json.meta?.hasNext ?? false;
-      const nextCursor = hasNext ? (json.meta?.maxId ?? null) : null;
-      log.info(`nicorepo: ${url} → ${items.length}件 hasNext=${hasNext}`);
-      return { items, hasNext, nextCursor };
-    } catch (e) {
-      log.verbose(`nicorepo: ${url} error:`, e);
-    }
-  }
-  return null;
-}
-
 /** フォローユーザーの動画を集約してフィードを構築 */
 async function buildFeedFromFollowings(
   limit: number,
@@ -426,23 +316,6 @@ async function buildFeedFromFollowings(
   return { items, hasNext, nextCursor };
 }
 
-/** 旧ニコレポ系エンドポイント候補 */
-function buildNicorepoUrls(userId: string, params: URLSearchParams): string[] {
-  const urls: string[] = [];
-  const bases = [
-    NicoApi.API_BASE,
-    NicoApi.NVAPI_BASE,
-    NicoApi.WWW_BASE,
-  ];
-  for (const base of bases) {
-    for (const term of TERMS) {
-      urls.push(`${base}/v1/timelines/nicorepo/${term}/users/${userId}/pc/entries.json?${params}`);
-      urls.push(`${base}/v1/timelines/nicorepo/${term}/users/${userId}/entries.json?${params}`);
-    }
-  }
-  return urls;
-}
-
 export class FollowFeedClient {
 
   static async fetchUsers(maxCount = 100): Promise<FollowingUser[]> {
@@ -471,12 +344,8 @@ export class FollowFeedClient {
     const feedResult = await tryFeedApi(limit, cursor);
     if (feedResult) return feedResult;
 
-    // 次点: ニコレポAPI (通常は403でスキップ)
-    const nicorepoResult = await tryNicorepoFeed(limit, cursor);
-    if (nicorepoResult) return nicorepoResult;
-
     // フォールバック: フォローユーザー個別取得
-    log.warn('feed/nicorepo API 全失敗、フォールバック実装を使用');
+    log.warn('feed API 失敗、フォールバック実装を使用');
     const beforeDateISO = untilId && untilId.includes('T') ? untilId : undefined;
     return buildFeedFromFollowings(limit, beforeDateISO);
   }
@@ -527,28 +396,4 @@ export class FollowFeedClient {
 
     return results;
   }
-}
-
-function parseNicorepoEntries(entries: NicoNicorepoEntry[]): SearchResultItem[] {
-  return entries
-    .filter((e) => e.object?.type === 'video' && e.object.url)
-    .map((e): SearchResultItem | null => {
-      const obj = e.object!;
-      const videoId = obj.url?.match(/\/watch\/((?:sm|nm|so|ss)\d+|\d+)/)?.[1] ?? '';
-      if (!videoId) return null;
-      return {
-        videoId,
-        title: obj.name ?? e.title ?? videoId,
-        description: '',
-        thumbnailUrl: obj.image ?? '',
-        length: 0,
-        viewCount: 0,
-        commentCount: 0,
-        mylistCount: 0,
-        likeCount: 0,
-        registeredAt: new Date(e.updated),
-        tags: []
-      };
-    })
-    .filter((x): x is SearchResultItem => x !== null);
 }
