@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { NNDDREComment, WatchPageInfo, DomandStreamCandidate, NicowariContent } from '@shared/types';
-import { IpcChannel } from '@shared/types';
+import { IpcChannel, type AccountsState, type WatchAccessRestriction } from '@shared/types';
 import { buildLocalUrl, isLocalMediaUrl } from '@shared/constants';
 import { VideoPlayer, type VideoPlayerHandle } from './components/player/VideoPlayer';
 import { ContextMenuPopup as CommentNgMenu } from './components/player/CommentList';
@@ -54,6 +54,23 @@ interface StreamProgress {
 
 /** 連続再生中に再生できない動画を自動スキップする上限 */
 const MAX_CONSECUTIVE_SKIPS = 10;
+
+/** 履歴非表示のためゲスト扱いで取得し、視聴権限が足りなかったときのエラー。履歴を残して取り直せば再生できる可能性がある */
+class GuestRestrictedError extends Error {}
+
+/** 視聴制限の原因が履歴非表示 (ゲスト扱いでの取得) にあり、ログイン扱いで取り直せば再生できる可能性があるか */
+async function mayPlayWithHistory(restriction: WatchAccessRestriction | null): Promise<boolean> {
+  try {
+    if (!(await window.nndd.invoke<boolean>(IpcChannel.CONFIG_GET, 'hideWatchHistory'))) return false;
+    const { accounts, activeId } = await window.nndd.invoke<AccountsState>(IpcChannel.ACCOUNT_LIST);
+    const active = accounts.find((a) => a.id === activeId);
+    if (!active) return false;
+    // チャンネル会員・購入済みかは取り直すまで分からないため、プレミアム限定だけ会員種別で絞る
+    return restriction !== 'premium_only' || active.isPremium;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * 動画プレイヤーウィンドウのルートコンポーネント。
@@ -236,10 +253,14 @@ export default function PlayerApp(): JSX.Element {
           }
         } catch (e) {
           const rawMsg = e instanceof Error ? e.message : String(e);
-          if (rawMsg.includes('HISTORY_BLOCKED:')) {
+          // 連続再生中に確認ダイアログで止まらないよう、視聴制限の動画は「常に許可」のときだけ取り直す (それ以外はスキップ)
+          const retryRestricted = e instanceof GuestRestrictedError
+            && (!(params.autoNext && isAutoPlayActive())
+              || (await window.nndd.invoke<string>(IpcChannel.CONFIG_GET, 'sensitiveVideoHistoryPolicy').catch(() => 'ask')) === 'allow');
+          if (rawMsg.includes('HISTORY_BLOCKED:') || retryRestricted) {
             const reopening = await handleHistoryBlocked(params);
             if (!reopening) {
-              setError('視聴履歴非表示中はこの動画を再生できません（年齢制限・限定公開の可能性があります）。');
+              setError('視聴履歴非表示中はこの動画を再生できません（年齢制限・会員限定・限定公開などの可能性があります）。');
             }
             return;
           }
@@ -365,11 +386,14 @@ export default function PlayerApp(): JSX.Element {
     const w = cached?.watchInfo
       ?? await window.nndd.invoke<WatchPageInfo>(window.nndd.channels.VIDEO_GET_WATCH_INFO, videoId, forceAllowHistory);
     setWatch(w);
-    if (!w.isDownloadable && w.accessRestriction) {
-      throw new Error(describeAccessRestriction(w.accessRestriction, w.channel?.name));
-    }
-    if (w.channel !== null && !w.isDownloadable) {
-      throw new Error(`チャンネル限定動画です。「${w.channel.name}」への加入が必要です。`);
+    if (!w.isDownloadable && (w.accessRestriction || w.channel !== null)) {
+      const msg = w.accessRestriction
+        ? describeAccessRestriction(w.accessRestriction, w.channel?.name)
+        : `チャンネル限定動画です。「${w.channel?.name}」への加入が必要です。`;
+      if (w.guestFetched && !forceAllowHistory && (await mayPlayWithHistory(w.accessRestriction))) {
+        throw new GuestRestrictedError(msg);
+      }
+      throw new Error(msg);
     }
     resumeFinishedRef.current = false;
     playInfoRef.current = {
