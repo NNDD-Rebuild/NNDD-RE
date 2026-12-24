@@ -381,7 +381,7 @@ export class WatchPageParser {
     const threadsArr = comment.threads ?? [];
     return threadsArr.map((t) => ({
       id: String(t.id ?? ''),
-      fork: String(t.fork ?? 'main'),
+      fork: this.normalizeFork(t.fork),
       isActive: Boolean(t.isActive),
       isDefaultPostTarget: Boolean(t.isDefaultPostTarget),
       isEasyCommentPostTarget: Boolean(t.isEasyCommentPostTarget),
@@ -392,6 +392,12 @@ export class WatchPageParser {
       is184Forced: Boolean(t.is184Forced),
       label: String(t.label ?? '')
     }));
+  }
+
+  /** API の fork (0 / 1 / 2) を、コメント取得 API と同じ名前 (main / owner / easy) に揃える */
+  private static normalizeFork(fork: unknown): string {
+    const s = String(fork ?? 'main');
+    return { '0': 'main', '1': 'owner', '2': 'easy' }[s] ?? s;
   }
 
   private static findThreadKey(comment: NicoWatchCommentNode): string | null {
