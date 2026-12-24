@@ -77,7 +77,9 @@ npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生�
 #### 動画取得・DL
 
 - **`WatchPageParser`**: watch ページの HTML/JSON 抽出 (動画メタ、低レイヤ)
-- **`WatchInfoHandler`**: `WatchPageParser` を使いつつ画像キャッシュ差し替え等の上位処理を行うハンドラ。`ipc/handlers/` から呼ばれる実際の取得口はこちら
+- **`WatchInfoHandler`**: `WatchPageParser` を使いつつ画像キャッシュ差し替え等の上位処理を行うハンドラ。`ipc/handlers/` から呼ばれる実際の取得口はこちら。取得順は `POST /v4/watch/{id}` + `/v4/watch/lazy/{id}` → 旧 `/api/watch/v3` (`v3_guest`) → watch ページの HTML
+  - v4 本体には投稿者・チャンネル・シリーズが無く、lazy から取る。視聴履歴は v4 本体では付かず、lazy を `noSideEffect` なしで呼ぶと付く (v3 は取得だけで付く)
+  - セッション切れでも v4 はエラーにならず、`viewer` が無いゲスト扱いの応答を返す
 - **`WatchSession`**: `/v1/watch/{id}/access-rights/hls` で session ID 取得。再生 (ストリーミング) 側は `ipc/handlers/video.ts` の `ensureStreamSession()` 経由で使う。ネイティブDLも `VideoDownloader` からセッション取得に使う
 - **`VideoDownloader`** (`src/main/nicovideo/video/VideoDownloader.ts`): **既定の動画DL**。`WatchSession` → `M3U8Parser` → `SegmentDownloader` で HLS セグメントを取得・AES-128 復号し、mux して保存する。yt-dlp・FFmpeg 不要
 - **`YtDlpDownloader`**: yt-dlp で bestvideo+bestaudio を取得して mux。`useNativeVideoDownloader` が false のときと、ネイティブ失敗時のフォールバック (下記「動画DLの経路」)

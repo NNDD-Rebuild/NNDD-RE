@@ -9,6 +9,7 @@ import { createLogger } from '../../util/Logger';
 import type {
   NicoWatchV4Root,
   NicoWatchV4Data,
+  NicoWatchV4PageData,
   NicoWatchVideoNode,
   NicoWatchOwnerNode,
   NicoWatchChannelNode,
@@ -45,11 +46,56 @@ export class WatchPageParser {
     if (!json) {
       throw new Error('watch JSON not found in page');
     }
+    const v4 = (json as NicoWatchV4Root).data?.response?.['$watchV4']?.data;
+    if (v4) return this.parseV4Data(v4, videoId);
     const root =
       (json as Record<string, unknown>)['data'] ??
       (json as Record<string, unknown>)['response'] ??
       json;
     return this.parseRoot(root as NicoWatchV4Data, videoId, null);
+  }
+
+  /** v4 の視聴データ (POST /v4/watch/{id} の data、または HTML の $watchV4.data) をパースする */
+  static parseV4Data(v4: NicoWatchV4PageData, videoId: string): WatchPageInfo {
+    // ゲスト取得の accessRightKey は watchTrackId に紐づくため、DMS セッションで同じ値を使う
+    const trackId = v4.client?.watchTrackId;
+    return this.parseRoot(this.fromWatchV4(v4), videoId, typeof trackId === 'string' ? trackId : null);
+  }
+
+  /** $watchV4 のデータを v3 API と同じ形に直す */
+  private static fromWatchV4(v4: NicoWatchV4PageData): NicoWatchV4Data {
+    const video = v4.video;
+    return {
+      video: video && {
+        ...video,
+        isDeleted: video.permission?.isDeleted,
+        thumbnail: {
+          url: video.thumbnail?.normal,
+          middleUrl: video.thumbnail?.middle,
+          largeUrl: video.thumbnail?.large
+        }
+      },
+      media: v4.media?.contents
+        ? { domand: { accessRightKey: v4.media.accessRightKey, ...v4.media.contents } }
+        : {},
+      comment: v4.comment && {
+        ...v4.comment,
+        threads: v4.comment.threads?.map((t) => ({ ...t, isDefaultPostTarget: t.isPostTarget }))
+      },
+      tag: v4.tags,
+      client: v4.client,
+      payment: v4.payment && {
+        video: {
+          isPremium: v4.payment.premium?.isEnabled,
+          isAdmission: v4.payment.admission?.isEnabled,
+          isPpv: v4.payment.ppv?.isEnabled,
+          billingType: v4.payment.billingType,
+          watchableUserType: v4.payment.watchableUserType
+        }
+      },
+      viewer: v4.viewer,
+      okReason: v4.okReason
+    };
   }
 
   /**
@@ -241,7 +287,12 @@ export class WatchPageParser {
    */
   static parseLazyKey(html: string): { keyToken: string; watchTrackId: string } | null {
     const json = this.extractEmbeddedJson(html) as NicoWatchV4Root | null;
-    const data = json?.data?.response?.['$watchV4']?.data;
+    return this.lazyKeyOf(json?.data?.response?.['$watchV4']?.data);
+  }
+
+  static lazyKeyOf(
+    data: NicoWatchV4PageData | null | undefined
+  ): { keyToken: string; watchTrackId: string } | null {
     const keyToken = data?.lazy?.authKey;
     const watchTrackId = data?.client?.watchTrackId;
     if (typeof keyToken === 'string' && typeof watchTrackId === 'string') {

@@ -148,10 +148,12 @@ export const NicoEndpoint = {
   recommend: (videoId: string) =>
     `${NicoApi.NVAPI_BASE}/v1/recommend?recipeId=video_watch_recommendation&videoId=${enc(videoId)}&site=nicovideo&_frontendId=${NicoHeaders.X_FRONTEND_ID}&_frontendVersion=${NicoHeaders.X_FRONTEND_VERSION}`,
 
-  /** 視聴ページの lazy 取得 (シリーズ情報など) */
+  /** 視聴情報 (POST。ブラウザ版の視聴ページと同じデータを JSON で返す。これだけでは視聴履歴は付かない) */
+  watchV4: (videoId: string) => `${NicoApi.NVAPI_BASE}/v4/watch/${enc(videoId)}`,
+  /** 視聴ページの lazy 取得 (投稿者・シリーズ情報)。noSideEffect を付けない限り視聴履歴が付く */
   watchLazy: (videoId: string, actionTrackId: string) =>
     `${NicoApi.NVAPI_BASE}/v4/watch/lazy/${enc(videoId)}?actionTrackId=${enc(actionTrackId)}`,
-  /** 視聴ページ JSON API (ログイン時 v3 / 未ログイン時 v3_guest) */
+  /** 旧視聴 JSON API (ログイン時 v3 / 未ログイン時 v3_guest)。watchV4 が失敗したときの予備 */
   watchApi: (endpoint: 'v3' | 'v3_guest', videoId: string, actionTrackId: string) =>
     `${NicoApi.WWW_BASE}/api/watch/${endpoint}/${enc(videoId)}?actionTrackId=${actionTrackId}`,
   /** DMS の HLS セッション確立 (POST) */

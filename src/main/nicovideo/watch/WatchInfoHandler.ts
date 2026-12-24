@@ -3,6 +3,7 @@ import { NicoApi, NicoEndpoint, NicoHeaders } from '@shared/constants';
 import { NicoContext } from '../NicoContext';
 import { NicoApiError } from '../NicoHttp';
 import { WatchPageParser } from './WatchPageParser';
+import type { NicoWatchLazyResponse, NicoWatchSeriesNode, NicoWatchV4PageData } from '../apiTypes';
 import { ImageCache } from '../../util/ImageCache';
 import { createLogger } from '../../util/Logger';
 import path from 'node:path';
@@ -15,7 +16,7 @@ const TRACK_ID_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123
  * 動画IDからウォッチ情報を取得する高レベルAPI。
  * 元: Niconicome の WatchPageInfomationHandler.cs
  *
- * 優先: /api/watch/v3 (JSON API) → フォールバック: HTML スクレイピング
+ * 優先順: POST /v4/watch/{id} + lazy → /api/watch/v3 (旧 JSON API) → HTML スクレイピング
  */
 export class WatchInfoHandler {
   static async fetchWatchInfo(
@@ -53,6 +54,12 @@ export class WatchInfoHandler {
     // v3 は Cookie 認証必須のため、Cookie無しで叩いても失敗するだけ。
     const effectiveLoggedIn = loggedIn && !hideHistory;
     let apiError: NicoApiError | undefined;
+    try {
+      return await WatchInfoHandler.fetchViaV4(videoId, effectiveLoggedIn, hideHistory);
+    } catch (e) {
+      // 削除・非公開の判定は、これまでどおり v3 / HTML の結果で行う
+      log.warn('watch v4 API failed, falling back to v3:', e);
+    }
     try {
       const info = await WatchInfoHandler.fetchViaJsonApi(videoId, effectiveLoggedIn, hideHistory);
       // v3 APIが series:null を返した場合は HTML から補完を試みる (skipSeries時は不要な呼び出し元向けにスキップ)
@@ -152,7 +159,8 @@ export class WatchInfoHandler {
       const url = `${NicoApi.WATCH_PAGE}${videoId}`;
       log.debug('fetchSeriesFromHtml: fetching HTML for series:', url);
       const html = await ctx.http.getText(url, { noCookie, noCookieReceive: noCookie });
-      const lazySeries = await WatchInfoHandler.fetchSeriesFromLazyApi(videoId, html, noCookie);
+      const lazy = await WatchInfoHandler.fetchLazyApi(videoId, WatchPageParser.parseLazyKey(html), noCookie);
+      const lazySeries = WatchInfoHandler.toSeries(lazy?.series);
       if (lazySeries) return lazySeries;
       const series = WatchPageParser.parseSeriesFromHtml(html);
       if (!series) return null;
@@ -171,23 +179,23 @@ export class WatchInfoHandler {
   }
 
   /**
-   * 新ウォッチページ (v4) はシリーズ情報を HTML に埋め込まず、
-   * POST nvapi /v4/watch/lazy/{id} (body: keyToken) で返す。
-   * keyToken は数分で失効するため、HTML 取得直後に呼ぶこと。
+   * v4 の視聴データには投稿者・チャンネル・シリーズ情報が無く、
+   * POST nvapi /v4/watch/lazy/{id} (body: keyToken) で取得する。
+   * keyToken は数分で失効するため、視聴データの取得直後に呼ぶこと。
+   * ログイン中は、この呼び出しで視聴履歴が付く (ブラウザ版と同じ)。
    */
-  private static async fetchSeriesFromLazyApi(
+  private static async fetchLazyApi(
     videoId: string,
-    html: string,
+    key: { keyToken: string; watchTrackId: string } | null,
     noCookie = false
-  ): Promise<{ id: string; title: string } | null> {
-    const key = WatchPageParser.parseLazyKey(html);
+  ): Promise<NicoWatchLazyResponse['data'] | null> {
     if (!key) return null;
     try {
       const ctx = NicoContext.get();
       const url = NicoEndpoint.watchLazy(videoId, key.watchTrackId);
-      const res = await ctx.http.postJson<{ data?: { series?: { id?: number | string; title?: string } | null } }>(
+      const res = await ctx.http.postJson<NicoWatchLazyResponse>(
         url,
-        { keyToken: key.keyToken },
+        { actionTrackId: key.watchTrackId, keyToken: key.keyToken },
         {
           headers: {
             'X-Frontend-Id': NicoHeaders.X_FRONTEND_ID,
@@ -199,14 +207,18 @@ export class WatchInfoHandler {
           noCookieReceive: noCookie
         }
       );
-      const s = res?.data?.series;
-      if (!s || s.id == null) return null;
-      log.debug('fetchSeriesFromLazyApi: seriesId=%s', s.id);
-      return { id: String(s.id), title: String(s.title ?? '') };
+      return res?.data ?? null;
     } catch (e) {
-      log.warn('fetchSeriesFromLazyApi failed:', e);
+      log.warn('fetchLazyApi failed:', e);
       return null;
     }
+  }
+
+  private static toSeries(
+    series: NicoWatchSeriesNode | null | undefined
+  ): { id: string; title: string } | null {
+    if (!series || series.id == null) return null;
+    return { id: String(series.id), title: String(series.title ?? '') };
   }
 
   /**
@@ -268,7 +280,61 @@ export class WatchInfoHandler {
     };
   }
 
-  /** watch v3 / v3_guest JSON API を直接叩く (nvComment 構造が確実に取れる) */
+  /** 視聴情報の API ダンプ先 (設定画面から有効化)。無効なら undefined */
+  private static async getDumpPath(): Promise<string | undefined> {
+    const configStore = (await import('../../config/ConfigStore')).getConfigStore();
+    const targets = configStore.get('developer.apiDumpTargets') ?? ['watch'];
+    if (!(configStore.get('developer.enabled') ?? false) || !targets.includes('watch')) return undefined;
+    const dumpPath = configStore.get('developer.apiDumpPath') || path.join(process.cwd(), 'apitest');
+    log.info(`API dump enabled: ${dumpPath}`);
+    return dumpPath;
+  }
+
+  /**
+   * ブラウザ版と同じ v4 の視聴 API (主経路)。
+   * 投稿者・シリーズ情報は lazy API から補い、取れなければ失敗として v3 に任せる。
+   */
+  private static async fetchViaV4(
+    videoId: string,
+    loggedIn: boolean,
+    noCookie = false
+  ): Promise<WatchPageInfo> {
+    const json = await NicoContext.get().http.postJson<{ data?: NicoWatchV4PageData }>(
+      NicoEndpoint.watchV4(videoId),
+      {
+        actionTrackId: WatchInfoHandler.generateActionTrackId(),
+        ...(loggedIn ? {} : { asGuest: true })
+      },
+      {
+        headers: {
+          'X-Frontend-Id': NicoHeaders.X_FRONTEND_ID,
+          'X-Frontend-Version': NicoHeaders.X_FRONTEND_VERSION,
+          'X-Niconico-Language': 'ja-jp',
+          'X-Request-With': NicoApi.WWW_BASE
+        },
+        noCookie,
+        noCookieReceive: noCookie,
+        debugDumpPath: await WatchInfoHandler.getDumpPath(),
+        debugLabel: 'watch-v4'
+      }
+    );
+    const data = json?.data;
+    if (!data?.video?.id || !data.video.title) throw new Error('watch v4 API: 動画情報がありません');
+    const lazy = await WatchInfoHandler.fetchLazyApi(videoId, WatchPageParser.lazyKeyOf(data), noCookie);
+    if (!lazy) throw new Error('watch v4 API: lazy の取得に失敗しました');
+    const parsed = WatchInfoHandler.applyLazy(WatchPageParser.parseV4Data(data, videoId), lazy);
+    // セッション切れでもエラーにならず、viewer が無いゲスト扱いの応答が返る
+    const answeredAsGuest = !data.viewer;
+    if (loggedIn && answeredAsGuest) log.warn(`watch v4 ${videoId}: ログイン中だがゲスト扱いの応答`);
+    // 会員種別で挙動が変わる処理なので、視聴者の会員種別と視聴制限の判定結果をログに残す
+    log.info(
+      `watch v4 ${videoId}: viewerPremium=${data.viewer?.isPremium ?? 'n/a'} ` +
+        `downloadable=${parsed.isDownloadable} restriction=${parsed.accessRestriction ?? 'none'}`
+    );
+    return { ...parsed, guestFetched: answeredAsGuest || !loggedIn || noCookie };
+  }
+
+  /** watch v3 / v3_guest JSON API (v4 が失敗したときの予備) */
   private static async fetchViaJsonApi(
     videoId: string,
     loggedIn: boolean,
@@ -282,17 +348,7 @@ export class WatchInfoHandler {
     const url = NicoEndpoint.watchApi(endpoint, videoId, actionTrackId);
     log.verbose('fetching watch JSON API:', url);
     
-    // debugDumpPath の設定 (設定画面から有効化)
-    let debugDumpPath: string | undefined;
-    const configStore = (await import('../../config/ConfigStore')).getConfigStore();
-    const developerEnabled = configStore.get('developer.enabled') ?? false;
-    const developerTargets = configStore.get('developer.apiDumpTargets') ?? ['watch'];
-    
-    if (developerEnabled && developerTargets.includes('watch')) {
-      debugDumpPath = configStore.get('developer.apiDumpPath') || path.join(process.cwd(), 'apitest');
-      log.info(`API dump enabled: ${debugDumpPath}`);
-    }
-    
+    const debugDumpPath = await WatchInfoHandler.getDumpPath();
     const json = await ctx.http.getJson<{ data: unknown }>(url, {
       headers: {
         'X-Frontend-Id': NicoHeaders.X_FRONTEND_ID,
@@ -324,7 +380,37 @@ export class WatchInfoHandler {
     log.verbose('fetching watch page (HTML):', url);
     const html = await ctx.http.getText(url, { noCookie, noCookieReceive: noCookie });
     const parsed = WatchPageParser.parse(html, videoId);
-    return { ...parsed, guestFetched: noCookie };
+    const lazy = await WatchInfoHandler.fetchLazyApi(videoId, WatchPageParser.parseLazyKey(html), noCookie);
+    return { ...WatchInfoHandler.applyLazy(parsed, lazy), guestFetched: noCookie };
+  }
+
+  /** lazy API の投稿者・チャンネル・シリーズ情報を反映する */
+  private static applyLazy(
+    info: WatchPageInfo,
+    lazy: NicoWatchLazyResponse['data'] | null
+  ): WatchPageInfo {
+    const owner = lazy?.owner;
+    const isChannel = owner?.type === 'channel';
+    return {
+      ...info,
+      owner:
+        owner && !isChannel
+          ? {
+              id: Number(owner.id ?? 0),
+              nickname: String(owner.nickname ?? ''),
+              iconUrl: String(owner.icon?.url ?? '')
+            }
+          : info.owner,
+      channel:
+        owner && isChannel
+          ? {
+              id: String(owner.id ?? ''),
+              name: String(owner.name ?? ''),
+              isOfficialAnime: Boolean(owner.isOfficialAnime)
+            }
+          : info.channel,
+      series: WatchInfoHandler.toSeries(lazy?.series) ?? info.series
+    };
   }
 
   private static extractVideoId(input: string): string {

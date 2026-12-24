@@ -550,5 +550,50 @@ export interface NicoWatchV4Data {
 
 // 動画視聴ページ: 埋め込みJSON (data.response.$watchV4.data) のルート
 export interface NicoWatchV4Root {
-  data?: { response?: { $watchV4?: { data?: NicoWatchV4Data } } };
+  data?: { response?: { $watchV4?: { data?: NicoWatchV4PageData } } };
+}
+
+/**
+ * 新ウォッチページ ($watchV4) の埋め込みデータのうち、v3 API と形が違う部分。
+ * owner / channel / series は含まれず、lazy API で取得する。
+ */
+export interface NicoWatchV4PageData {
+  video?: Omit<NicoWatchVideoNode, 'thumbnail'> & {
+    thumbnail?: { normal?: unknown; middle?: unknown; large?: unknown };
+    permission?: { isDeleted?: unknown };
+  };
+  media?: {
+    accessRightKey?: unknown;
+    contents?: { videos?: NicoWatchDomandStreamNode[]; audios?: NicoWatchDomandStreamNode[] };
+  } | null;
+  comment?: Omit<NicoWatchCommentNode, 'threads'> & {
+    threads?: Array<NicoWatchCommentThreadNode & { isPostTarget?: unknown }>;
+  };
+  tags?: NicoWatchTagNode;
+  client?: NicoWatchClientNode;
+  payment?: {
+    premium?: { isEnabled?: unknown };
+    admission?: { isEnabled?: unknown };
+    ppv?: { isEnabled?: unknown };
+    billingType?: unknown;
+    watchableUserType?: unknown;
+  } | null;
+  viewer?: NicoWatchV4Data['viewer'];
+  okReason?: unknown;
+  lazy?: { authKey?: unknown };
+}
+
+/** POST /v4/watch/lazy/{id} の応答。owner は投稿者がチャンネルなら type が channel */
+export interface NicoWatchLazyResponse {
+  data?: {
+    owner?: {
+      type?: unknown;
+      id?: unknown;
+      nickname?: unknown;
+      icon?: { url?: unknown };
+      name?: unknown;
+      isOfficialAnime?: unknown;
+    } | null;
+    series?: NicoWatchSeriesNode | null;
+  };
 }
