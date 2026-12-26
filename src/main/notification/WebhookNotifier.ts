@@ -1,6 +1,6 @@
 import { createLogger } from '../util/Logger';
 import { getConfigStore } from '../config/ConfigStore';
-import { NicoApi } from '@shared/constants';
+import { watchUrl } from '@shared/utils/nicoUrl';
 
 const log = createLogger('WebhookNotifier');
 
@@ -33,7 +33,7 @@ export function detectWebhookProvider(webhookUrl: string): WebhookProvider | nul
 }
 
 function buildDiscordBody(payload: WebhookNotifyPayload): unknown {
-  const url = payload.videoId ? `${NicoApi.WATCH_PAGE}${payload.videoId}` : undefined;
+  const url = payload.videoId ? watchUrl(payload.videoId) : undefined;
   return {
     embeds: [
       {
@@ -47,7 +47,7 @@ function buildDiscordBody(payload: WebhookNotifyPayload): unknown {
 }
 
 function buildSlackBody(payload: WebhookNotifyPayload): unknown {
-  const url = payload.videoId ? `${NicoApi.WATCH_PAGE}${payload.videoId}` : undefined;
+  const url = payload.videoId ? watchUrl(payload.videoId) : undefined;
   const text = url ? `*${payload.title}*\n${payload.description}\n${url}` : `*${payload.title}*\n${payload.description}`;
   return { text };
 }
@@ -72,7 +72,8 @@ export async function sendWebhookNotify(payload: WebhookNotifyPayload): Promise<
     const res = await fetch(cfg.webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000)
     });
     if (!res.ok) {
       log.warn(`Webhook送信失敗 (${provider}): status=${res.status}`);
