@@ -62,6 +62,9 @@ const MAX_STREAM_RECOVERIES = 3;
 /** ストリームの復旧: 前回の復旧からこれだけ再生できていれば、回数を数え直す */
 const STREAM_RECOVERY_RESET_MS = 60_000;
 
+const HISTORY_BLOCKED_MESSAGE =
+  '視聴履歴非表示中はこの動画を再生できません（年齢制限・会員限定・限定公開などの可能性があります）。';
+
 const streamErrorMessage = (detail: string): string =>
   `動画の読み込みを続けられませんでした。通信の状態を確認して、開き直してください。(${detail})`;
 
@@ -190,6 +193,7 @@ export default function PlayerApp(): JSX.Element {
     updateSearchPlaylist,
     updateFolderVideos,
     isAutoPlayActive,
+    resetPlayedRelated,
     getNextVideoId,
     advanceToNextVideo,
     skipToNext,
@@ -254,7 +258,7 @@ export default function PlayerApp(): JSX.Element {
 
   useNiconicoEmbed(niconicoVideoId, webviewWrapperRef);
 
-  const { showHistoryBlockedDialog, askHistoryBlocked, handleHistoryBlockedChoice } =
+  const { showHistoryBlockedDialog, askHistoryBlocked, cancelHistoryBlocked, handleHistoryBlockedChoice } =
     useHistoryBlockedPrompt();
 
   /**
@@ -333,6 +337,12 @@ export default function PlayerApp(): JSX.Element {
         try {
           setLoading(true);
           setError(null);
+          setNotice(null);
+          // 前の動画について開いていた確認やメニューを閉じる
+          setPendingJump(null);
+          setCommentMenu(null);
+          cancelHistoryBlocked();
+          if (!params.autoNext) resetPlayedRelated();
           setNicowariFiles([]);
           setActiveNicowari(null);
           pausedByNicowariRef.current = false;
@@ -368,20 +378,22 @@ export default function PlayerApp(): JSX.Element {
         } catch (e) {
           if (seq !== initSeqRef.current) return;
           const rawMsg = e instanceof Error ? e.message : String(e);
-          // 連続再生中に確認ダイアログで止まらないよう、視聴制限の動画は「常に許可」のときだけ取り直す (それ以外はスキップ)
-          const retryRestricted = e instanceof GuestRestrictedError
+          // 履歴を残す形で取り直せば再生できる可能性がある。
+          // 連続再生中は確認ダイアログで止まらないよう、「常に許可」のときだけ取り直す (それ以外はスキップ)
+          const historyBlocked = rawMsg.includes('HISTORY_BLOCKED:');
+          const retryWithHistory = (historyBlocked || e instanceof GuestRestrictedError)
             && (!(params.autoNext && isAutoPlayActive())
               || (await window.nndd.invoke<string>(IpcChannel.CONFIG_GET, 'sensitiveVideoHistoryPolicy').catch(() => 'ask')) === 'allow');
           if (seq !== initSeqRef.current) return;
-          if (rawMsg.includes('HISTORY_BLOCKED:') || retryRestricted) {
+          if (retryWithHistory) {
             const reopening = await handleHistoryBlocked(params);
             if (seq !== initSeqRef.current) return;
             if (!reopening) {
-              failPlayback('視聴履歴非表示中はこの動画を再生できません（年齢制限・会員限定・限定公開などの可能性があります）。');
+              failPlayback(HISTORY_BLOCKED_MESSAGE);
             }
             return;
           }
-          const msg = toUserFriendlyErrorMessage(e);
+          const msg = historyBlocked ? HISTORY_BLOCKED_MESSAGE : toUserFriendlyErrorMessage(e);
           const isAutoPlay = params.autoNext && isAutoPlayActive();
           if (isAutoPlay && consecutiveSkipRef.current < MAX_CONSECUTIVE_SKIPS) {
             consecutiveSkipRef.current++;
@@ -470,7 +482,10 @@ export default function PlayerApp(): JSX.Element {
       try {
         await initStreaming(params.videoId, !!params.audioOnly, params.resumeSec, true);
       } catch (e) {
-        if (seq === initSeqRef.current) failPlayback(toUserFriendlyErrorMessage(e));
+        if (seq !== initSeqRef.current) return true;
+        const msg = toUserFriendlyErrorMessage(e);
+        if (params.autoNext) giveUpPlayback(params.videoId, msg);
+        else failPlayback(msg);
       }
     }
     return true;

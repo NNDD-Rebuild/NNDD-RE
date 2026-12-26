@@ -7,6 +7,8 @@ import { useRef, useState } from 'react';
 export function useHistoryBlockedPrompt(): {
   showHistoryBlockedDialog: boolean;
   askHistoryBlocked: () => Promise<boolean>;
+  /** 選ばれる前に別の動画が開かれたとき、確認を閉じる (許可しなかった扱いにする) */
+  cancelHistoryBlocked: () => void;
   handleHistoryBlockedChoice: (allow: boolean, remember: boolean) => Promise<void>;
 } {
   const [showHistoryBlockedDialog, setShowHistoryBlockedDialog] = useState(false);
@@ -20,8 +22,16 @@ export function useHistoryBlockedPrompt(): {
     });
   };
 
+  const cancelHistoryBlocked = (): void => {
+    setShowHistoryBlockedDialog(false);
+    historyBlockedResolverRef.current?.(false);
+    historyBlockedResolverRef.current = null;
+  };
+
   const handleHistoryBlockedChoice = async (allow: boolean, remember: boolean): Promise<void> => {
     setShowHistoryBlockedDialog(false);
+    const resolver = historyBlockedResolverRef.current;
+    historyBlockedResolverRef.current = null;
     if (remember) {
       await window.nndd.invoke(
         window.nndd.channels.CONFIG_SET,
@@ -29,9 +39,8 @@ export function useHistoryBlockedPrompt(): {
         allow ? 'allow' : 'deny'
       ).catch(() => {});
     }
-    historyBlockedResolverRef.current?.(allow);
-    historyBlockedResolverRef.current = null;
+    resolver?.(allow);
   };
 
-  return { showHistoryBlockedDialog, askHistoryBlocked, handleHistoryBlockedChoice };
+  return { showHistoryBlockedDialog, askHistoryBlocked, cancelHistoryBlocked, handleHistoryBlockedChoice };
 }

@@ -45,6 +45,8 @@ export function usePlaylist({
   const [autoNextRelated, setAutoNextRelated] = useState(false);
   const autoNextRelatedRef = useRef(false);
   const relatedItemsRef = useRef<MyListItem[]>([]);
+  /** 関連動画の連続再生で開いた動画。互いに先頭の関連動画になっている 2 本を往復し続けないよう、次の候補から除く */
+  const playedRelatedRef = useRef<Set<string>>(new Set());
   const [autoNextFolder, setAutoNextFolder] = useState(false);
   const autoNextFolderRef = useRef(false);
   /** ライブラリ以外から開かれて無効にしている間は、保存済みの設定で上書きしない */
@@ -95,7 +97,17 @@ export function usePlaylist({
 
   /** 自動で次へ進む連続再生が有効か (再生失敗時のスキップ判定に使う) */
   const isAutoPlayActive = (): boolean =>
-    autoNextSeriesRef.current || searchPlaylistRef.current.length > 0 || autoNextFolderRef.current;
+    autoNextSeriesRef.current ||
+    autoNextRelatedRef.current ||
+    searchPlaylistRef.current.length > 0 ||
+    autoNextFolderRef.current;
+
+  /** 関連動画のうち、まだ開いていない最初のもの */
+  const nextRelatedId = (currentId: string | undefined): string | null =>
+    relatedItemsRef.current.find((i) => i.videoId !== currentId && !playedRelatedRef.current.has(i.videoId))?.videoId ?? null;
+
+  /** 自動で進んだのではなく、手動で動画を開いたときに呼ぶ */
+  const resetPlayedRelated = (): void => playedRelatedRef.current.clear();
 
   /** プリロード対象となる次の動画ID (ストリーミング再生時のみ) */
   const getNextVideoId = (): string | null => {
@@ -107,8 +119,8 @@ export function usePlaylist({
       if (idx >= 0 && idx < items.length - 1) return items[idx + 1].videoId;
     }
     if (autoNextRelatedRef.current) {
-      const items = relatedItemsRef.current;
-      if (items.length > 0) return items[0].videoId;
+      const nextId = nextRelatedId(currentId);
+      if (nextId) return nextId;
     }
     const pl = searchPlaylistRef.current;
     if (pl.length > 0) {
@@ -151,10 +163,12 @@ export function usePlaylist({
     }
 
     if (autoNextRelatedRef.current) {
-      const items = relatedItemsRef.current;
-      if (items.length > 0) {
+      const currentId = watchRef.current?.videoId ?? playInfoRef.current?.videoId;
+      if (currentId) playedRelatedRef.current.add(currentId);
+      const nextId = nextRelatedId(currentId);
+      if (nextId) {
         window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
-          videoId: items[0].videoId, autoNext: true, audioOnly: isAudio,
+          videoId: nextId, autoNext: true, audioOnly: isAudio,
         });
         return true;
       }
@@ -395,6 +409,7 @@ export function usePlaylist({
   const onAutoNextRelatedChange = (v: boolean): void => {
     autoNextRelatedRef.current = v;
     setAutoNextRelated(v);
+    resetPlayedRelated();
     if (v) { autoNextSeriesRef.current = false; setAutoNextSeries(false); }
   };
 
@@ -412,6 +427,7 @@ export function usePlaylist({
     updateSearchPlaylist,
     updateFolderVideos,
     isAutoPlayActive,
+    resetPlayedRelated,
     getNextVideoId,
     advanceToNextVideo,
     skipToNext,
