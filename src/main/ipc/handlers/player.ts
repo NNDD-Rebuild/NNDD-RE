@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow, WebContentsView, screen } from 'electron';
+import { ipcMain, BrowserWindow, WebContentsView, screen, type WebContents } from 'electron';
 import { IpcChannel } from '@shared/types';
 import type { DiscordActivityInfo } from '@shared/types';
 import { watchUrl } from '@shared/utils/nicoUrl';
@@ -38,7 +38,7 @@ export function registerPlayerHandlers(): void {
 
   // niconicoモード: WebContentsView管理 (windowごとに1つ)
   interface NicoBounds { x: number; y: number; width: number; height: number }
-  interface NiconicoEntry { view: WebContentsView; bounds: NicoBounds | null }
+  interface NiconicoEntry { view: WebContentsView; wc: WebContents; bounds: NicoBounds | null }
   const niconicoViews = new Map<number, NiconicoEntry>();
 
   // ビューはラッパー div の矩形にそのまま合わせ (はみ出させない)、ニコニコ側のレイアウトを CSS で
@@ -67,12 +67,12 @@ export function registerPlayerHandlers(): void {
     div[class*="grid-area_[sidebar]"] { display: none !important; }
   `;
   const applyEmbedZoom = (entry: NiconicoEntry): void => {
-    if (!entry.bounds || entry.bounds.width <= 0 || entry.view.webContents.isDestroyed()) return;
-    entry.view.webContents.setZoomFactor(
+    if (!entry.bounds || entry.bounds.width <= 0 || entry.wc.isDestroyed()) return;
+    entry.wc.setZoomFactor(
       Math.min(entry.bounds.width / EMBED_VIEWPORT_WIDTH, entry.bounds.height / EMBED_MIN_VIEWPORT_HEIGHT)
     );
     // 調査用 (原因確認後に削除): 実際に効いたズームと、ページから見た表示領域・プレイヤー位置
-    const wc = entry.view.webContents;
+    const wc = entry.wc;
     setTimeout(() => {
       if (wc.isDestroyed()) return;
       void wc.executeJavaScript(`(() => { const p = document.querySelector('[class*="PlayerPresenter"]')?.getBoundingClientRect(); return [innerWidth, innerHeight, devicePixelRatio, p && [Math.round(p.left), Math.round(p.top), Math.round(p.width)]]; })()`)
@@ -87,37 +87,39 @@ export function registerPlayerHandlers(): void {
     const existing = niconicoViews.get(win.id);
     if (existing) {
       try { win.contentView.removeChildView(existing.view); } catch { /* 既に外れている場合は何もしない */ }
-      existing.view.webContents.close();
+      existing.wc.close();
     }
     const view = new WebContentsView({
       webPreferences: { partition: NICONICO_PARTITION, contextIsolation: true }
     });
-    const entry: NiconicoEntry = { view, bounds: null };
+    // ビューを破棄すると view.webContents は undefined になるため、破棄後に動く処理のために先に取っておく
+    const wc = view.webContents;
+    const entry: NiconicoEntry = { view, wc, bounds: null };
     win.contentView.addChildView(view);
 
     // 文書が読み込まれるたびにレイアウト固定の CSS とズームを適用する
-    view.webContents.on('dom-ready', () => {
+    wc.on('dom-ready', () => {
       applyEmbedZoom(entry);
-      void view.webContents.insertCSS(EMBED_CSS);
+      void wc.insertCSS(EMBED_CSS);
     });
     // ログイン状態の用意 (Cookie の書き込み) が終わってから読み込む。先に読み込むと未ログインの画面になることがある
     void prepareEmbedLogin().then(() => {
-      if (!view.webContents.isDestroyed()) void view.webContents.loadURL(watchUrl(videoId)).catch(() => undefined);
+      if (!wc.isDestroyed()) void wc.loadURL(watchUrl(videoId)).catch(() => undefined);
     });
     niconicoViews.set(win.id, entry);
 
     // niconicoプレイヤー内の requestFullscreen() を拾ってviewをリサイズ
-    view.webContents.on('enter-html-full-screen', () => {
+    wc.on('enter-html-full-screen', () => {
       log.info('[nico-embed] enter-html-full-screen', win.getContentSize());
       const [w, h] = win.getContentSize();
       view.setBounds({ x: 0, y: 0, width: w, height: h });
-      e.sender.send(IpcChannel.PLAYER_NICONICO_FULLSCREEN, true);
+      if (!e.sender.isDestroyed()) e.sender.send(IpcChannel.PLAYER_NICONICO_FULLSCREEN, true);
     });
-    view.webContents.on('leave-html-full-screen', () => {
+    wc.on('leave-html-full-screen', () => {
       log.info('[nico-embed] leave-html-full-screen', entry.bounds);
       // 元のboundsに戻す
       if (entry.bounds) view.setBounds(entry.bounds);
-      e.sender.send(IpcChannel.PLAYER_NICONICO_FULLSCREEN, false);
+      if (!e.sender.isDestroyed()) e.sender.send(IpcChannel.PLAYER_NICONICO_FULLSCREEN, false);
     });
 
     // ウィンドウ自体の全画面解除はニコニコ側の通知より遅れるため、解除後にも再送を促す
@@ -134,7 +136,7 @@ export function registerPlayerHandlers(): void {
       if (reattachTimer) clearTimeout(reattachTimer);
       reattachTimer = setTimeout(() => {
         reattachTimer = null;
-        if (win.isDestroyed() || view.webContents.isDestroyed() || !entry.bounds) return;
+        if (win.isDestroyed() || wc.isDestroyed() || !entry.bounds) return;
         log.info('[nico-embed] reattach after maximize/restore', entry.bounds);
         try { win.contentView.removeChildView(view); } catch { /* 外れていても続行 */ }
         win.contentView.addChildView(view);
@@ -156,11 +158,11 @@ export function registerPlayerHandlers(): void {
     // ウィンドウ × 閉じ時に WebContentsView を確実に破棄 (音が残るのを防ぐ)
     const onWindowClosed = (): void => {
       removeListeners();
-      try { entry.view.webContents.close(); } catch { /* 破棄済みなら何もしない */ }
+      try { wc.close(); } catch { /* 破棄済みなら何もしない */ }
       niconicoViews.delete(win.id);
     };
     win.once('closed', onWindowClosed);
-    view.webContents.once('destroyed', removeListeners);
+    wc.once('destroyed', removeListeners);
   });
 
   ipcMain.handle(IpcChannel.PLAYER_WINDOW_KEEP_ACTIVE, (e, enabled: boolean) => {
@@ -239,7 +241,7 @@ export function registerPlayerHandlers(): void {
     const entry = niconicoViews.get(win.id);
     if (entry) {
       try { win.contentView.removeChildView(entry.view); } catch { /* 既に外れている場合は何もしない */ }
-      entry.view.webContents.close();
+      entry.wc.close();
       niconicoViews.delete(win.id);
     }
   });
