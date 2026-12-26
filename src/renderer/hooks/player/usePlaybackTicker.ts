@@ -65,6 +65,8 @@ export function usePlaybackTicker({
                 window.nndd.invoke(IpcChannel.RESUME_CLEAR, loadedId).catch(() => {});
               }
             } else {
+              // リピート再生や巻き戻しで見直しているときは、次に見終わったときにもう一度クリアする
+              resumeFinishedRef.current = false;
               window.nndd
                 .invoke(IpcChannel.RESUME_SAVE, {
                   videoKey: loadedId,
