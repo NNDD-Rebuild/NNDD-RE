@@ -40,10 +40,15 @@ export function MyListItemCell({
   onPlayAudioOnly: (videoId: string) => void;
   onRemove: ((videoId: string) => void) | undefined;
 }): JSX.Element {
+  // カード内のボタン (再生・DL・削除など) を押しただけで、複数選択が解除されないようにする
+  const handleClick = (e: React.MouseEvent): void => {
+    if ((e.target as Element).closest('button')) return;
+    onItemClick(it.videoId, e);
+  };
   if (displayMode === 'grid') {
     return (
       <div
-        onClick={(e) => onItemClick(it.videoId, e)}
+        onClick={handleClick}
         className={[
           'relative rounded cursor-pointer',
           isSelected ? 'ring-2 ring-nndd-accent' : ''
@@ -103,7 +108,7 @@ export function MyListItemCell({
       )}
       <div
         className="flex-1 min-w-0 cursor-pointer"
-        onClick={(e) => onItemClick(it.videoId, e)}
+        onClick={handleClick}
       >
         <VideoCard
           data={it}

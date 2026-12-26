@@ -772,8 +772,8 @@ export function MyListView(): JSX.Element {
 
   // 選択クリック処理 (shift/ctrl)
   const handleItemClick = (videoId: string, e: React.MouseEvent): void => {
-    if (e.shiftKey && lastClickedId) {
-      const ids = filteredItems.map((it) => it.videoId);
+    const ids = filteredItems.map((it) => it.videoId);
+    if (e.shiftKey && lastClickedId && ids.includes(lastClickedId)) {
       const from = ids.indexOf(lastClickedId);
       const to = ids.indexOf(videoId);
       const start = Math.min(from, to);
