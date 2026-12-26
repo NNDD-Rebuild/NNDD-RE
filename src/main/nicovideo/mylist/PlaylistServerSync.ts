@@ -102,20 +102,34 @@ export async function mergePlaylistWithServer(
   return result;
 }
 
-/** 同期中のプレイリストにローカルで動画を追加したとき、サーバーにも即時反映する (失敗してもローカル操作は成功扱い) */
-export async function pushPlaylistAdd(mylistId: string, videoId: string): Promise<void> {
+type PlaylistBaseStore = Pick<LocalPlaylistStore, 'getBase' | 'setBase'>;
+
+function updateBase(local: PlaylistBaseStore, videoId: string, present: boolean): void {
+  const rest = local.getBase().filter((id) => id !== videoId);
+  local.setBase(present ? [...rest, videoId] : rest);
+}
+
+/**
+ * 同期中のプレイリストにローカルで動画を追加したとき、サーバーにも即時反映する (失敗してもローカル操作は成功扱い)。
+ * 基準の扱いは NG の即時反映 (NgServerSync の pushNgAdd / pushNgRemove) と同じ。同期と並走しないよう、呼び出し側で直列にすること
+ */
+export async function pushPlaylistAdd(local: PlaylistBaseStore, mylistId: string, videoId: string): Promise<void> {
+  updateBase(local, videoId, false);
   try {
     await MyListClient.addItem(mylistId, videoId);
+    updateBase(local, videoId, true);
   } catch (e) {
     log.warn('playlist push (add) failed:', e);
   }
 }
 
 /** 同期中のプレイリストからローカルで動画を削除したとき、サーバーにも即時反映する。itemId はキャッシュか、見つかるまでのページ送りで引く (全件取得はしない) */
-export async function pushPlaylistRemove(mylistId: string, videoId: string): Promise<void> {
+export async function pushPlaylistRemove(local: PlaylistBaseStore, mylistId: string, videoId: string): Promise<void> {
+  updateBase(local, videoId, true);
   try {
     const itemId = await MyListClient.findOwnItemId(mylistId, videoId);
     if (itemId !== undefined) await MyListClient.removeItems(mylistId, [itemId]);
+    updateBase(local, videoId, false);
   } catch (e) {
     log.warn('playlist push (remove) failed:', e);
   }
