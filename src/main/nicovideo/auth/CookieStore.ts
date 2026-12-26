@@ -6,6 +6,14 @@ import { createLogger } from '../../util/Logger';
 
 const log = createLogger('CookieStore');
 
+/** Jar と保存先ファイルの組。アカウントを切り替えると別の組に替わる */
+export interface CookieSession {
+  jar: CookieJar;
+  filePath: string;
+  /** ログアウトなどで破棄した。遅れて届いた応答の Cookie を保存しない */
+  discarded?: boolean;
+}
+
 /**
  * tough-cookie の CookieJar をファイルにシリアライズして永続化する。
  *
@@ -14,17 +22,10 @@ const log = createLogger('CookieStore');
  * (将来 safeStorage で暗号化する余地を残す)
  */
 export class CookieStore {
-  private jar: CookieJar;
-
-  private constructor(
-    jar: CookieJar,
-    private filePath: string
-  ) {
-    this.jar = jar;
-  }
+  private constructor(private state: CookieSession) {}
 
   static async load(filePath: string): Promise<CookieStore> {
-    return new CookieStore(await CookieStore.readJar(filePath), filePath);
+    return new CookieStore({ jar: await CookieStore.readJar(filePath), filePath });
   }
 
   private static async readJar(filePath: string): Promise<CookieJar> {
@@ -46,37 +47,64 @@ export class CookieStore {
    * NicoHttp などが保持している CookieStore 参照をそのまま使い続けられる。
    */
   async switchFile(filePath: string): Promise<void> {
-    this.jar = await CookieStore.readJar(filePath);
-    this.filePath = filePath;
+    this.state = { jar: await CookieStore.readJar(filePath), filePath };
   }
 
   /** 保存先を移して即保存する (旧ファイルは削除) */
   async relocate(filePath: string): Promise<void> {
-    const old = this.filePath;
-    this.filePath = filePath;
+    const old = this.state.filePath;
+    this.state.filePath = filePath;
     await this.save();
     if (old !== filePath && fs.existsSync(old)) fs.unlinkSync(old);
   }
 
+  /** 今の Jar と保存先の組。通信の開始時に控えておき、応答の Cookie を receive() で同じ組へ戻す */
+  current(): CookieSession {
+    return this.state;
+  }
+
   /** Jar をJSON化して保存 */
   async save(): Promise<void> {
-    const dir = path.dirname(this.filePath);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    const serialized = await this.jar.serialize();
-    fs.writeFileSync(this.filePath, JSON.stringify(serialized, null, 2), 'utf-8');
+    await CookieStore.write(this.state);
+  }
+
+  private static async write(session: CookieSession): Promise<void> {
+    const serialized = await session.jar.serialize();
+    if (session.discarded) return;
+    // 直列化を待つ間に relocate() で移ることがあるので、保存先はここで読む
+    const { filePath } = session;
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(serialized, null, 2), 'utf-8');
+  }
+
+  /**
+   * 応答の Set-Cookie を、送信時の組 (current() の値) に取り込んで保存する。
+   * 待っている間にアカウントが切り替わっていても、切り替え先の Cookie には混ぜない
+   */
+  async receive(setCookies: string[], url: string, session: CookieSession): Promise<void> {
+    if (session.discarded) return;
+    // 別のアカウントへ替わってから戻ってきた場合は、読み直した今の Jar に入れる (古い Jar で上書きしない)
+    const target = session.filePath === this.state.filePath ? this.state : session;
+    // 替わった後にファイルが消えていたら、アカウントの削除などで破棄されたもの
+    if (target !== this.state && !fs.existsSync(target.filePath)) return;
+    await CookieStore.applySetCookies(target.jar, setCookies, url);
+    await CookieStore.write(target);
   }
 
   /** 指定URLに送信するCookieヘッダー文字列を組み立てる */
-  async cookieHeader(url: string): Promise<string> {
-    return this.jar.getCookieString(url);
+  async cookieHeader(url: string, session: CookieSession = this.state): Promise<string> {
+    return session.jar.getCookieString(url);
   }
 
   /** Set-Cookie ヘッダーを取り込む */
   async setCookies(setCookies: string[] | string, url: string): Promise<void> {
-    const list = Array.isArray(setCookies) ? setCookies : [setCookies];
+    await CookieStore.applySetCookies(this.state.jar, Array.isArray(setCookies) ? setCookies : [setCookies], url);
+  }
+
+  private static async applySetCookies(jar: CookieJar, list: string[], url: string): Promise<void> {
     for (const c of list) {
       try {
-        await this.jar.setCookie(c, url);
+        await jar.setCookie(c, url);
       } catch (e) {
         log.warn('Failed to set cookie:', c, e);
       }
@@ -87,26 +115,28 @@ export class CookieStore {
   async setCookieRaw(name: string, value: string, domain: string): Promise<void> {
     const cookieStr = `${name}=${value}; Domain=${domain}; Path=/; HttpOnly; Secure`;
     const url = `https://${domain.replace(/^\./, '')}/`;
-    await this.jar.setCookie(cookieStr, url, { ignoreError: true });
+    await this.state.jar.setCookie(cookieStr, url, { ignoreError: true });
   }
 
   /** 認証に必要な user_session が存在するか */
   async hasLoginCookie(): Promise<boolean> {
-    const cookies = await this.jar.getCookies(NicoApi.TOP);
+    const cookies = await this.state.jar.getCookies(NicoApi.TOP);
     return cookies.some((c) => c.key === NicoAuthCookieName.USER_SESSION);
   }
 
   /** すべての Cookie をクリア */
   async clear(): Promise<void> {
-    this.jar = new CookieJar();
-    if (fs.existsSync(this.filePath)) {
-      fs.unlinkSync(this.filePath);
+    const { filePath } = this.state;
+    this.state.discarded = true;
+    this.state = { jar: new CookieJar(), filePath };
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
     }
   }
 
   /** tough-cookie の Jar を Netscape 形式 (yt-dlp が読める) に変換して返す */
   async exportNetscape(): Promise<string> {
-    const serialized = await this.jar.serialize();
+    const serialized = await this.state.jar.serialize();
     const cookies = (serialized.cookies ?? []) as Array<Record<string, unknown>>;
     const lines = ['# Netscape HTTP Cookie File', '# Generated by NNDD-RE', ''];
     for (const c of cookies) {
@@ -130,6 +160,6 @@ export class CookieStore {
 
   /** 内部の jar (高度な操作用) */
   get rawJar(): CookieJar {
-    return this.jar;
+    return this.state.jar;
   }
 }

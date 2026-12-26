@@ -47,13 +47,18 @@ async function buildApiError(url: string, res: Response, method = 'GET'): Promis
   );
 }
 
+/** 応答が止まった API で、画面や定期処理が待ち続けないようにする既定のタイムアウト */
+const DEFAULT_TIMEOUT_MS = 30_000;
+/** 動画セグメント・画像などの既定。遅い回線で大きなファイルを受信中に打ち切らないよう長めにする */
+const BINARY_TIMEOUT_MS = 120_000;
+
 export interface NicoHttpOptions extends Omit<RequestInit, 'headers'> {
   headers?: Record<string, string>;
   /** Cookieを送らない場合 true */
   noCookie?: boolean;
   /** 自動的にレスポンスのSet-Cookieを取り込まない場合 true */
   noCookieReceive?: boolean;
-  /** タイムアウト (ms) */
+  /** 本文の受信が終わるまでのタイムアウト (ms)。既定は DEFAULT_TIMEOUT_MS。0 で無し (signal で管理する場合) */
   timeoutMs?: number;
   /** APIレスポンスをダンプするフォルダパス */
   debugDumpPath?: string;
@@ -72,43 +77,39 @@ export class NicoHttp {
   constructor(private readonly cookieStore: CookieStore) {}
 
   async fetch(url: string, opts: NicoHttpOptions = {}): Promise<Response> {
+    // 応答を待つ間にアカウントが切り替わっても、応答の Cookie を送信時のアカウントへ保存する
+    const session = this.cookieStore.current();
     const headers: Record<string, string> = {
       ...buildDefaultHeaders(),
       ...(opts.headers ?? {})
     };
 
     if (!opts.noCookie) {
-      const cookieHeader = await this.cookieStore.cookieHeader(url);
+      const cookieHeader = await this.cookieStore.cookieHeader(url, session);
       if (cookieHeader) headers['Cookie'] = cookieHeader;
     }
 
-    const controller = new AbortController();
-    const timer = opts.timeoutMs
-      ? setTimeout(() => controller.abort(), opts.timeoutMs)
-      : null;
+    const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const signals = [opts.signal, timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : null].filter((s) => !!s);
 
-    try {
-      const res = await fetch(url, {
-        ...opts,
-        headers,
-        signal: opts.signal ?? controller.signal,
-        redirect: opts.redirect ?? 'follow'
-      });
+    const res = await fetch(url, {
+      ...opts,
+      headers,
+      // 本文の受信中も有効にするため、応答のヘッダーが届いても解除しない
+      signal: signals.length > 0 ? AbortSignal.any(signals) : undefined,
+      redirect: opts.redirect ?? 'follow'
+    });
 
-      if (!opts.noCookieReceive) {
-        const setCookies = res.headers.getSetCookie?.() ?? [];
-        if (setCookies.length > 0) {
-          await this.cookieStore.setCookies(setCookies, url);
-          await this.cookieStore.save();
-        }
+    if (!opts.noCookieReceive) {
+      const setCookies = res.headers.getSetCookie?.() ?? [];
+      if (setCookies.length > 0) {
+        await this.cookieStore.receive(setCookies, url, session);
       }
-
-      await MaintenanceMonitor.observe(url, res);
-
-      return res;
-    } finally {
-      if (timer) clearTimeout(timer);
     }
+
+    await MaintenanceMonitor.observe(url, res);
+
+    return res;
   }
 
   async getText(url: string, opts: NicoHttpOptions = {}): Promise<string> {
@@ -245,7 +246,7 @@ export class NicoHttp {
   }
 
   async getBinary(url: string, opts: NicoHttpOptions = {}): Promise<Buffer> {
-    const res = await this.fetch(url, opts);
+    const res = await this.fetch(url, { ...opts, timeoutMs: opts.timeoutMs ?? BINARY_TIMEOUT_MS });
     if (!res.ok) {
       throw new Error(`GET ${url} failed: HTTP ${res.status}`);
     }

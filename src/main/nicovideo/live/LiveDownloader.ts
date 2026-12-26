@@ -783,7 +783,8 @@ export class LiveDownloader {
         },
         noCookie: true,
         noCookieReceive: true,
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        timeoutMs: 0
       });
       if (!res.ok) throw new Error(`GET ${url} failed: HTTP ${res.status}`);
       return res;
