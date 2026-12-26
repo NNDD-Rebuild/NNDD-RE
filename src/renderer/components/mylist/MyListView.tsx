@@ -160,12 +160,23 @@ export function MyListView(): JSX.Element {
   // 自分のマイリストID (書き込み=動画の削除・名前変更ができるリストの判定用)
   const [ownMylistIds, setOwnMylistIds] = useState<Set<string>>(new Set());
 
+  // アカウントを続けて切り替えたとき、最後に投げた読み込みの結果だけを反映する
+  const mylistsSeqRef = useRef(0);
+  const playlistsSeqRef = useRef(0);
+  /** 最後に投げたマイリスト一覧の読み込み (完了を待つため) */
+  const mylistsLoadRef = useRef<Promise<void>>(Promise.resolve());
+
   const reloadMylists = (): void => {
-    window.nndd
+    const seq = ++mylistsSeqRef.current;
+    mylistsLoadRef.current = window.nndd
       .invoke<MyList[]>(IpcChannel.MYLIST_LIST)
       .then((list) => {
+        if (seq !== mylistsSeqRef.current) return;
         mylistsRef.current = list;
         setMylists(list);
+      })
+      .catch((e: unknown) => {
+        if (seq === mylistsSeqRef.current) showToast(`マイリストの一覧を読み込めませんでした: ${toUserFriendlyErrorMessage(e)}`);
       });
   };
 
@@ -177,7 +188,15 @@ export function MyListView(): JSX.Element {
   };
 
   const reloadPlaylists = (): void => {
-    window.nndd.invoke<Playlist[]>(IpcChannel.PLAYLIST_LIST).then(setPlaylists);
+    const seq = ++playlistsSeqRef.current;
+    window.nndd
+      .invoke<Playlist[]>(IpcChannel.PLAYLIST_LIST)
+      .then((list) => {
+        if (seq === playlistsSeqRef.current) setPlaylists(list);
+      })
+      .catch((e: unknown) => {
+        if (seq === playlistsSeqRef.current) showToast(`プレイリストの一覧を読み込めませんでした: ${toUserFriendlyErrorMessage(e)}`);
+      });
   };
 
   // 全ページを取得した一覧は、DL済みの照合もその全件で取り直す
@@ -216,19 +235,24 @@ export function MyListView(): JSX.Element {
   }, [activeAccountId]);
 
   useEffect(() => {
+    let cancelled = false;
     reloadMylists();
     reloadPlaylists();
     // 自分のマイリストの一覧 (ログアウト中は空)
     if (isLoggedIn) {
       window.nndd
         .invoke<string[]>(IpcChannel.MYLIST_OWN_IDS)
-        .then((ids) => setOwnMylistIds(new Set(ids)))
-        .catch(() => setOwnMylistIds(new Set()));
+        .then((ids) => {
+          if (!cancelled) setOwnMylistIds(new Set(ids));
+        })
+        .catch(() => {
+          if (!cancelled) setOwnMylistIds(new Set());
+        });
       // 別の PC で作った同期用マイリスト (登録キー付き) があれば、プレイリストとして取り込む
       window.nndd
         .invoke<Array<{ id: number; name: string }>>(IpcChannel.PLAYLIST_ADOPT_SERVER)
         .then((adopted) => {
-          if (adopted.length === 0) return;
+          if (cancelled || adopted.length === 0) return;
           reloadPlaylists();
           showToast(`ニコニコのマイリストから ${adopted.length} 件をプレイリストとして取り込みました`);
         })
@@ -236,6 +260,9 @@ export function MyListView(): JSX.Element {
     } else {
       setOwnMylistIds(new Set());
     }
+    return () => {
+      cancelled = true;
+    };
   }, [isLoggedIn, activeAccountId]);
 
   const importRevision = useAppStore((s) => s.importRevision);
@@ -402,7 +429,8 @@ export function MyListView(): JSX.Element {
   const handleRemove = (ml: MyList): void => setDeleteTarget(ml);
 
   const afterMylistRemoved = (ml: MyList): void => {
-    if (selected?.kind === 'mylist' && selected.mylist.myListUrl === ml.myListUrl) {
+    const cur = selectedRef.current;
+    if (cur?.kind === 'mylist' && cur.mylist.myListUrl === ml.myListUrl) {
       setSelected(null);
       setItems([]);
     }
@@ -530,6 +558,20 @@ export function MyListView(): JSX.Element {
     reloadMylists();
   };
 
+  // 変更を待つ間に別のリストを開いていたら、選択を元のリストに戻さない
+  const patchSelectedMylist = (ml: MyList, patch: Partial<MyList>): void =>
+    setSelected((cur) =>
+      cur?.kind === 'mylist' && cur.mylist.myListUrl === ml.myListUrl
+        ? { kind: 'mylist', mylist: { ...cur.mylist, ...patch } }
+        : cur
+    );
+  const patchSelectedPlaylist = (pl: Playlist, patch: Partial<Playlist>): void =>
+    setSelected((cur) =>
+      cur?.kind === 'playlist' && cur.playlist.id === pl.id
+        ? { kind: 'playlist', playlist: { ...cur.playlist, ...patch } }
+        : cur
+    );
+
   const handleRename = async (ml: MyList, newName: string): Promise<void> => {
     const trimmed = newName.trim();
     if (!trimmed || trimmed === ml.myListName) {
@@ -546,27 +588,21 @@ export function MyListView(): JSX.Element {
     }
     setEditingUrl(null);
     reloadMylists();
-    if (selected?.kind === 'mylist' && selected.mylist.myListUrl === ml.myListUrl) {
-      setSelected({ kind: 'mylist', mylist: { ...selected.mylist, myListName: trimmed } });
-    }
+    patchSelectedMylist(ml, { myListName: trimmed });
   };
 
   const handleIconChange = async (ml: MyList, icon: string | null): Promise<void> => {
     await window.nndd.invoke(IpcChannel.MYLIST_UPDATE_ICON, { url: ml.myListUrl, icon });
     setIconPickerUrl(null);
     reloadMylists();
-    if (selected?.kind === 'mylist' && selected.mylist.myListUrl === ml.myListUrl) {
-      setSelected({ kind: 'mylist', mylist: { ...selected.mylist, icon } });
-    }
+    patchSelectedMylist(ml, { icon });
   };
 
   const handlePlaylistIconChange = async (pl: Playlist, icon: string | null): Promise<void> => {
     await window.nndd.invoke(IpcChannel.PLAYLIST_UPDATE_ICON, { id: pl.id, icon });
     setIconPickerPlaylistId(null);
     reloadPlaylists();
-    if (selected?.kind === 'playlist' && selected.playlist.id === pl.id) {
-      setSelected({ kind: 'playlist', playlist: { ...selected.playlist, icon } });
-    }
+    patchSelectedPlaylist(pl, { icon });
   };
 
   // --- プレイリスト (完全ローカル) 操作 ---
@@ -650,7 +686,8 @@ export function MyListView(): JSX.Element {
   const handleRemovePlaylist = (pl: Playlist): void => setDeletePlaylistTarget(pl);
 
   const afterPlaylistRemoved = (pl: Playlist): void => {
-    if (selected?.kind === 'playlist' && selected.playlist.id === pl.id) {
+    const cur = selectedRef.current;
+    if (cur?.kind === 'playlist' && cur.playlist.id === pl.id) {
       setSelected(null);
       setItems([]);
     }
@@ -695,9 +732,7 @@ export function MyListView(): JSX.Element {
     }
     setEditingPlaylistId(null);
     reloadPlaylists();
-    if (selected?.kind === 'playlist' && selected.playlist.id === pl.id) {
-      setSelected({ kind: 'playlist', playlist: { ...selected.playlist, name: trimmed } });
-    }
+    patchSelectedPlaylist(pl, { name: trimmed });
   };
 
   const handleRemoveVideoFromPlaylist = async (videoId: string): Promise<void> => {
