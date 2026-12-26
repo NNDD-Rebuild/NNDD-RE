@@ -34,12 +34,13 @@ export class RankingClient {
     const res = await NicoContext.get().http.getJson<NicoBffRankingResponse>(url);
     const rankingData = res?.data?.response?.$getTeibanRanking?.data;
     const rawItems = rankingData?.items ?? [];
-    const visibleItems = hideSensitiveContents
-      ? rawItems.filter((v) => v.requireSensitiveMasking !== true)
-      : rawItems;
+    // 順位は、隠す動画を除く前の並びで付ける
+    const visibleItems = rawItems
+      .map((v, idx) => ({ v, rank: idx + 1 }))
+      .filter(({ v }) => !hideSensitiveContents || v.requireSensitiveMasking !== true);
 
-    const items: RankingItem[] = visibleItems.map((v, idx) => ({
-      rank: idx + 1,
+    const items: RankingItem[] = visibleItems.map(({ v, rank }) => ({
+      rank,
       videoId: v.id,
       title: v.title,
       description: v.shortDescription ?? '',
