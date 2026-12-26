@@ -80,7 +80,7 @@ if (process.platform === 'win32' && getConfigStore().get('player').streamingMode
   app.commandLine.appendSwitch('disable-accelerated-video-decode');
   app.commandLine.appendSwitch('disable-features', 'D3D11VideoDecoder,D3D12VideoDecoder');
 }
-// DEV: renderer remote debugging (removed after testing)
+// 開発版だけ、動作確認で外から操作できるように DevTools のポートを開く (127.0.0.1 からのみ接続できる)
 if (!app.isPackaged) {
   app.commandLine.appendSwitch('remote-debugging-port', '9222');
 }
