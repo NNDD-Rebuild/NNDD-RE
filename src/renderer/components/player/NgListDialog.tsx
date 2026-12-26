@@ -10,14 +10,6 @@ interface Props {
   onClose: () => void;
 }
 
-const TYPE_LABEL: Record<string, string> = {
-  [NgListItemType.WORD]: 'ワード',
-  [NgListItemType.WORD_EXACT]: 'ワード（完全一致）',
-  [NgListItemType.USER_ID]: 'ユーザーID',
-  [NgListItemType.COMMAND]: 'コマンド',
-  [NgListItemType.PERMIT_ID]: '許可ID'
-};
-
 const TYPE_OPTIONS: { type: NgListItemTypeValue; label: string; placeholder: string }[] = [
   { type: NgListItemType.WORD, label: 'ワード', placeholder: 'NGワードを入力' },
   { type: NgListItemType.WORD_EXACT, label: 'ワード（完全一致）', placeholder: 'NGワードを入力 (完全一致)' },
@@ -87,6 +79,11 @@ export function NgListDialog({ ngList, onAdd, onRemove, onClose }: Props): JSX.E
                       className="flex items-center gap-2 px-2 py-1 bg-nndd-bg rounded hover:bg-nndd-border/50 group"
                     >
                       <span className="flex-1 text-xs break-all">{item.value}</span>
+                      {item.type === NgListItemType.WORD_EXACT && (
+                        <span className="text-[10px] text-nndd-subtext border border-nndd-border rounded px-1 shrink-0">
+                          完全一致
+                        </span>
+                      )}
                       <button
                         onClick={() => onRemove(item)}
                         className="text-xs text-nndd-subtext hover:text-red-500 dark:hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
