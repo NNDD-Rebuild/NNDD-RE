@@ -18,7 +18,9 @@ const VIDEO_ERROR_MESSAGES: Record<string, string> = {
  * 401/403 (未ログイン・権限なし) はログイン促しメッセージに、それ以外は元メッセージを返す。
  */
 export function toUserFriendlyErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
+  // IPC 越しの例外には Electron が「Error invoking remote method '…': Error: 」を付けるので外す
+  const message = (error instanceof Error ? error.message : String(error))
+    .replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '');
   for (const [prefix, friendly] of Object.entries(VIDEO_ERROR_MESSAGES)) {
     if (message.startsWith(`${prefix}:`)) return friendly;
   }

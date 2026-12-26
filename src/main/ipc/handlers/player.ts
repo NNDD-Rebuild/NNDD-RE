@@ -139,15 +139,22 @@ export function registerPlayerHandlers(): void {
     win.on('maximize', reattachView);
     win.on('unmaximize', reattachView);
 
-    // ウィンドウ × 閉じ時に WebContentsView を確実に破棄 (音が残るのを防ぐ)
-    win.once('closed', () => {
+    // 動画の切り替えなどでビューだけ作り直すときも、このビュー用のリスナーをウィンドウに残さない
+    const removeListeners = (): void => {
       win.off('leave-full-screen', onLeaveWindowFullScreen);
       win.off('maximize', reattachView);
       win.off('unmaximize', reattachView);
+      win.off('closed', onWindowClosed);
       if (reattachTimer) clearTimeout(reattachTimer);
+    };
+    // ウィンドウ × 閉じ時に WebContentsView を確実に破棄 (音が残るのを防ぐ)
+    const onWindowClosed = (): void => {
+      removeListeners();
       try { entry.view.webContents.close(); } catch { /* 破棄済みなら何もしない */ }
       niconicoViews.delete(win.id);
-    });
+    };
+    win.once('closed', onWindowClosed);
+    view.webContents.once('destroyed', removeListeners);
   });
 
   ipcMain.handle(IpcChannel.PLAYER_WINDOW_KEEP_ACTIVE, (e, enabled: boolean) => {

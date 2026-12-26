@@ -93,7 +93,7 @@ export class LiveCommentWindowManager {
       this.playerOf.delete(winId);
       this.sendToPlayer(player, { type: 'closed' });
     });
-    win.on('ready-to-show', () => {
+    win.once('ready-to-show', () => {
       log.info('comment window ready-to-show');
       win.show();
     });

@@ -129,7 +129,9 @@ export class PlayerManager {
     // レンダラーのコンソールログをメインプロセスのログに転送
     forwardRendererConsole(win.webContents, log, 'renderer');
 
-    win.on('ready-to-show', () => {
+    // 埋め込みプレイヤーのビューを作り直したときにも発生するので、1 回だけ受ける
+    // (毎回受けると、最初に開いた動画の指定を送り直して元の動画に戻ってしまう)
+    win.once('ready-to-show', () => {
       win.show();
       // 起動パラメータを renderer に渡す
       win.webContents.send('nndd:player:init', resolved);

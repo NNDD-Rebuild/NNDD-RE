@@ -111,7 +111,7 @@ export class CommentWindowManager {
     // useEffect (IPC リスナー登録) 完了より先に発火することがある (特に Linux)。
     // そのため表示自体も notifyReady() (初期データ送信後) まで遅らせる。
     // COMMENT_WINDOW_READY が来ない異常系に備え、一定時間後に強制表示するフォールバックを持つ。
-    win.on('ready-to-show', () => {
+    win.once('ready-to-show', () => {
       if (shouldMaximize) win.maximize();
       this.showFallbackTimer = setTimeout(() => {
         this.showFallbackTimer = null;

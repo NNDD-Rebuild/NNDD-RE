@@ -1,27 +1,24 @@
-import { useEffect, type MutableRefObject, type RefObject } from 'react';
+import { useEffect, type RefObject } from 'react';
 import { IpcChannel } from '@shared/types';
-import type { PlayInfo } from './playerUtils';
 
 /**
  * niconico 公式プレイヤー埋め込みモード。
+ * videoId が変わると、埋め込みをその動画で作り直す。null なら埋め込みを閉じる。
  * main 側で表示する埋め込みビューを、ラッパー要素の位置・サイズに追従させる。
  */
 export function useNiconicoEmbed(
-  niconicoMode: boolean,
-  webviewWrapperRef: RefObject<HTMLDivElement>,
-  playInfoRef: MutableRefObject<PlayInfo | null>
+  videoId: string | null,
+  webviewWrapperRef: RefObject<HTMLDivElement>
 ): void {
   useEffect(() => {
-    if (!niconicoMode) {
+    if (videoId === null) {
       window.nndd.send(IpcChannel.PLAYER_NICONICO_DESTROY);
       return;
     }
     const el = webviewWrapperRef.current;
     if (!el) return;
 
-    window.nndd.send(IpcChannel.PLAYER_NICONICO_INIT, {
-      videoId: playInfoRef.current?.videoId ?? ''
-    });
+    window.nndd.send(IpcChannel.PLAYER_NICONICO_INIT, { videoId });
 
     const sendBounds = (): void => {
       const rect = el.getBoundingClientRect();
@@ -57,5 +54,5 @@ export function useNiconicoEmbed(
       ro.disconnect();
       window.nndd.send(IpcChannel.PLAYER_NICONICO_DESTROY);
     };
-  }, [niconicoMode]);
+  }, [videoId]);
 }

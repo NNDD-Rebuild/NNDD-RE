@@ -84,7 +84,9 @@ async function mayPlayWithHistory(restriction: WatchAccessRestriction | null): P
 export default function PlayerApp(): JSX.Element {
   const [src, setSrc] = useState('');
   const [isHls, setIsHls] = useState(false);
-  const [niconicoMode, setNiconicoMode] = useState(false);
+  /** 公式プレイヤーの埋め込みで再生中の動画ID (埋め込みでなければ null) */
+  const [niconicoVideoId, setNiconicoVideoId] = useState<string | null>(null);
+  const niconicoMode = niconicoVideoId !== null;
   const [watch, setWatch] = useState<WatchPageInfo | null>(null);
   const watchRef = useRef<WatchPageInfo | null>(null);
   const [comments, setComments] = useState<NNDDREComment[]>([]);
@@ -211,10 +213,25 @@ export default function PlayerApp(): JSX.Element {
   const [controlUiSize] = useConfig<'small' | 'normal' | 'large'>('player.controlUiSize', 'small');
   const controlZoom = controlUiSize === 'large' ? 1.5 : controlUiSize === 'normal' ? 1.3 : 1;
 
-  useNiconicoEmbed(niconicoMode, webviewWrapperRef, playInfoRef);
+  useNiconicoEmbed(niconicoVideoId, webviewWrapperRef);
 
   const { showHistoryBlockedDialog, askHistoryBlocked, handleHistoryBlockedChoice } =
     useHistoryBlockedPrompt();
+
+  /**
+   * 動画を開くたびに増える番号。読み込みの途中で別の動画が開かれたら、
+   * 遅れて届いた前の動画の結果で上書きしないよう、待ったあとに番号が変わっていないか確かめる
+   */
+  const initSeqRef = useRef(0);
+
+  /** 動画を開けなかったとき、前の動画を止めてエラーを表示する (映像が残っているとエラーが見えない) */
+  const failPlayback = (msg: string): void => {
+    setSrc('');
+    setIsHls(false);
+    setNiconicoVideoId(null);
+    setComments([]);
+    setError(msg);
+  };
 
   /**
    * 初期化イベント (PlayerManager から送られる) を受信
@@ -223,6 +240,7 @@ export default function PlayerApp(): JSX.Element {
     const off = window.electron.ipcRenderer.on(
       'nndd:player:init',
       async (_e, params: InitParams) => {
+        const seq = ++initSeqRef.current;
         try {
           setLoading(true);
           setError(null);
@@ -249,18 +267,21 @@ export default function PlayerApp(): JSX.Element {
           } else if (params.streamUrl) {
             initStreamUrl(params.streamUrl);
           } else {
-            setError('再生対象が指定されていません');
+            failPlayback('再生対象が指定されていません');
           }
         } catch (e) {
+          if (seq !== initSeqRef.current) return;
           const rawMsg = e instanceof Error ? e.message : String(e);
           // 連続再生中に確認ダイアログで止まらないよう、視聴制限の動画は「常に許可」のときだけ取り直す (それ以外はスキップ)
           const retryRestricted = e instanceof GuestRestrictedError
             && (!(params.autoNext && isAutoPlayActive())
               || (await window.nndd.invoke<string>(IpcChannel.CONFIG_GET, 'sensitiveVideoHistoryPolicy').catch(() => 'ask')) === 'allow');
+          if (seq !== initSeqRef.current) return;
           if (rawMsg.includes('HISTORY_BLOCKED:') || retryRestricted) {
             const reopening = await handleHistoryBlocked(params);
+            if (seq !== initSeqRef.current) return;
             if (!reopening) {
-              setError('視聴履歴非表示中はこの動画を再生できません（年齢制限・会員限定・限定公開などの可能性があります）。');
+              failPlayback('視聴履歴非表示中はこの動画を再生できません（年齢制限・会員限定・限定公開などの可能性があります）。');
             }
             return;
           }
@@ -273,16 +294,16 @@ export default function PlayerApp(): JSX.Element {
               params.videoId, msg
             );
             if (!advanceToNextVideo()) {
-              setError(msg);
+              failPlayback(msg);
             }
           } else if (isAutoPlay && consecutiveSkipRef.current >= MAX_CONSECUTIVE_SKIPS) {
             consecutiveSkipRef.current = 0;
-            setError(`連続スキップ上限に達しました (${MAX_CONSECUTIVE_SKIPS}件)。${msg}`);
+            failPlayback(`連続スキップ上限に達しました (${MAX_CONSECUTIVE_SKIPS}件)。${msg}`);
           } else {
-            setError(msg);
+            failPlayback(msg);
           }
         } finally {
-          setLoading(false);
+          if (seq === initSeqRef.current) setLoading(false);
         }
       }
     );
@@ -312,9 +333,9 @@ export default function PlayerApp(): JSX.Element {
       if (isAutoPlayActive() && consecutiveSkipRef.current < MAX_CONSECUTIVE_SKIPS) {
         consecutiveSkipRef.current++;
         console.warn(`[AutoPlay] スキップ (${consecutiveSkipRef.current}/${MAX_CONSECUTIVE_SKIPS}):`, vid, msg);
-        if (!advanceToNextVideo()) setError(msg);
+        if (!advanceToNextVideo()) failPlayback(msg);
       } else {
-        setError(msg);
+        failPlayback(msg);
       }
     };
 
@@ -325,12 +346,15 @@ export default function PlayerApp(): JSX.Element {
       return;
     }
 
+    const seq = initSeqRef.current;
     setSrc('');
     setIsHls(false);
     await window.nndd.invoke(window.nndd.channels.VIDEO_DELETE_CACHE, vid);
+    if (seq !== initSeqRef.current) return;
     try {
       await initStreaming(vid, audioOnlyRef.current);
     } catch (e) {
+      if (seq !== initSeqRef.current) return;
       giveUp(vid, toUserFriendlyErrorMessage(e));
     }
   };
@@ -344,6 +368,7 @@ export default function PlayerApp(): JSX.Element {
    * 戻り値 true: 再試行済み (成功/失敗いずれもこの中でハンドリング済み)。false: 拒否/対象外。
    */
   const handleHistoryBlocked = async (params: InitParams): Promise<boolean> => {
+    const seq = initSeqRef.current;
     const policy = await window.nndd.invoke<'ask' | 'allow' | 'deny'>(
       window.nndd.channels.CONFIG_GET,
       'sensitiveVideoHistoryPolicy'
@@ -352,12 +377,13 @@ export default function PlayerApp(): JSX.Element {
     if (policy === 'deny') return false;
     const allow = policy === 'allow' ? true : await askHistoryBlocked();
     if (!allow) return false;
+    if (seq !== initSeqRef.current) return true;
 
     if (params.videoId) {
       try {
         await initStreaming(params.videoId, !!params.audioOnly, params.resumeSec, true);
       } catch (e) {
-        setError(toUserFriendlyErrorMessage(e));
+        if (seq === initSeqRef.current) failPlayback(toUserFriendlyErrorMessage(e));
       }
     }
     return true;
@@ -369,6 +395,7 @@ export default function PlayerApp(): JSX.Element {
     resumeSec?: number,
     forceAllowHistory?: boolean
   ): Promise<void> => {
+    const seq = initSeqRef.current;
     const cached = preloadRef.current?.videoId === videoId ? preloadRef.current : null;
     preloadRef.current = null;
 
@@ -385,6 +412,7 @@ export default function PlayerApp(): JSX.Element {
     // 1. WatchPageInfo を取得（プリロードキャッシュ優先）
     const w = cached?.watchInfo
       ?? await window.nndd.invoke<WatchPageInfo>(window.nndd.channels.VIDEO_GET_WATCH_INFO, videoId, forceAllowHistory);
+    if (seq !== initSeqRef.current) return;
     setWatch(w);
     if (!w.isDownloadable && (w.accessRestriction || w.channel !== null)) {
       const msg = w.accessRestriction
@@ -429,6 +457,7 @@ export default function PlayerApp(): JSX.Element {
         window.nndd.channels.VIDEO_GET_STREAM_URL, videoId, w, isAudioOnly, defaultQualityId
       );
 
+    if (seq !== initSeqRef.current) return;
     if (stream.error) {
       throw new Error(stream.error);
     }
@@ -436,21 +465,24 @@ export default function PlayerApp(): JSX.Element {
     consecutiveSkipRef.current = 0;
     pendingSeekRef.current = resumeSec && resumeSec > 0 ? resumeSec : 0;
     if (stream.niconico) {
-      setNiconicoMode(true);
+      setNiconicoVideoId(videoId);
       setSrc('');
       setIsHls(false);
     } else {
-      setNiconicoMode(false);
+      setNiconicoVideoId(null);
       setSrc(stream.contentUrl ?? '');
       setIsHls(stream.isHls ?? false);
     }
 
     // コメントが届き次第セット（動画再生開始後に非同期でポップイン）
-    commentsPromise.then(cs => setComments(cs.map(ensureCommandResolved)));
+    void commentsPromise.then((cs) => {
+      if (seq === initSeqRef.current) setComments(cs.map(ensureCommandResolved));
+    });
   };
 
   const handleQualityChange = async (qualityId: string): Promise<void> => {
     trackRenderer({ name: 'quality_change', props: { kind: 'video' } });
+    const seq = initSeqRef.current;
     const currentSec = videoElementRef.current?.currentTime ?? 0;
     pendingSeekRef.current = currentSec;
     setSelectedQualityId(qualityId);
@@ -460,6 +492,7 @@ export default function PlayerApp(): JSX.Element {
     const stream = await window.nndd.invoke<StreamUrlResult>(
       window.nndd.channels.VIDEO_GET_STREAM_URL, vid, w, audioOnlyRef.current, qualityId
     );
+    if (seq !== initSeqRef.current) return;
     if (!stream.error && stream.contentUrl) {
       setSrc(stream.contentUrl);
       setIsHls(stream.isHls ?? false);
@@ -467,6 +500,7 @@ export default function PlayerApp(): JSX.Element {
   };
 
   const initStreamUrl = (url: string): void => {
+    setNiconicoVideoId(null);
     setIsLocal(false);
     setLocalCommentXmlPath(undefined);
     setPastComments([]);
@@ -492,6 +526,8 @@ export default function PlayerApp(): JSX.Element {
     resumeSec?: number,
     noFolderPlaylist = false
   ): Promise<void> => {
+    const seq = initSeqRef.current;
+    setNiconicoVideoId(null);
     setIsLocal(true);
     setWatch(null);
     setLocalPostWatch(null);
@@ -510,8 +546,8 @@ export default function PlayerApp(): JSX.Element {
     } else {
       const dir = localPath.replace(/[/\\][^/\\]+$/, '');
       window.nndd.invoke<string[]>(window.nndd.channels.LIBRARY_FOLDER_VIDEOS, dir)
-        .then((vids) => { updateFolderVideos(vids); })
-        .catch(() => { updateFolderVideos([]); });
+        .then((vids) => { if (seq === initSeqRef.current) updateFolderVideos(vids); })
+        .catch(() => { if (seq === initSeqRef.current) updateFolderVideos([]); });
     }
     consecutiveSkipRef.current = 0;
     pendingSeekRef.current = resumeSec && resumeSec > 0 ? resumeSec : 0;
@@ -520,6 +556,7 @@ export default function PlayerApp(): JSX.Element {
     const mediaUrl = await window.nndd
       .invoke<string>(window.nndd.channels.VIDEO_BUILD_LOCAL_URL, localPath)
       .catch(() => buildLocalUrl(localPath));
+    if (seq !== initSeqRef.current) return;
     setSrc(mediaUrl);
     setIsHls(false);
     resumeFinishedRef.current = false;
@@ -542,7 +579,7 @@ export default function PlayerApp(): JSX.Element {
     // コメントXML と ThumbInfo XML を並列ロード (setSrc 後なので再生を塞がない)
     const loadComments = async (): Promise<void> => {
       const cs = await readLocalComments(files, extractedId !== null && isSavedLiveId(extractedId));
-      if (cs) setComments(cs);
+      if (cs && seq === initSeqRef.current) setComments(cs);
     };
 
     const loadThumbInfo = async (): Promise<void> => {
@@ -551,7 +588,7 @@ export default function PlayerApp(): JSX.Element {
         window.nndd.channels.THUMB_INFO_XML_READ,
         files.thumbInfoXml
       );
-      if (!w) return;
+      if (!w || seq !== initSeqRef.current) return;
       setWatch(w);
       if (playInfoRef.current && w.thumbnail?.remoteUrl) {
         playInfoRef.current.discordThumbnailUrl = w.thumbnail.remoteUrl;
@@ -560,7 +597,7 @@ export default function PlayerApp(): JSX.Element {
         window.nndd
           .invoke<string | null>(IpcChannel.USER_ICON_FETCH, w.owner.id)
           .then((iconUrl) => {
-            if (iconUrl) {
+            if (iconUrl && seq === initSeqRef.current) {
               setWatch((prev) =>
                 prev && prev.owner
                   ? { ...prev, owner: { ...prev.owner!, iconUrl } }
@@ -577,12 +614,14 @@ export default function PlayerApp(): JSX.Element {
       loadThumbInfo().catch((e) => console.warn('local info.txt read failed:', e)),
     ]);
 
+    if (seq !== initSeqRef.current) return;
     // ローカルXMLにはシリーズ情報がないため、ニコニコIDが特定できる場合はAPIから非同期補完
     // (保存した生放送 lv12345 は動画APIに存在せず 400 になるので除く)
     if (extractedId && !isSavedLiveId(extractedId)) {
       window.nndd
         .invoke<WatchPageInfo | null>(window.nndd.channels.VIDEO_GET_WATCH_INFO, guessId)
         .then((online) => {
+          if (seq !== initSeqRef.current) return;
           // ライブラリ以外から開いたときは、オンラインの動画情報でコメントを投稿できるようにする
           if (noFolderPlaylist && online) setLocalPostWatch(online);
           if (online?.series) {

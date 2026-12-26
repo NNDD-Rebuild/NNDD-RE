@@ -173,7 +173,7 @@ export class LivePlayerManager {
     this.setupSession(win.webContents.session);
 
     forwardRendererConsole(win.webContents, log, 'renderer', 'warning');
-    win.on('ready-to-show', () => win.show());
+    win.once('ready-to-show', () => win.show());
     this.windows.set(win, { requestedId: programId, ncvPending: ncv === 'pending' });
     // closed 後は webContents に触れないので、ID は先に控えておく
     const webContentsId = win.webContents.id;
