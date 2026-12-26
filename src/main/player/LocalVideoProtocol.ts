@@ -1,6 +1,8 @@
 import { protocol, app } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
+import { parseByteRange } from '../util/httpRange';
+import { isInsideDir } from '../util/pathInside';
 import { createLogger } from '../util/Logger';
 import { NNDD_LOCAL_SCHEME, buildLocalUrl } from '../../shared/constants/paths';
 
@@ -171,24 +173,16 @@ async function handleRequest(req: Request): Promise<Response> {
       const fileSize = fs.statSync(resolved).size;
 
       const rangeHeader = req.headers.get('range');
-      const m = rangeHeader ? rangeHeader.match(/bytes=(\d*)-(\d*)/) : null;
-      let start: number;
-      let end: number;
-      if (m && m[1] === '' && m[2] !== '') {
-        start = Math.max(0, fileSize - parseInt(m[2], 10));
-        end = fileSize - 1;
-      } else {
-        start = m && m[1] ? parseInt(m[1], 10) : 0;
-        end = m && m[2] ? parseInt(m[2], 10) : fileSize - 1;
-      }
-      if (!Number.isFinite(start) || start < 0 || start >= fileSize || end < start) {
+      const range = parseByteRange(rangeHeader, fileSize);
+      if (range.kind === 'unsatisfiable' || fileSize === 0) {
         log.warn(`range not satisfiable: "${rangeHeader}" fileSize=${fileSize}`);
         return new Response('range not satisfiable', {
           status: 416,
           headers: { 'Content-Range': `bytes */${fileSize}` },
         });
       }
-      const clampedEnd = Math.min(end, fileSize - 1);
+      const start = range.kind === 'partial' ? range.start : 0;
+      const clampedEnd = range.kind === 'partial' ? range.end : fileSize - 1;
       const chunkSize = clampedEnd - start + 1;
 
       const fh = await fs.promises.open(resolved, 'r');
@@ -256,10 +250,7 @@ async function handleRequest(req: Request): Promise<Response> {
 function isAllowed(filePath: string): boolean {
   if (allowedRoots.length === 0) return false;
   const resolved = path.resolve(filePath);
-  const within = (root: string): boolean => {
-    const rel = path.relative(root, resolved);
-    return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
-  };
+  const within = (root: string): boolean => isInsideDir(root, resolved);
   if (allowedRoots.some(within) || libraryVideoDirs.some(within)) return true;
   // 登録後に増えた・移動した動画かもしれないので、間隔を空けて保存フォルダの一覧を引き直して再判定する
   const now = Date.now();

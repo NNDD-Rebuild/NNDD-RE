@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { handleProxyRequest, isHlsProxyType } from './HlsProxy';
 import { getMimeType, isPlayablePath } from './LocalVideoProtocol';
 import { LOCAL_MEDIA_PATH } from '../../shared/constants/paths';
+import { parseByteRange } from '../util/httpRange';
 import { createLogger } from '../util/Logger';
 
 const log = createLogger('StreamServer');
@@ -31,7 +32,20 @@ const hlsProxyToken = crypto.randomBytes(24).toString('hex');
  */
 export async function startStreamServer(): Promise<void> {
   server = http.createServer((req, res) => {
-    const url = new URL(req.url ?? '/', `http://127.0.0.1`);
+    // 自分が発行した URL (127.0.0.1:ポート) 以外の Host は受け付けない (DNS リバインディング対策)
+    if (req.headers.host !== `127.0.0.1:${serverPort}`) {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('forbidden');
+      return;
+    }
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain' });
+      res.end('bad request');
+      return;
+    }
 
     // ローカルファイル配信: /local/media?token=...&path=...
     if (url.pathname === LOCAL_MEDIA_PATH) {
@@ -153,10 +167,9 @@ function handleLocalMedia(req: http.IncomingMessage, res: http.ServerResponse, u
   }
 
   const rangeHeader = req.headers.range;
-  const m = rangeHeader ? /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim()) : null;
+  const range = parseByteRange(rangeHeader, fileSize);
 
-  // Range なし / 解釈不能 → 全体を 200 で返す
-  if (!m || fileSize === 0) {
+  if (range.kind === 'full') {
     res.writeHead(200, { ...baseHeaders, 'Content-Length': String(fileSize) });
     if (fileSize === 0) {
       res.end();
@@ -165,30 +178,13 @@ function handleLocalMedia(req: http.IncomingMessage, res: http.ServerResponse, u
     pipeFileRange(res, resolved, 0, fileSize - 1);
     return;
   }
-
-  let start: number;
-  let end: number;
-  if (m[1] === '') {
-    // 末尾指定 (bytes=-N)
-    const suffix = parseInt(m[2], 10);
-    if (!Number.isFinite(suffix) || suffix <= 0) {
-      res.writeHead(416, { ...baseHeaders, 'Content-Range': `bytes */${fileSize}` });
-      res.end();
-      return;
-    }
-    start = Math.max(0, fileSize - suffix);
-    end = fileSize - 1;
-  } else {
-    start = parseInt(m[1], 10);
-    end = m[2] === '' ? fileSize - 1 : Math.min(parseInt(m[2], 10), fileSize - 1);
-  }
-
-  if (!Number.isFinite(start) || start < 0 || start >= fileSize || end < start) {
+  if (range.kind === 'unsatisfiable') {
     log.warn(`range not satisfiable: "${rangeHeader}" fileSize=${fileSize}`);
     res.writeHead(416, { ...baseHeaders, 'Content-Range': `bytes */${fileSize}` });
     res.end();
     return;
   }
+  const { start, end } = range;
 
   res.writeHead(206, {
     ...baseHeaders,

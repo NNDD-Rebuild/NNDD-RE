@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { LibraryManager } from '../db/LibraryManager';
 import type { ScanSnapshotRow } from '../db/dao/VideoDao';
+import { isInsideDir } from '../util/pathInside';
 import { createLogger } from '../util/Logger';
 import { VideoFileSuffix } from '@shared/constants';
 import type { LibraryScanProgress, LibraryScanResult, NNDDREVideo } from '@shared/types';
@@ -128,11 +129,6 @@ async function checkOutsideFile(p: string): Promise<'exists' | 'missing' | 'unkn
   } catch {
     return 'unknown';
   }
-}
-
-function isUnder(dir: string, target: string): boolean {
-  const rel = path.relative(dir, target);
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
 /** DB の modificationDate (秒) とファイルの mtime が一致するか */
@@ -320,7 +316,7 @@ export class LibraryScanner {
       for (const row of rows) {
         if (seenFiles.has(row.uri)) continue;
         // 読めなかったフォルダ配下は「無い」ではなく「分からない」ので消さない
-        if (failedDirs.some((d) => isUnder(d, row.uri))) {
+        if (failedDirs.some((d) => isInsideDir(d, row.uri))) {
           result.removalSkipped = 'unreadable';
           continue;
         }
@@ -330,7 +326,7 @@ export class LibraryScanner {
       const missing: ScanSnapshotRow[] = [];
       await mapLimit(candidates, IO_CONCURRENCY, async (row) => {
         // 走査できたフォルダの中なら、見えなかったファイルは無いと言い切れる
-        const scanned = isUnder(root, row.uri) && !links.some((l) => l === row.uri || isUnder(l, row.uri));
+        const scanned = isInsideDir(root, row.uri) && !links.some((l) => l === row.uri || isInsideDir(l, row.uri));
         const state = scanned
           ? (await fileExists(row.uri)) ? 'exists' : 'missing'
           : await checkOutsideFile(row.uri);

@@ -13,6 +13,7 @@ import { filterNowComments, type NowCommentId } from '@shared/utils/nowComment';
 import { LibraryManager } from '../db/LibraryManager';
 import { isPathAllowed } from '../player/LocalVideoProtocol';
 import { getConfigStore, resolveBindMode, type HttpBindMode } from '../config/ConfigStore';
+import { parseByteRange } from '../util/httpRange';
 import { createLogger } from '../util/Logger';
 import { forceAllowExternal, forcePort } from '../util/headless';
 import QRCode from 'qrcode';
@@ -536,21 +537,16 @@ export class NnddHttpServer {
     const contentType =
       this.contentTypeFromPath(filePath) ?? 'application/octet-stream';
 
-    if (range) {
-      const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-      if (!m) {
-        res.status(416).end();
-        return;
-      }
-      const start = m[1] === '' ? 0 : parseInt(m[1], 10);
-      const end = m[2] === '' ? size - 1 : parseInt(m[2], 10);
-      if (start >= size || end >= size || start > end) {
-        res
-          .status(416)
-          .setHeader('Content-Range', `bytes */${size}`)
-          .end();
-        return;
-      }
+    const r = parseByteRange(range, size);
+    if (r.kind === 'unsatisfiable') {
+      res
+        .status(416)
+        .setHeader('Content-Range', `bytes */${size}`)
+        .end();
+      return;
+    }
+    if (r.kind === 'partial') {
+      const { start, end } = r;
       res.status(206);
       res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
       res.setHeader('Accept-Ranges', 'bytes');

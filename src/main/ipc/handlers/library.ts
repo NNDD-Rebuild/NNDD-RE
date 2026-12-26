@@ -31,6 +31,7 @@ import { NICOWARI_MARK, readNicowariSwf } from '../../library/NicowariSwf';
 import { repairLibraryMp4 } from '../../library/Mp4Repair';
 import { createLogger } from '../../util/Logger';
 import { runExclusive } from '../../util/KeyedMutex';
+import { isInsideDir } from '../../util/pathInside';
 import type { IpcHandlerContext } from './context';
 
 const log = createLogger('IPC');
@@ -44,12 +45,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
 
   // --- ライブラリ ---
   ipcMain.handle(IpcChannel.LIBRARY_LIST, () => {
-    const all = library.videoDao.listWithTags();
-    const root = path.resolve(library.videoDir);
-    return all.filter((v) => {
-      const rel = path.relative(root, path.resolve(v.uri));
-      return !rel.startsWith('..') && !path.isAbsolute(rel);
-    });
+    return library.videoDao.listWithTags().filter((v) => isInsideDir(library.videoDir, v.uri));
   });
 
   // 「コメントのみ」で取得した動画 (コメントXMLが残っているものだけ)
@@ -505,8 +501,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       for (const id of chunk) {
         const v = library.videoDao.getByKey(id);
         if (!v) continue;
-        const rel = path.relative(root, path.resolve(v.uri));
-        if (!rel.startsWith('..') && !path.isAbsolute(rel)) result.push(id);
+        if (isInsideDir(root, v.uri)) result.push(id);
       }
       if (i + CHUNK_SIZE < videoIds.length) {
         await new Promise<void>((resolve) => setImmediate(resolve));
@@ -553,16 +548,10 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
   /** フォルダを src から dest へ移す (名前変更・移動の共通処理)。DB の動画パスも付け替える */
   const relocateFolder = async (src: string, dest: string): Promise<string> => {
     const fsmod = await import('node:fs');
-    const root = path.resolve(library.videoDir);
-    const inside = (p: string): boolean => {
-      const rel = path.relative(root, path.resolve(p));
-      return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
-    };
-    if (!inside(src) || !inside(dest)) throw new Error('ライブラリの外のフォルダは移動できません');
+    if (!isInsideDir(library.videoDir, src) || !isInsideDir(library.videoDir, dest)) throw new Error('ライブラリの外のフォルダは移動できません');
     if (!fsmod.existsSync(src)) throw new Error('フォルダが見つかりません');
-    const rel = path.relative(path.resolve(src), path.resolve(dest));
-    if (rel === '' ) return dest;
-    if (!rel.startsWith('..') && !path.isAbsolute(rel)) throw new Error('フォルダを自分の中には移動できません');
+    if (path.relative(path.resolve(src), path.resolve(dest)) === '') return dest;
+    if (isInsideDir(src, dest)) throw new Error('フォルダを自分の中には移動できません');
     // 大文字小文字だけの変更は、大文字小文字を区別しない FS では dest が src 自身を指す。実体が同じかで見分ける
     // (区別する FS で別の同名フォルダがあるときは衝突として弾く)
     if (fsmod.existsSync(dest)) {

@@ -6,6 +6,7 @@ import { extractVideoIdFromPath } from '@shared/utils/videoId';
 import type { LibraryManager } from '../db/LibraryManager';
 import { PlayerManager } from '../player/PlayerManager';
 import { invokeRegisteredHandler, hasRegisteredHandler } from '../ipc/ipcRegistry';
+import { isSameOrInsideDir } from '../util/pathInside';
 import { createLogger } from '../util/Logger';
 
 const log = createLogger('WebPlayerBridge');
@@ -57,16 +58,7 @@ const ALLOWED: Record<string, Guard> = {
 };
 
 function makePathChecker(library: LibraryManager): PathChecker {
-  const norm = (p: string): string => {
-    const r = path.resolve(p);
-    return process.platform === 'win32' ? r.toLowerCase() : r;
-  };
-  return (p: string): boolean => {
-    if (!p) return false;
-    const root = norm(library.videoDir);
-    const target = norm(p);
-    return target === root || target.startsWith(root + path.sep);
-  };
+  return (p: string): boolean => !!p && isSameOrInsideDir(library.videoDir, p);
 }
 
 export interface WebPlayerBridgeOptions {
