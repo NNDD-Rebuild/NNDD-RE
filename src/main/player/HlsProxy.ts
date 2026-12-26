@@ -1,4 +1,5 @@
 import { NicoContext } from '../nicovideo/NicoContext';
+import { isNicoHttpsUrl } from '../nicovideo/nicoHost';
 import { createLogger } from '../util/Logger';
 
 const log = createLogger('HlsProxy');
@@ -139,23 +140,23 @@ function resolveUrl(url: string, base: string): string {
 
 /**
  * プロキシリクエストを処理する。
- * NicoHttp で Cookie 付きリクエストを送り、レスポンスを返す。
+ * NicoHttp で Cookie 付きリクエストを送り、レスポンスを返す。signal で取得を中止できる。
  */
 export async function handleProxyRequest(
   encodedUrl: string,
   type: HlsProxyType,
-  proxyBase: string
+  proxyBase: string,
+  signal?: AbortSignal
 ): Promise<{ body: Buffer; contentType: string; m3u8Meta?: M3u8Meta }> {
   const originalUrl = decodeProxyUrl(encodedUrl);
-  if (!/^https?:\/\//i.test(originalUrl)) {
-    throw new Error('unsupported proxy url scheme');
-  }
+  // Cookie を付けて送るので、URL が漏れても他のサーバーや LAN 内の機器への踏み台にならないようにする
+  if (!isNicoHttpsUrl(originalUrl)) throw new Error('proxy url not allowed');
   log.verbose(`proxy ${type}: ${originalUrl.slice(0, 120)}`);
 
   const http = NicoContext.get().http;
 
   if (type === 'm3u8') {
-    const text = await http.getText(originalUrl);
+    const text = await http.getText(originalUrl, { signal });
     const meta = rewriteM3u8(text, originalUrl, proxyBase);
     return {
       body: Buffer.from(meta.text, 'utf8'),
@@ -165,7 +166,7 @@ export async function handleProxyRequest(
   }
 
   // seg / key: バイナリそのまま
-  const buf = await http.getBinary(originalUrl);
+  const buf = await http.getBinary(originalUrl, { signal });
   const contentType = type === 'key' ? 'application/octet-stream' : 'video/MP2T';
   return { body: buf, contentType };
 }

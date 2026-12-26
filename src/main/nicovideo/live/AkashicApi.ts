@@ -1,6 +1,7 @@
 import type { LiveAkashicApiRequest, LiveAkashicApiResponse } from '@shared/types';
 import { NicoHeaders } from '@shared/constants';
 import { NicoContext } from '../NicoContext';
+import { isNicoHttpsUrl } from '../nicoHost';
 import { createLogger } from '../../util/Logger';
 import { LIVE_ORIGIN } from './LiveWatchPage';
 
@@ -11,17 +12,13 @@ const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE']);
 const FORBIDDEN_HEADERS = new Set(['cookie', 'host', 'origin', 'referer', 'user-agent', 'x-frontend-id']);
 const TIMEOUT_MS = 15_000;
 
-function isNicoHost(host: string): boolean {
-  return host === 'nicovideo.jp' || host.endsWith('.nicovideo.jp');
-}
-
 /**
  * ニコ生ゲームの external.api (投票・フォローなど) の HTTP 要求を、ログイン済みの Cookie を付けて代理送信する。
  * ゲームのコードは外部から読み込んだものなので、宛先は https の nicovideo.jp ドメインだけに絞る。
  */
 export async function sendAkashicApi(req: LiveAkashicApiRequest): Promise<LiveAkashicApiResponse> {
   const url = new URL(String(req.url));
-  if (url.protocol !== 'https:' || !isNicoHost(url.hostname)) {
+  if (!isNicoHttpsUrl(url)) {
     throw new Error(`許可されていない宛先です: ${url.origin}`);
   }
   for (const [k, v] of Object.entries(req.queries ?? {})) url.searchParams.set(k, String(v));

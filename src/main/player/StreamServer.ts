@@ -77,7 +77,11 @@ export async function startStreamServer(): Promise<void> {
       }
       const type = typeParam;
 
-      handleProxyRequest(encodedUrl, type, buildHlsProxyBase(videoId))
+      // シークや再生終了で接続が切れたら、残りの取得をやめる
+      const ac = new AbortController();
+      res.on('close', () => ac.abort());
+
+      handleProxyRequest(encodedUrl, type, buildHlsProxyBase(videoId), ac.signal)
         .then(({ body, contentType, m3u8Meta }) => {
           res.writeHead(200, {
             'Content-Type': contentType,
@@ -85,9 +89,9 @@ export async function startStreamServer(): Promise<void> {
             'Access-Control-Allow-Origin': '*'
           });
           res.end(body);
-
         })
         .catch((e: unknown) => {
+          if (ac.signal.aborted) return;
           log.error('hls proxy error:', e);
           if (!res.headersSent) {
             res.writeHead(502, { 'Content-Type': 'text/plain' });
