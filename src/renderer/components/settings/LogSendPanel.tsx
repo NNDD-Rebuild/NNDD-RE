@@ -33,7 +33,9 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
   const [to, setTo] = useState('');
   const [preview, setPreview] = useState<LogExportPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [sending, setSending] = useState(false);
+  const busy = previewing || sending;
   const [agreed, setAgreed] = useState(false);
   const [sentId, setSentId] = useState<string | null>(null);
   const previewSeq = useRef(0);
@@ -105,15 +107,26 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
     return { kind: 'time', fromMs, toMs: toMsV + 59_999 };
   };
 
+  /** 範囲を変えたら、前の範囲のプレビュー (作成中のものを含む) を捨てる */
+  const discardPreview = (): void => {
+    previewSeq.current++;
+    setPreview(null);
+    setPreviewing(false);
+    setAgreed(false);
+  };
+
   const handlePreview = async (opts?: Partial<LogExportOptions>): Promise<void> => {
     setError(null);
     setSentId(null);
     setAgreed(false);
     const options: LogExportOptions = { maskVideoIds, maskChannels, maskNames, ...opts };
     const range = buildRange();
-    if (!range) return;
+    if (!range) {
+      discardPreview();
+      return;
+    }
     const seq = ++previewSeq.current;
-    setBusy(true);
+    setPreviewing(true);
     try {
       const res = await window.nndd.invoke<LogExportPreview>(
         window.nndd.channels.LOG_EXPORT_PREVIEW,
@@ -123,17 +136,18 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
       // チェックを素早く切り替えたとき、古い要求の結果は捨てる
       if (seq === previewSeq.current) setPreview(res);
     } catch (e) {
+      if (seq !== previewSeq.current) return;
       setPreview(null);
       setError((e as Error).message);
     } finally {
-      if (seq === previewSeq.current) setBusy(false);
+      if (seq === previewSeq.current) setPreviewing(false);
     }
   };
 
   const handleSend = async (): Promise<void> => {
     if (!preview) return;
     setError(null);
-    setBusy(true);
+    setSending(true);
     try {
       const res = await window.nndd.invoke<LogExportSendResult>(
         window.nndd.channels.LOG_EXPORT_SEND,
@@ -149,7 +163,7 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setBusy(false);
+      setSending(false);
     }
   };
 
@@ -180,7 +194,7 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
               value={mode}
               onChange={(v) => {
                 setMode(v);
-                setPreview(null);
+                discardPreview();
               }}
               options={[
                 { value: 'sessions', label: '起動単位' },
@@ -195,8 +209,12 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
                   min={1}
                   step={1}
                   className={`${inputCls} w-16`}
+                  disabled={sending}
                   value={count}
-                  onChange={(e) => setCount(Number(e.target.value))}
+                  onChange={(e) => {
+                    setCount(Number(e.target.value));
+                    discardPreview();
+                  }}
                 />
                 回の起動分 (1 = 今回の起動のみ)
               </label>
@@ -205,15 +223,23 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
                 <input
                   type="datetime-local"
                   className={inputCls}
+                  disabled={sending}
                   value={from}
-                  onChange={(e) => setFrom(e.target.value)}
+                  onChange={(e) => {
+                    setFrom(e.target.value);
+                    discardPreview();
+                  }}
                 />
                 〜
                 <input
                   type="datetime-local"
                   className={inputCls}
+                  disabled={sending}
                   value={to}
-                  onChange={(e) => setTo(e.target.value)}
+                  onChange={(e) => {
+                    setTo(e.target.value);
+                    discardPreview();
+                  }}
                 />
               </>
             )}
@@ -227,9 +253,10 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
               <input
                 type="checkbox"
                 checked={maskVideoIds}
+                disabled={sending}
                 onChange={(e) => {
                   setMaskVideoIds(e.target.checked);
-                  if (preview) void handlePreview({ maskVideoIds: e.target.checked });
+                  if (preview || previewing) void handlePreview({ maskVideoIds: e.target.checked });
                 }}
               />
               動画ID・タイトル・サムネイルURL
@@ -238,9 +265,10 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
               <input
                 type="checkbox"
                 checked={maskChannels}
+                disabled={sending}
                 onChange={(e) => {
                   setMaskChannels(e.target.checked);
-                  if (preview) void handlePreview({ maskChannels: e.target.checked });
+                  if (preview || previewing) void handlePreview({ maskChannels: e.target.checked });
                 }}
               />
               チャンネルID・名前
@@ -249,9 +277,10 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
               <input
                 type="checkbox"
                 checked={maskNames}
+                disabled={sending}
                 onChange={(e) => {
                   setMaskNames(e.target.checked);
-                  if (preview) void handlePreview({ maskNames: e.target.checked });
+                  if (preview || previewing) void handlePreview({ maskNames: e.target.checked });
                 }}
               />
               マイリスト・シリーズ・予約の名前
@@ -279,7 +308,7 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
                   サイズ上限を超えたため、古い側を切り捨てています。
                 </div>
               )}
-              <pre className="flex-1 min-h-[8rem] overflow-auto bg-black/40 p-2 font-mono whitespace-pre-wrap">
+              <pre className="select-text cursor-text flex-1 min-h-[8rem] overflow-auto bg-black/40 p-2 font-mono whitespace-pre-wrap">
                 {preview.text || '(該当するログがありません)'}
               </pre>
               <label className="flex items-center gap-1">

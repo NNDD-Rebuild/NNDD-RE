@@ -14,6 +14,8 @@ export function LogViewer(): JSX.Element {
   const [logRotation, setLogRotation] = useConfig<LogRotation>('logRotation', { maxSizeMb: 1, maxFiles: 3 });
   const [sendOpen, setSendOpen] = useState(false);
   const ref = useRef<HTMLPreElement>(null);
+  /** 一番下を表示しているか。上へスクロールして読んでいる間は、更新で下へ動かさない */
+  const followRef = useRef(true);
 
   const load = (): void => {
     window.nndd
@@ -31,15 +33,20 @@ export function LogViewer(): JSX.Element {
 
   useEffect(() => {
     if (!autoReload) return;
-    const id = setInterval(load, 3000);
+    const id = setInterval(() => {
+      // 文字を選択している間は、選択が外れないように更新を待つ
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && ref.current?.contains(sel.anchorNode)) return;
+      load();
+    }, 3000);
     return () => clearInterval(id);
   }, [autoReload]);
 
   useEffect(() => {
-    if (ref.current) {
+    if (ref.current && followRef.current) {
       ref.current.scrollTop = ref.current.scrollHeight;
     }
-  }, [text]);
+  }, [text, sendOpen]);
 
   const handleClear = async (): Promise<void> => {
     await window.nndd.invoke(window.nndd.channels.LOG_CLEAR);
@@ -124,7 +131,11 @@ export function LogViewer(): JSX.Element {
       ) : (
         <pre
           ref={ref}
-          className="flex-1 overflow-auto bg-black/40 p-2 text-xs font-mono whitespace-pre-wrap"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 20;
+          }}
+          className="select-text cursor-text flex-1 overflow-auto bg-black/40 p-2 text-xs font-mono whitespace-pre-wrap"
         >
           {text || '(ログはまだありません)'}
         </pre>
