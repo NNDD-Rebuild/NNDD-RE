@@ -8,6 +8,10 @@ interface SessionExpiredPayload {
   mfaSubmitUrl?: string;
 }
 
+/** 起動時に通信できなかったとき、ログイン状態を確認し直す間隔 (失敗のたびに倍にし、上限で止める) */
+const RECHECK_INITIAL_MS = 10_000;
+const RECHECK_MAX_MS = 5 * 60_000;
+
 interface SwitchResult {
   ok: boolean;
   needLogin?: boolean;
@@ -60,6 +64,8 @@ export function LoginArea(): JSX.Element {
   const [addOpen, setAddOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
+  /** 通信できず、ログイン状態を確認できていない */
+  const [unreachable, setUnreachable] = useState(false);
   const [autoMfaOpen, setAutoMfaOpen] = useState(false);
   const [autoMfaUrl, setAutoMfaUrl] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
@@ -86,26 +92,55 @@ export function LoginArea(): JSX.Element {
     });
   }, [setAccounts]);
 
-  // 起動時: セッション確認 + 期限切れなら自動再ログイン
+  // 起動時: セッション確認 + 期限切れなら自動再ログイン。
+  // 通信できなかったときは未ログインと決めつけず、つながるまで間隔を延ばしながら確認し直す
   useEffect(() => {
-    void (async () => {
-      try {
-        const result = await window.nndd.invoke<AutoReloginResult>(
-          window.nndd.channels.AUTH_AUTO_RELOGIN
-        );
-        if (result.ok) {
-          setLoggedIn(true);
-        } else if (result.mfaRequired && result.mfaSubmitUrl) {
-          setAutoMfaUrl(result.mfaSubmitUrl);
-          setAutoMfaOpen(true);
-        } else {
-          setLoggedIn(false);
-        }
-      } catch {
-        setLoggedIn(false);
+    let stopped = false;
+    let running = false;
+    let waiting = false;
+    let delay = RECHECK_INITIAL_MS;
+    let timer: number | undefined;
+    const check = async (): Promise<void> => {
+      if (running) return;
+      running = true;
+      window.clearTimeout(timer);
+      const rechecking = waiting;
+      waiting = false;
+      const result = await window.nndd
+        .invoke<AutoReloginResult>(window.nndd.channels.AUTH_AUTO_RELOGIN)
+        .catch((): AutoReloginResult => ({ ok: false }));
+      running = false;
+      if (stopped) return;
+      // 確認中に手動でログインしていたら、その状態を優先する
+      if (result.ok || useAppStore.getState().isLoggedIn) {
+        setUnreachable(false);
+        if (result.ok) setLoggedIn(true);
+        return;
       }
-    })();
-  }, [setLoggedIn]);
+      setLoggedIn(false);
+      setUnreachable(!!result.unreachable);
+      if (result.unreachable) {
+        waiting = true;
+        timer = window.setTimeout(() => void check(), delay);
+        delay = Math.min(delay * 2, RECHECK_MAX_MS);
+      } else if (result.mfaRequired && result.mfaSubmitUrl) {
+        setAutoMfaUrl(result.mfaSubmitUrl);
+        setAutoMfaOpen(true);
+      } else if (rechecking && result.error) {
+        showToast(result.error, 5000);
+      }
+    };
+    const onOnline = (): void => {
+      if (waiting) void check();
+    };
+    window.addEventListener('online', onOnline);
+    void check();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [setLoggedIn, showToast]);
 
   // セッション切れ通知 (定期チェックで main から送信)
   useEffect(() => {
@@ -114,6 +149,7 @@ export function LoginArea(): JSX.Element {
       (payload: unknown) => {
         const { mfaRequired, mfaSubmitUrl } = (payload ?? {}) as SessionExpiredPayload;
         setLoggedIn(false);
+        setUnreachable(false);
         showToast('セッションが切れました。再ログインしてください。', 5000);
         if (mfaRequired && mfaSubmitUrl) {
           setAutoMfaUrl(mfaSubmitUrl);
@@ -208,7 +244,16 @@ export function LoginArea(): JSX.Element {
         </>
       ) : (
         <>
-          <span className="text-nndd-subtext">○ 未ログイン</span>
+          {unreachable ? (
+            <span
+              className="text-nndd-subtext"
+              title="ニコニコに接続できないため、ログイン状態を確認できません。接続できるまで自動で確認し直します"
+            >
+              ○ 接続できません
+            </span>
+          ) : (
+            <span className="text-nndd-subtext">○ 未ログイン</span>
+          )}
           <button
             onClick={() => setLoginOpen(true)}
             disabled={switching}

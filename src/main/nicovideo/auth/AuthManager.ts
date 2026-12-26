@@ -306,7 +306,7 @@ export class AuthManager {
     if (switched()) return switchedResult;
     if (state === 'ok') return { ok: true };
     if (state === 'unreachable') {
-      return { ok: false, error: 'ニコニコに接続できません。ネットワークを確認してください' };
+      return { ok: false, unreachable: true, error: 'ニコニコに接続できません。ネットワークを確認してください' };
     }
 
     const saved = this.getSavedCredentials();

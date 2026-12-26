@@ -627,5 +627,7 @@ export interface AutoReloginResult {
   mfaSubmitUrl?: string;
   /** 保存済み認証情報なし — 何もしない */
   noCredentials?: boolean;
+  /** 通信できず、ログイン状態を確認できなかった (期限切れとは限らない) */
+  unreachable?: boolean;
   error?: string;
 }
