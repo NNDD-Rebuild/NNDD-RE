@@ -286,11 +286,17 @@ export function SearchView(): JSX.Element {
         pairs.filter((p): p is [string, { nickname: string; iconUrl: string }] => p[1] !== null)
       );
       if (infoMap.size === 0) return;
-      setResults((prev) => prev.map((r) => {
-        const info = r.author?.id ? infoMap.get(r.author.id) : undefined;
-        if (!info) return r;
-        return { ...r, author: { ...r.author!, nickname: info.nickname, iconUrl: info.iconUrl } };
-      }));
+      setResults((prev) => {
+        let changed = false;
+        const next = prev.map((r) => {
+          const info = r.author?.id ? infoMap.get(r.author.id) : undefined;
+          if (!info || (r.author!.nickname === info.nickname && r.author!.iconUrl === info.iconUrl)) return r;
+          changed = true;
+          return { ...r, author: { ...r.author!, nickname: info.nickname, iconUrl: info.iconUrl } };
+        });
+        // アイコンの無いユーザーは補完しても対象に残る。変わらないなら一覧を作り直さず、取得を繰り返さない
+        return changed ? next : prev;
+      });
     });
     return () => { cancelled = true; };
   }, [results]);
