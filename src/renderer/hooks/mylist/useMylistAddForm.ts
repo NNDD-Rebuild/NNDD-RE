@@ -106,7 +106,12 @@ export function useMylistAddForm({
       unPlayVideoCount: 0,
       myListVideoIds: {},
     };
-    await window.nndd.invoke(IpcChannel.MYLIST_ADD, ml);
+    try {
+      await window.nndd.invoke(IpcChannel.MYLIST_ADD, ml);
+    } catch (e) {
+      setUrlError(`マイリストを追加できませんでした: ${toUserFriendlyErrorMessage(e)}`);
+      return;
+    }
     void addUrlHistory({ name: ml.myListName, url: ml.myListUrl });
     setNewUrl('');
     setNewName('');

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MutableRefObject } from 'react';
+import { useEffect, useRef } from 'react';
 import type { MyList } from '@shared/types';
 import { IpcChannel, RssType } from '@shared/types';
 import { channelUrl, mylistUrl } from '@shared/utils/nicoUrl';
@@ -12,12 +12,12 @@ import { useAppStore } from '@renderer/store/useAppStore';
  * 3 つの effect はこの順で宣言する (元の MyListView 内と同じ順序)。
  */
 export function usePendingMylistNavigation({
-  mylistsRef,
+  waitMylists,
   fetchItems,
   showSeries
 }: {
-  /** mylists が更新された後に処理するために ref で保持したもの */
-  mylistsRef: MutableRefObject<MyList[]>;
+  /** 登録済みのマイリスト。読み込み中なら終わるまで待つ */
+  waitMylists: () => Promise<MyList[]>;
   fetchItems: (ml: MyList) => Promise<void>;
   showSeries: (seriesId: string) => Promise<void>;
 }): void {
@@ -37,37 +37,36 @@ export function usePendingMylistNavigation({
     setPendingMylistId(null);
     const seq = ++navSeqRef.current;
 
-    const list = mylistsRef.current;
-    // 既存から検索 (URLにIDが含まれるものを探す)
-    const existing = list.find((m) =>
-      m.myListUrl === mylistId ||
-      m.myListUrl.includes(`mylist/${mylistId}`) ||
-      m.myListUrl.includes(`mylist%2F${mylistId}`)
-    );
-    if (existing) {
-      void fetchItems(existing);
-    } else {
+    const show = async (): Promise<void> => {
+      const list = await waitMylists();
+      if (seq !== navSeqRef.current) return;
+      // 既存から検索 (URLのIDが一致するものを探す)
+      const existing = list.find(
+        (m) => m.myListUrl === mylistId || m.myListUrl.match(/mylist(?:\/|%2F)(\d+)/i)?.[1] === mylistId
+      );
+      if (existing) {
+        void fetchItems(existing);
+        return;
+      }
       // 追加せず一時表示のみ (DBには保存しない)
       const url = mylistUrl(mylistId);
-      const fetchAndShow = async (): Promise<void> => {
-        // マイリスト名を取得して表示名に使用
-        const info = await window.nndd.invoke<{ name: string } | null>(
-          IpcChannel.MYLIST_FETCH_INFO,
-          { url, type: RssType.MY_LIST }
-        ).catch(() => null);
-        if (seq !== navSeqRef.current) return;
-        const tempMl: MyList = {
-          myListUrl: url,
-          myListName: info?.name ?? `マイリスト (${mylistId})`,
-          type: RssType.MY_LIST,
-          isDir: false,
-          unPlayVideoCount: 0,
-          myListVideoIds: {},
-        };
-        void fetchItems(tempMl); // reloadMylists は呼ばない → DBに追加されない
+      // マイリスト名を取得して表示名に使用
+      const info = await window.nndd.invoke<{ name: string } | null>(
+        IpcChannel.MYLIST_FETCH_INFO,
+        { url, type: RssType.MY_LIST }
+      ).catch(() => null);
+      if (seq !== navSeqRef.current) return;
+      const tempMl: MyList = {
+        myListUrl: url,
+        myListName: info?.name ?? `マイリスト (${mylistId})`,
+        type: RssType.MY_LIST,
+        isDir: false,
+        unPlayVideoCount: 0,
+        myListVideoIds: {},
       };
-      void fetchAndShow();
-    }
+      void fetchItems(tempMl); // reloadMylists は呼ばない → DBに追加されない
+    };
+    void show();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchItems は呼び出し側で安定化されていないため、pending ID が来た時だけ処理する
   }, [pendingMylistId]);
 

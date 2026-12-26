@@ -375,14 +375,19 @@ export function MyListView(): JSX.Element {
     setLoading(true);
     setError(null);
     try {
-      const result = await window.nndd.invoke<SeriesFetchResult>(IpcChannel.SERIES_FETCH, seriesId).catch(() => null);
+      let failure = 'シリーズの情報を取得できませんでした';
+      const result = await window.nndd
+        .invoke<SeriesFetchResult>(IpcChannel.SERIES_FETCH, seriesId)
+        .catch((e: unknown) => {
+          failure = toUserFriendlyErrorMessage(e);
+          return null;
+        });
       // 取得中に別のリストを選んだ場合は、後から届いたシリーズで表示を奪わない
       if (seq !== itemsSeqRef.current) return;
-      if (!result) return;
       const url = seriesUrl(seriesId);
       const tempMl: MyList = {
         myListUrl: url,
-        myListName: result.name ?? `シリーズ (${seriesId})`,
+        myListName: result?.name || `シリーズ (${seriesId})`,
         type: RssType.SERIES,
         isDir: false,
         unPlayVideoCount: 0,
@@ -393,8 +398,13 @@ export function MyListView(): JSX.Element {
       setLastClickedId(null);
       // 前のリストの検索語・全件キャッシュが残ると、シリーズの一覧ではなく前のリストの絞り込み結果が表示されるため消す
       resetSearch();
-      setTotalItems(result.items.length);
+      setTotalItems(result?.items.length ?? 0);
       setCurrentPage(1);
+      if (!result) {
+        setItems([]);
+        setError(failure);
+        return;
+      }
       const seriesMapped = result.items.map((it) => ({
         ...it,
         pubDate: new Date(it.pubDate),
@@ -421,7 +431,15 @@ export function MyListView(): JSX.Element {
   });
 
   // プレイヤーウィンドウからのナビゲーション
-  usePendingMylistNavigation({ mylistsRef, fetchItems, showSeries });
+  usePendingMylistNavigation({
+    // 開いた直後は、まだ一覧を読み込めていないことがある
+    waitMylists: async () => {
+      await mylistsLoadRef.current;
+      return mylistsRef.current;
+    },
+    fetchItems,
+    showSeries
+  });
 
   const { bulkMenuOpen, setBulkMenuOpen, bulkMenuRef } = useMylistBulkMenu();
 
