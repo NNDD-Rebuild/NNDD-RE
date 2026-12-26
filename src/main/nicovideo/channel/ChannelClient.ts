@@ -1,5 +1,6 @@
 import type { MyListItem } from '@shared/types';
 import { NicoEndpoint } from '@shared/constants';
+import { decodeXmlEntities } from '@shared/utils/xmlEntities';
 import { NicoContext } from '../NicoContext';
 import { createLogger } from '../../util/Logger';
 import { ImageCache } from '../../util/ImageCache';
@@ -29,7 +30,7 @@ export class ChannelClient {
     const total = totalMatch ? Number(totalMatch[1].replace(/,/g, '')) : 0;
 
     const nameMatch = html.match(/<meta property="og:site_name" content="([^"]*)"/);
-    const name = nameMatch ? nameMatch[1].trim() : undefined;
+    const name = nameMatch ? decodeXmlEntities(nameMatch[1]).trim() : undefined;
 
     const items: MyListItem[] = [];
     const entryRegex = /<a[^>]+class="[^"]*watchLink[^"]*"[^>]+href="https:\/\/www\.nicovideo\.jp\/watch\/([a-z]{2}\d+)"[^>]*>([\s\S]*?)<\/a>/g;
@@ -39,14 +40,14 @@ export class ChannelClient {
       const block = m[2];
       const titleBlockMatch = block.match(/<h3[^>]*>([\s\S]*?)<\/h3>/);
       const title = titleBlockMatch
-        ? titleBlockMatch[1].replace(/<[^>]+>/g, '').trim()
+        ? decodeXmlEntities(titleBlockMatch[1].replace(/<[^>]+>/g, '')).trim()
         : videoId;
       const thumbMatch = block.match(/<img[^>]+src="([^"]+)"/);
       items.push({
         videoId,
         title,
         description: '',
-        thumbnailUrl: thumbMatch?.[1] ?? '',
+        thumbnailUrl: decodeXmlEntities(thumbMatch?.[1] ?? ''),
         length: '',
         pubDate: new Date(0),
         viewCount: 0,
