@@ -622,8 +622,8 @@ export default function LivePlayerApp(): JSX.Element {
   /** コメントリスト・シークバー・キー操作から指定時刻へシークする (タイムシフト・追っかけ再生。低遅延中なら追っかけ再生へ切り替えて) */
   const seekToVpos = (vposMs: number): void => {
     if (!isTimeshiftRef.current && chasePlayAvailableRef.current && !chasePlayRef.current) {
-      // 低遅延中は今の位置より少し前 (5 秒以上) への巻き戻しだけ追っかけ再生へ切り替える。バーのつまみをクリックしただけ等では切り替えない
-      if (vposMs < currentVposRef.current() * 10 - 5000) rewindToVpos(vposMs);
+      // 低遅延中は今の位置より少し前 (「←」キーの 5 秒を含む) への巻き戻しだけ追っかけ再生へ切り替える。バーのつまみをクリックしただけ等では切り替えない
+      if (vposMs < currentVposRef.current() * 10 - 4900) rewindToVpos(vposMs);
       return;
     }
     const v = videoRef.current;

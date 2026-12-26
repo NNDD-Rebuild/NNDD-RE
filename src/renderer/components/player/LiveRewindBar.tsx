@@ -52,6 +52,10 @@ export function LiveRewindBar({ beginMs, getPlayingMs, onSeekTo }: Props): JSX.E
         setDragPct(null);
         onSeekTo(beginMs + p * (Date.now() - beginMs));
       }}
+      onPointerCancel={() => {
+        setDragPct(null);
+        setHoverPct(null);
+      }}
       onPointerLeave={() => setHoverPct(null)}
       title="ここから左へ動かすと追っかけ再生に切り替えて巻き戻します"
     >
