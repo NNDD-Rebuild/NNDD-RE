@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import type { NNDDREComment, WatchPageInfo, DomandStreamCandidate, NicowariContent } from '@shared/types';
 import { IpcChannel, type AccountsState, type WatchAccessRestriction } from '@shared/types';
 import { buildLocalUrl, isLocalMediaUrl } from '@shared/constants';
-import { VideoPlayer, type VideoPlayerHandle } from './components/player/VideoPlayer';
+import { VideoPlayer, type PlaybackState, type VideoPlayerHandle } from './components/player/VideoPlayer';
 import { ContextMenuPopup as CommentNgMenu } from './components/player/CommentList';
 import { VideoController } from './components/player/VideoController';
 import { VideoInfoView } from './components/player/VideoInfoView';
@@ -139,6 +139,15 @@ export default function PlayerApp(): JSX.Element {
   const [selectedQualityId, setSelectedQualityId] = useState<string | null>(null);
   const selectedQualityIdRef = useRef<string | null>(null);
   selectedQualityIdRef.current = selectedQualityId;
+  /** 実際に再生している画質 (選択した画質に切り替えられなかったとき、選択欄を戻すため) */
+  const playingQualityIdRef = useRef<string | null>(null);
+  /** 再生を続けたまま知らせる短いメッセージ */
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), 6000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
   const consecutiveSkipRef = useRef(0);
   const preloadRef = useRef<PreloadEntry | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -147,6 +156,8 @@ export default function PlayerApp(): JSX.Element {
   const resumeFinishedRef = useRef(false);
   /** src切替後に再生位置を復元するためのRef (nndd-stream→nndd-re-local自動切替時、および画質変更時に使用) */
   const pendingSeekRef = useRef(0);
+  /** 同じ動画のまま src を差し替えるときに引き継ぐ、再生速度と一時停止 */
+  const keepPlaybackRef = useRef<PlaybackState | null>(null);
   const srcRef = useRef('');
   /** src を作り直すたびに増える番号。同じ URL でも読み込み直させる */
   const [srcSeq, setSrcSeq] = useState(0);
@@ -252,8 +263,15 @@ export default function PlayerApp(): JSX.Element {
    */
   const initSeqRef = useRef(0);
 
-  /** 映像の URL を差し替える。videoId はその URL の動画 */
-  const showSource = (url: string, hls: boolean, videoId: string): void => {
+  /** 映像の URL を差し替える。videoId はその URL の動画。keep を指定すると、再生中の動画の位置・速度・一時停止を引き継ぐ */
+  const showSource = (url: string, hls: boolean, videoId: string, keep = false): void => {
+    const el = videoElementRef.current;
+    keepPlaybackRef.current = null;
+    // まだ読み込めていないときは、開始位置の指定 (続きから再生など) をそのまま使う
+    if (keep && el && el.readyState > 0) {
+      pendingSeekRef.current = el.currentTime;
+      keepPlaybackRef.current = { rate: el.playbackRate, paused: el.paused && !el.ended };
+    }
     srcOwnerRef.current = { src: url, videoId };
     setSrc(url);
     setIsHls(hls);
@@ -501,6 +519,7 @@ export default function PlayerApp(): JSX.Element {
     setAvailableQualities(available);
     const defaultQualityId = pickDefaultQualityId(available, defaultQualityRef.current);
     setSelectedQualityId(defaultQualityId);
+    playingQualityIdRef.current = defaultQualityId;
 
     // 2. コメント取得をバックグラウンドで開始（ストリームURL取得と並列実行）
     const commentsPromise = isAudioOnly
@@ -544,20 +563,23 @@ export default function PlayerApp(): JSX.Element {
   const handleQualityChange = async (qualityId: string): Promise<void> => {
     trackRenderer({ name: 'quality_change', props: { kind: 'video' } });
     const seq = initSeqRef.current;
-    const currentSec = videoElementRef.current?.currentTime ?? 0;
-    pendingSeekRef.current = currentSec;
+    setNotice(null);
     setSelectedQualityId(qualityId);
     const vid = watchRef.current?.videoId ?? playInfoRef.current?.videoId;
     const w = watchRef.current;
     if (!vid || !w) return;
-    const stream = await window.nndd.invoke<StreamUrlResult>(
-      window.nndd.channels.VIDEO_GET_STREAM_URL, vid, w, audioOnlyRef.current, qualityId
-    );
+    const stream = await window.nndd
+      .invoke<StreamUrlResult>(window.nndd.channels.VIDEO_GET_STREAM_URL, vid, w, audioOnlyRef.current, qualityId)
+      .catch((e: unknown): Partial<StreamUrlResult> => ({ error: toUserFriendlyErrorMessage(e) }));
     // 待っている間に、別の動画や別の画質が選ばれた
     if (seq !== initSeqRef.current || selectedQualityIdRef.current !== qualityId) return;
-    if (!stream.error && stream.contentUrl) {
-      showSource(stream.contentUrl, stream.isHls ?? false, vid);
+    if (stream.error || !stream.contentUrl) {
+      setSelectedQualityId(playingQualityIdRef.current);
+      setNotice(`画質を変更できませんでした。${stream.error ?? ''}`);
+      return;
     }
+    playingQualityIdRef.current = qualityId;
+    showSource(stream.contentUrl, stream.isHls ?? false, vid, true);
   };
 
   /**
@@ -593,16 +615,15 @@ export default function PlayerApp(): JSX.Element {
             window.nndd.channels.VIDEO_GET_WATCH_INFO, vid, forceAllowHistoryRef.current
           );
           if (!isCurrent()) return;
+          const qualityId = selectedQualityIdRef.current;
           const stream = await window.nndd.invoke<StreamUrlResult>(
-            window.nndd.channels.VIDEO_GET_STREAM_URL, vid, w, audioOnlyRef.current, selectedQualityIdRef.current
+            window.nndd.channels.VIDEO_GET_STREAM_URL, vid, w, audioOnlyRef.current, qualityId
           );
           if (!isCurrent()) return;
           if (stream.error || !stream.contentUrl) throw new Error(stream.error ?? msg);
           setWatch(w);
-          const el = videoElementRef.current;
-          // 読み込む前に失敗したときは、開始位置の指定 (続きから再生など) をそのまま使う
-          if (el && el.readyState > 0) pendingSeekRef.current = el.currentTime;
-          showSource(stream.contentUrl, stream.isHls ?? false, vid);
+          playingQualityIdRef.current = qualityId;
+          showSource(stream.contentUrl, stream.isHls ?? false, vid, true);
           state.count++;
           state.atMs = Date.now();
           return;
@@ -1011,6 +1032,7 @@ export default function PlayerApp(): JSX.Element {
               comments={[]}
               videoRefCallback={setVideoWithRef}
               pendingSeekRef={pendingSeekRef}
+              keepPlaybackRef={keepPlaybackRef}
               videoId={watch?.videoId ?? playInfoRef.current?.videoId}
               className="w-0 h-0"
               audioOnly
@@ -1054,6 +1076,11 @@ export default function PlayerApp(): JSX.Element {
               onToggleRepeat={() => { void setRepeat(!repeat); }}
             />
           </div>
+          {notice && !loading && !error && (
+            <div className="absolute inset-x-0 top-0 truncate bg-black/80 px-3 py-0.5 text-center text-xs text-white pointer-events-none">
+              {notice}
+            </div>
+          )}
           {(loading || error) && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-xs">
               {error ?? '読み込み中...'}
@@ -1108,6 +1135,11 @@ export default function PlayerApp(): JSX.Element {
                   />
                 </>
               )}
+              {notice && (
+                <div className="absolute left-1/2 top-3 z-30 max-w-[90%] -translate-x-1/2 rounded bg-black/80 px-3 py-1.5 text-xs text-white pointer-events-none">
+                  {notice}
+                </div>
+              )}
               {src ? (
                 <VideoPlayer
                   src={src}
@@ -1119,6 +1151,7 @@ export default function PlayerApp(): JSX.Element {
                   videoRefCallback={setVideoWithRef}
                   onPipChange={setPipActive}
                   pendingSeekRef={pendingSeekRef}
+                  keepPlaybackRef={keepPlaybackRef}
                   loading={loading && !src}
                   videoId={watch?.videoId ?? playInfoRef.current?.videoId}
                   className="w-full h-full"

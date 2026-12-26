@@ -35,8 +35,16 @@ interface Props {
   onVideoClick?: () => void;
   /** 流れているコメントの上で右クリックされたとき (座標は clientX/Y) */
   onCommentContextMenu?: (comment: NNDDREComment, x: number, y: number) => void;
+  /** 同じ動画のまま src を差し替えるとき (画質の変更など) に引き継ぐ再生の状態。別の動画なら null */
+  keepPlaybackRef?: React.RefObject<PlaybackState | null>;
   /** 自分のユーザーID。自分の (非184の) コメントを黄色い枠で囲む */
   myUserId?: string;
+}
+
+/** 読み込み直しの前後で引き継ぐ再生の状態 */
+export interface PlaybackState {
+  rate: number;
+  paused: boolean;
 }
 
 export interface VideoPlayerHandle {
@@ -68,6 +76,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
   loading,
   videoRefCallback,
   pendingSeekRef,
+  keepPlaybackRef,
   videoId,
   className,
   onVideoError,
@@ -82,6 +91,8 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const hlsRef = useRef<Hls | null>(null);
+  /** 読み込み直しの後に再生速度を戻すリスナー */
+  const keepListenersRef = useRef<AbortController | null>(null);
   const mpegtsRef = useRef<mpegts.Player | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 再生回数カウント済みフラグ (src が変わるたびにリセット)
@@ -280,6 +291,23 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
       mpegtsRef.current = null;
     }
 
+    keepListenersRef.current?.abort();
+    const keepListeners = new AbortController();
+    keepListenersRef.current = keepListeners;
+    /**
+     * 読み込み直しても、再生速度と一時停止を保つ。null なら新しい動画として再生を始める。
+     * 速度は操作バーが loadedmetadata で既定値に戻すので、その後に設定する (操作バーのほうが先に登録されている)
+     */
+    const keepPlayback = (state: PlaybackState | null): void => {
+      video.autoplay = !state?.paused;
+      if (!state) return;
+      video.addEventListener('loadedmetadata', () => { video.playbackRate = state.rate; }, {
+        once: true,
+        signal: keepListeners.signal
+      });
+    };
+    keepPlayback(keepPlaybackRef?.current ?? null);
+
     const isHlsResolved = isHls ?? /\.m3u8(\?|$)/i.test(src);
 
     if (isHlsResolved) {
@@ -325,7 +353,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           h.on(Hls.Events.MANIFEST_PARSED, () => {
             if (cancelled || h !== hls) return;
             manifestReady = true;
-            video.play().catch(() => {});
+            if (video.autoplay) video.play().catch(() => {});
           });
           h.on(Hls.Events.ERROR, (_e, data) => {
             if (cancelled || h !== hls || !data.fatal) return;
@@ -349,6 +377,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
             setTimeout(() => {
               if (cancelled) return;
               manifestReady = false;
+              keepPlayback({ rate: video.playbackRate, paused: video.paused });
               hls.destroy();
               hls = buildHls(at);
               recovering = false;
@@ -373,6 +402,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           if (video.currentTime >= 1) return;
           rebuilding = true;
           manifestReady = false;
+          keepPlayback({ rate: video.playbackRate, paused: video.paused });
           hls.destroy();
           hls = buildHls(0);
           rebuilding = false;
@@ -402,7 +432,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           setError(`再生エラー (code=${code}): ${msg}`);
           onVideoError?.(code, msg);
         }, { once: true, signal: listeners.signal });
-        video.play().catch(() => {});
+        if (video.autoplay) video.play().catch(() => {});
         return () => listeners.abort();
       }
       setError('HLS は非対応ブラウザです');
@@ -453,7 +483,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           video.currentTime = seekTo;
         }, { once: true, signal: listeners.signal });
       }
-      video.play().catch(() => {});
+      if (video.autoplay) video.play().catch(() => {});
       return () => listeners.abort();
     }
   }, [src, isHls, srcSeq]);
