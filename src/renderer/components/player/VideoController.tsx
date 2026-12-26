@@ -582,7 +582,10 @@ export function VideoController({
         ) : (
           <select
             value={currentQualityId ?? ''}
-            onChange={(e) => onQualityChange(e.target.value)}
+            onChange={(e) => {
+              onQualityChange(e.target.value);
+              e.target.blur(); // 選んだ後の矢印キーで選択が変わらず、ショートカットが効くようにする
+            }}
             className={[
               'bg-nndd-border text-white text-sm rounded px-1 py-0.5 cursor-pointer',
               live ? LIVE_QUALITY_SELECT_CLASS : ''
@@ -611,7 +614,10 @@ export function VideoController({
       ) : (
         <select
           value={rate}
-          onChange={(e) => changeRate(Number(e.target.value))}
+          onChange={(e) => {
+            changeRate(Number(e.target.value));
+            e.target.blur();
+          }}
           className="bg-nndd-border text-white text-sm rounded px-1 py-0.5 cursor-pointer"
         >
           {PLAYBACK_RATE_OPTIONS.map((r) => (

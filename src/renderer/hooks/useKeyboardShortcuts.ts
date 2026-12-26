@@ -12,6 +12,13 @@ export interface KeyboardShortcutHandlers {
   skipPrev?: () => void;
 }
 
+/** キー入力を自分で使う要素か。音量バーやチェックボックスは、触れた後もショートカットが効くよう含めない */
+function usesKeyInput(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  if (el instanceof HTMLInputElement) return !['range', 'checkbox', 'radio', 'button'].includes(el.type);
+  return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+}
+
 /**
  * 動画プレイヤー用のキーボードショートカット。
  *
@@ -30,10 +37,7 @@ export function useKeyboardShortcuts(
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent): void => {
-      // input要素フォーカス中は無効化
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if ((e.target as HTMLElement | null)?.isContentEditable) return;
+      if (usesKeyInput(e.target as HTMLElement | null)) return;
 
       switch (e.code) {
         case 'Space':
