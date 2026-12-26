@@ -109,6 +109,8 @@ export class LocalFileHandler {
     videoId?: string,
     fork?: string
   ): void {
+    // 投稿者フィルターは今の API からは取得できないため、本家 NNDD などで保存した分を引き継ぐ
+    const ngups = fork === 'owner' ? this.readNgupsElement(filePath) : null;
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     const lines: string[] = [];
     lines.push('<?xml version="1.0" encoding="utf-8"?>');
@@ -132,7 +134,7 @@ export class LocalFileHandler {
       lines.push(
         `  <thread resultcode="0" thread="${threadId}" ticket="0" revision="1" fork="${forkNum}" server_time="${serverTime}"/>`
       );
-      lines.push('  <ngups/>');
+      lines.push(`  ${ngups ?? '<ngups/>'}`);
     }
 
     // 属性順序: thread, fork, no, vpos, date, date_usec, user_id, mail, score, anonymity
@@ -159,6 +161,12 @@ export class LocalFileHandler {
     }
     lines.push('</packet>');
     fs.writeFileSync(filePath, lines.join('\n'), 'utf-8');
+  }
+
+  /** 既存の投稿者コメントXMLから、中身のある <ngups> 要素をそのまま取り出す */
+  private static readNgupsElement(filePath: string): string | null {
+    if (!fs.existsSync(filePath)) return null;
+    return /<ngups>\s*<ngup[\s\S]*?<\/ngups>/.exec(fs.readFileSync(filePath, 'utf-8'))?.[0] ?? null;
   }
 
   /**
