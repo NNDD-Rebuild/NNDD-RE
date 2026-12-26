@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { LiveProgramInfo, NNDDREComment, WatchPageInfo } from '@shared/types';
 import { VideoFileSuffix } from '@shared/constants';
+import type { NowCommentId } from '@shared/utils/nowComment';
 import { NicoContext } from '../NicoContext';
 import { createLogger } from '../../util/Logger';
 
@@ -236,11 +237,11 @@ export class LocalFileHandler {
   }
 
   /**
-   * 今コメント no 配列を JSON で保存 (再生時に今コメ/過去コメを切り分けるため)。
+   * 今コメントの ID 一覧 (toNowCommentIds) を JSON で保存 (再生時に今コメ/過去コメを切り分けるため)。
    */
-  static writeNowCommentJson(filePath: string, nos: number[]): void {
+  static writeNowCommentJson(filePath: string, ids: NowCommentId[]): void {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, JSON.stringify(nos), 'utf-8');
+    fs.writeFileSync(filePath, JSON.stringify(ids), 'utf-8');
   }
 
   /**

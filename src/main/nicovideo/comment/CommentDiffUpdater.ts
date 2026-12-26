@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { WatchPageInfo } from '@shared/types';
 import { VideoFileSuffix } from '@shared/constants/paths';
+import { toNowCommentIds } from '@shared/utils/nowComment';
 import { getConfigStore } from '../../config/ConfigStore';
 import { createLogger } from '../../util/Logger';
 import { LocalFileHandler } from '../video/LocalFileHandler';
@@ -15,7 +16,7 @@ export interface CommentDiffPaths {
   commentXml: string;
   /** 投稿者コメント XML (`[Owner].xml`) */
   ownerXml: string;
-  /** 今コメ no 配列 (`[NowComment].json`) */
+  /** 今コメの ID 一覧 (`[NowComment].json`) */
   nowJson: string;
 }
 
@@ -57,7 +58,7 @@ export class CommentDiffUpdater {
     // 今コメは全量取得より先に取る (全量取得は時間がかかり、その間に threadKey が切れうる)
     try {
       const now = await CommentClient.fetchComments(watch);
-      LocalFileHandler.writeNowCommentJson(paths.nowJson, now.map((c) => c.no));
+      LocalFileHandler.writeNowCommentJson(paths.nowJson, toNowCommentIds(now));
     } catch (e) {
       log.warn('now comment fetch failed (continuing):', e);
     }

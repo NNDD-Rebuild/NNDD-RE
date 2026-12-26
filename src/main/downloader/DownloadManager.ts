@@ -13,6 +13,7 @@ import { DownloadStatusType } from '@shared/types';
 import { VideoFileSuffix } from '@shared/constants/paths';
 import { isCommentOnlyUri } from '@shared/utils/commentOnly';
 import { isSavedLiveId, toLiveProgramId } from '@shared/utils/liveId';
+import { toNowCommentIds } from '@shared/utils/nowComment';
 import { WatchInfoHandler } from '../nicovideo/watch/WatchInfoHandler';
 import { CommentClient } from '../nicovideo/comment/CommentClient';
 import { CommentDiffUpdater } from '../nicovideo/comment/CommentDiffUpdater';
@@ -566,7 +567,7 @@ export class DownloadManager extends EventEmitter {
 
       // 今コメは全量取得より先に取る。全量取得は数分〜数時間かかり、その間に threadKey の期限が
       // 切れて失敗し、DL後検証が今コメJSON不足で commentOnly を再投入してしまうため
-      // [NowComment].json: fetchComments (ストリーミング今コメ相当) の no 一覧を保存
+      // [NowComment].json: fetchComments (ストリーミング今コメ相当) の ID 一覧を保存
       // → ローカル再生時に fetchAllComments XML から今コメを再現するために使用
       if (!skipComments && item.isCommentDiff) {
         // 差分取得: 設定「全コメントDL」に関わらず、既存XMLの最新コメントに届くまで遡ってマージする
@@ -589,7 +590,7 @@ export class DownloadManager extends EventEmitter {
       } else if (!skipComments) {
       try {
         const nowComments = await CommentClient.fetchComments(watch);
-        LocalFileHandler.writeNowCommentJson(nowCommentJsonPath, nowComments.map((c) => c.no));
+        LocalFileHandler.writeNowCommentJson(nowCommentJsonPath, toNowCommentIds(nowComments));
         // 全件取得オフ時は下のfetchAllCommentsブロックが実行されず通常コメントXMLが
         // 生成されないため、今コメの内容をそのまま通常コメントXMLとしても書き出す
         if (!downloadAllComments) {

@@ -5,6 +5,7 @@ import type {
   OpenPlayerParams,
   WatchPageInfo
 } from '@shared/types';
+import { filterNowComments, type NowCommentId } from '@shared/utils/nowComment';
 import { ensureCommandResolved } from '../../util/commentCommands';
 
 /** プレイヤー起動パラメータ (main の PlayerManager から `nndd:player:init` で届く) */
@@ -120,12 +121,11 @@ export async function readLocalComments(
     }
   }
   if (files?.nowCommentJson) {
-    const nos = await window.nndd.invoke<number[]>(
+    const ids = await window.nndd.invoke<NowCommentId[]>(
       window.nndd.channels.COMMENT_NOW_IDS_READ,
       files.nowCommentJson
     );
-    const noSet = new Set(nos);
-    return [...cs.filter((c) => noSet.has(c.no)), ...ownerCs].map(ensureCommandResolved);
+    return [...filterNowComments(cs, ids), ...ownerCs].map(ensureCommandResolved);
   }
   const MAX_COMMENTS = 1000;
   const sorted = [...cs].sort((a, b) => a.vposMs - b.vposMs);

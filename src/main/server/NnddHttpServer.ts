@@ -9,6 +9,7 @@ import { NicoApi } from '@shared/constants/api';
 import { VideoFileSuffix } from '@shared/constants/paths';
 import { extractBracketedVideoId } from '@shared/utils/videoId';
 import { isSavedLiveId } from '@shared/utils/liveId';
+import { filterNowComments, type NowCommentId } from '@shared/utils/nowComment';
 import { LibraryManager } from '../db/LibraryManager';
 import { isPathAllowed } from '../player/LocalVideoProtocol';
 import { getConfigStore, resolveBindMode, type HttpBindMode } from '../config/ConfigStore';
@@ -628,20 +629,19 @@ export class NnddHttpServer {
       c.fork ? c : { ...c, fork: '1' }
     );
 
-    // [NowComment].json が存在すれば今コメno一覧でフィルタ、なければ全件
-    let nowNos: Set<number> | null = null;
+    // [NowComment].json が存在すれば今コメ一覧でフィルタ、なければ全件
+    let nowIds: NowCommentId[] | null = null;
     const nowJsonPath = base + VideoFileSuffix.NOW_COMMENT_JSON;
     if (fs.existsSync(nowJsonPath)) {
       try {
-        const parsed = JSON.parse(fs.readFileSync(nowJsonPath, 'utf-8')) as number[];
-        nowNos = new Set(parsed);
+        nowIds = JSON.parse(fs.readFileSync(nowJsonPath, 'utf-8')) as NowCommentId[];
       } catch {
         // 読み取り失敗時は全件
       }
     }
 
-    const nowComments = nowNos
-      ? normal.filter((c) => nowNos!.has(c.no))
+    const nowComments = nowIds
+      ? filterNowComments(normal, nowIds)
       : isSavedLiveId(this.extractVideoId(v.uri) ?? '')
         ? normal
         : [...normal].sort((a, b) => b.no - a.no).slice(0, 1000);

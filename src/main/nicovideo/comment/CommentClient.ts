@@ -297,7 +297,8 @@ export class CommentClient {
       log.verbose(`Comment API dump enabled: ${debugDumpPath}`);
     }
 
-    // スレッドごとの重複排除 Map (key: `${threadId}:${no}`)
+    // スレッドごとの重複排除 Map (key: `${threadId}:${fork}:${no}`)。
+    // main / owner / easy は同じスレッドIDで番号が別々に振られるため、fork も含める
     const seen = new Map<string, NNDDREComment>();
     // maxTotalCount 到達で全スレッドの取得を打ち切るためのフラグ
     let reachedLimit = false;
@@ -389,7 +390,7 @@ export class CommentClient {
         const fork = threads[0]?.fork ?? target.fork;
 
         for (const c of batch) {
-          const key = `${threadId}:${c.no}`;
+          const key = `${threadId}:${fork}:${c.no}`;
           if (!seen.has(key)) {
             seen.set(key, this.toNNDDREComment(c, threadId, fork));
           }
@@ -420,7 +421,7 @@ export class CommentClient {
           ? Math.floor(new Date(earliest.postedAt).getTime() / 1000)
           : lastTime - 1;
 
-        // 取得済みの区間まで遡った。重複分は呼び出し側で (thread, no) 照合して除く
+        // 取得済みの区間まで遡った。重複分は呼び出し側で (thread, fork, no) 照合して除く
         if (options?.stopAtUnixSec && earliestSec <= options.stopAtUnixSec) {
           log.verbose(`thread=${target.id}: reached stopAt at round=${round}`);
           break;

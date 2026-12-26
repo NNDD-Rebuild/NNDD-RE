@@ -1,6 +1,7 @@
 import { ipcMain, BrowserWindow } from 'electron';
 import { IpcChannel } from '@shared/types';
 import type { NgListItem, NNDDREComment, PostVideoCommentRequest, WatchPageInfo } from '@shared/types';
+import type { NowCommentId } from '@shared/utils/nowComment';
 import { getConfigStore } from '../../config/ConfigStore';
 import { WatchInfoHandler, CommentClient, CommentXmlReader, CommentDiffUpdater, NicoContext } from '../../nicovideo';
 import { mergeNgWithServer, pullNgFromServer, pushNgAdd, pushNgRemove } from '../../nicovideo/ng/NgServerSync';
@@ -143,7 +144,7 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
     const fsmod = require('node:fs') as typeof import('node:fs');
     if (!fsmod.existsSync(filePath)) return [];
     try {
-      return JSON.parse(fsmod.readFileSync(filePath, 'utf-8')) as number[];
+      return JSON.parse(fsmod.readFileSync(filePath, 'utf-8')) as NowCommentId[];
     } catch {
       return [];
     }
