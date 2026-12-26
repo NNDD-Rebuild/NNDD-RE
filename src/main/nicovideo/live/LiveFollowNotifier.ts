@@ -15,15 +15,17 @@ const MAX_INDIVIDUAL = 5;
 const MAX_PAGES = 2;
 /** 確認間隔の下限 (分) */
 const MIN_INTERVAL_MIN = 1;
+/** 確認間隔の上限 (分) */
+const MAX_INTERVAL_MIN = 1440;
 
 /**
  * フォロー中の放送者の番組が始まったら OS 通知を出す。
- * フォロー中 (放送中) の一覧を定期的に取得し、前回なかった番組を新しく始まったものとみなす。
+ * フォロー中 (放送中) の一覧を定期的に取得し、まだ見ていない番組を新しく始まったものとみなす。
  * 通知をクリックするとその番組を生放送プレイヤーで開く。
  */
 export class LiveFollowNotifier {
   private timer: NodeJS.Timeout | null = null;
-  /** アカウントごとの、前回確認したときの放送中の番組ID。無いアカウントは未取得 (最初の取得は通知しない) */
+  /** アカウントごとの、これまでに見た番組ID (一覧から一時的に消えて戻った番組を、もう一度通知しない)。無いアカウントは未取得 (最初の取得は通知しない) */
   private seen = new Map<string, Set<string>>();
   private running = false;
 
@@ -32,7 +34,7 @@ export class LiveFollowNotifier {
     this.stop();
     const cfg = getConfigStore().get('live');
     if (!cfg?.followNotify) return;
-    const intervalMin = Math.max(MIN_INTERVAL_MIN, Number(cfg.followNotifyIntervalMin) || 5);
+    const intervalMin = Math.min(MAX_INTERVAL_MIN, Math.max(MIN_INTERVAL_MIN, Number(cfg.followNotifyIntervalMin) || 5));
     log.info(`live follow notifier started (interval=${intervalMin}min)`);
     this.timer = setInterval(() => void this.tick(), intervalMin * 60_000);
     void this.tick();
@@ -70,12 +72,13 @@ export class LiveFollowNotifier {
       const programs = await this.fetchOnAir();
       // 取得中に切り替わっていたら、取れた一覧は前のアカウントのものなので捨てる
       if (AccountManager.key !== account) return;
-      const current = new Set(programs.map((p) => p.programId));
-      const prev = this.seen.get(account);
-      this.seen.set(account, current);
-      if (prev === undefined) return;
-
-      const started = programs.filter((p) => !prev.has(p.programId));
+      const seen = this.seen.get(account);
+      if (seen === undefined) {
+        this.seen.set(account, new Set(programs.map((p) => p.programId)));
+        return;
+      }
+      const started = programs.filter((p) => !seen.has(p.programId));
+      for (const p of started) seen.add(p.programId);
       if (started.length === 0) return;
       log.info(`follow programs started: ${started.map((p) => p.programId).join(',')}`);
       if (!Notification.isSupported()) return;
