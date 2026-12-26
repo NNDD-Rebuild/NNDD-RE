@@ -13,6 +13,7 @@ interface InitData {
   comments: NNDDREComment[];
   localCommentXmlPath?: string;
   ichibaHtmlPath?: string;
+  viewerId?: string;
 }
 
 type Tab = 'comments' | 'pastComments';
@@ -32,6 +33,7 @@ export default function CommentApp(): JSX.Element {
   const { ngList, addNg: handleAddNg, removeNg: handleRemoveNg } = useNgList();
   const [tab, setTab] = useState<Tab>('comments');
   const [localXmlPath, setLocalXmlPath] = useState<string | undefined>(undefined);
+  const [viewerId, setViewerId] = useState<string | undefined>(undefined);
   const [ichibaHtmlPath, setIchibaHtmlPath] = useState<string | undefined>(undefined);
 
   // 過去コメント
@@ -39,6 +41,8 @@ export default function CommentApp(): JSX.Element {
   const localDateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const localTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const [pastComments, setPastComments] = useState<NNDDREComment[]>([]);
+  /** プレイヤーに描画させる過去コメント。一覧は少しずつ増やすが、こちらは最初から全件を入れて 1 回だけ送る */
+  const [pastForPlayer, setPastForPlayer] = useState<NNDDREComment[]>([]);
   const [pastDateFrom, setPastDateFrom] = useState('');
   const [pastTimeFrom, setPastTimeFrom] = useState('00:00');
   const [pastDate, setPastDate] = useState(localDateStr);
@@ -80,8 +84,10 @@ export default function CommentApp(): JSX.Element {
         setComments(data.comments.map(ensureCommandResolved));
         setLocalXmlPath(data.localCommentXmlPath);
         setIchibaHtmlPath(data.ichibaHtmlPath);
+        setViewerId(data.viewerId);
         setCurrentTimeSec(0);
         setPastComments([]);
+        setPastForPlayer([]);
         setPastError(null);
         setPastLoading(false);
         setPastProgressMsg(null);
@@ -123,12 +129,12 @@ export default function CommentApp(): JSX.Element {
   useEffect(() => {
     const prev = prevTabRef.current;
     prevTabRef.current = tab;
-    if (tab === 'pastComments' && pastComments.length > 0) {
-      window.nndd.send(IpcChannel.COMMENT_WINDOW_PAST_PUSH, pastComments);
+    if (tab === 'pastComments' && pastForPlayer.length > 0) {
+      window.nndd.send(IpcChannel.COMMENT_WINDOW_PAST_PUSH, pastForPlayer);
     } else if (prev === 'pastComments' && tab !== 'pastComments') {
       window.nndd.send(IpcChannel.COMMENT_WINDOW_PAST_PUSH, null);
     }
-  }, [tab, pastComments]);
+  }, [tab, pastForPlayer]);
 
   const handleSeek = useCallback((timeSec: number): void => {
     window.nndd.send(IpcChannel.COMMENT_WINDOW_SEEK, timeSec);
@@ -168,10 +174,11 @@ export default function CommentApp(): JSX.Element {
 
   /**
    * 取得済みコメントを CHUNK_SIZE ずつ非同期で state に積み込む (大量データの表示用)。
-   * プレイヤー側への描画用のプッシュは、タブと pastComments を見る上の effect が行う。
+   * プレイヤー側への描画用のプッシュは、タブと pastForPlayer を見る上の effect が行う。
    */
   const loadPastCommentsChunked = useCallback((cs: NNDDREComment[], seq: number): void => {
     const resolved = cs.map(ensureCommandResolved);
+    setPastForPlayer(resolved);
 
     if (resolved.length <= CHUNK_SIZE) {
       setPastComments(resolved);
@@ -304,6 +311,7 @@ export default function CommentApp(): JSX.Element {
           <CommentList
             comments={comments}
             ngList={ngList}
+            myUserId={viewerId}
             onSeek={handleSeek}
             currentTimeMs={currentTimeSec * 1000}
             onAddNg={handleAddNg}
@@ -403,6 +411,7 @@ export default function CommentApp(): JSX.Element {
                 <CommentList
                   comments={pastComments}
                   ngList={ngList}
+                  myUserId={viewerId}
                   onSeek={handleSeek}
                   currentTimeMs={currentTimeSec * 1000}
                   onAddNg={handleAddNg}

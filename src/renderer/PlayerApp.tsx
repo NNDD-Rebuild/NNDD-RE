@@ -249,10 +249,6 @@ export default function PlayerApp(): JSX.Element {
   const isWebPlayer = (globalThis as { __NNDD_WEB__?: boolean }).__NNDD_WEB__ === true;
   /** スマホ (タッチデバイス) のブラウザ版: 操作バーは常時表示せず一定時間で消す */
   const isMobileTouch = isWebPlayer && typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
-  const [commentWindowAutoOpen] = useConfig<boolean>(
-    'player.commentWindowAutoOpen',
-    false
-  );
   const [controlUiSize] = useConfig<'small' | 'normal' | 'large'>('player.controlUiSize', 'normal');
   const controlZoom = controlUiSize === 'large' ? 1.5 : controlUiSize === 'normal' ? 1.3 : 1;
 
@@ -974,7 +970,7 @@ export default function PlayerApp(): JSX.Element {
     src,
     audioOnly,
     commentListDisplay,
-    commentWindowAutoOpen,
+    viewerId,
     isWebPlayer
   });
 

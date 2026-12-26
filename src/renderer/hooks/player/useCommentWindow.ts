@@ -25,7 +25,7 @@ export function useCommentWindow({
   src,
   audioOnly,
   commentListDisplay,
-  commentWindowAutoOpen,
+  viewerId,
   isWebPlayer
 }: {
   comments: NNDDREComment[];
@@ -39,7 +39,8 @@ export function useCommentWindow({
   src: string;
   audioOnly: boolean;
   commentListDisplay: 'tab' | 'window';
-  commentWindowAutoOpen: boolean;
+  /** ログイン中の自分のユーザーID (自分のコメントを強調するため) */
+  viewerId: string | undefined;
   isWebPlayer: boolean;
 }): () => void {
   // 値は参照していないが、オープン成功時の再描画を元の実装どおり維持するため残している
@@ -93,7 +94,15 @@ export function useCommentWindow({
     localIchibaHtmlPathRef.current = localIchibaHtmlPath;
   }, [localIchibaHtmlPath]);
 
+  const viewerIdRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    viewerIdRef.current = viewerId;
+  }, [viewerId]);
+
+  /** このプレイヤーで一度でも開いたか */
+  const openedOnceRef = useRef(false);
   const openCommentWindow = useCallback((): void => {
+    openedOnceRef.current = true;
     const info = playInfoRef.current;
     window.nndd
       .invoke(IpcChannel.COMMENT_WINDOW_OPEN, {
@@ -101,7 +110,8 @@ export function useCommentWindow({
         title: info?.title ?? '',
         comments: commentsRef.current,
         localCommentXmlPath: localCommentXmlPathRef.current,
-        ichibaHtmlPath: localIchibaHtmlPathRef.current
+        ichibaHtmlPath: localIchibaHtmlPathRef.current,
+        viewerId: viewerIdRef.current
       })
       .then(() => setCommentWindowOpen(true))
       .catch(() => {});
@@ -117,10 +127,20 @@ export function useCommentWindow({
     }
     if (autoOpenDoneRef.current) return;
     autoOpenDoneRef.current = true;
-    if (commentListDisplay === 'window' && !audioOnly && !isWebPlayer) {
+    if (commentListDisplay !== 'window' || audioOnly || isWebPlayer) return;
+    if (!openedOnceRef.current) {
       openCommentWindow();
+      return;
     }
-  }, [loading, src, commentListDisplay, commentWindowAutoOpen, openCommentWindow, audioOnly]);
+    // 開いたあとユーザーが閉じていたら、次の動画では開き直さない (閉じると main がこの設定を false にする)
+    const info = playInfoRef.current;
+    window.nndd
+      .invoke<boolean>(IpcChannel.CONFIG_GET, 'player.commentWindowAutoOpen')
+      .then((stillOpen) => {
+        if (stillOpen && playInfoRef.current === info) openCommentWindow();
+      })
+      .catch(() => {});
+  }, [loading, src, commentListDisplay, openCommentWindow, audioOnly]);
 
   return openCommentWindow;
 }

@@ -6,7 +6,7 @@ import { getConfigStore } from '../../config/ConfigStore';
 import { WatchInfoHandler, CommentClient, CommentXmlReader, CommentDiffUpdater, NicoContext } from '../../nicovideo';
 import { mergeNgWithServer, pullNgFromServer, pushNgAdd, pushNgRemove } from '../../nicovideo/ng/NgServerSync';
 import { PlayerManager } from '../../player/PlayerManager';
-import { CommentWindowManager } from '../../player/CommentWindowManager';
+import { CommentWindowManager, type CommentWindowInitData } from '../../player/CommentWindowManager';
 import { AccountManager } from '../../nicovideo/auth/AccountManager';
 import { createLogger } from '../../util/Logger';
 import { runExclusive } from '../../util/KeyedMutex';
@@ -205,7 +205,7 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
     IpcChannel.COMMENT_WINDOW_OPEN,
     (
       event,
-      data: { videoId: string; title: string; comments: NNDDREComment[]; localCommentXmlPath?: string; ichibaHtmlPath?: string }
+      data: CommentWindowInitData
     ) => {
       const playerWin = BrowserWindow.fromWebContents(event.sender);
       if (!playerWin) return;

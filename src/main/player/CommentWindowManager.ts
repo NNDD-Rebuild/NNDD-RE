@@ -19,6 +19,8 @@ export interface CommentWindowInitData {
   localCommentXmlPath?: string;
   /** ニコニコ市場情報HTMLパス (旧NNDDファイル) */
   ichibaHtmlPath?: string;
+  /** ログイン中の自分のユーザーID */
+  viewerId?: string;
 }
 
 /**
