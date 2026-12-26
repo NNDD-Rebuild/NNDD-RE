@@ -71,8 +71,6 @@ const ANIME_KINDS: { value: LiveAnimeParams['kind']; label: string }[] = [
   { value: 'tokuban', label: '声優特番' }
 ];
 
-/** カテゴリ別一覧の 1 ページの件数 (API 側で固定) */
-const RECENT_PAGE_SIZE = 70;
 
 /** 今日の日付 (YYYY-MM-DD、input[type=date] 用) */
 function todayInput(): string {
@@ -343,6 +341,8 @@ export function LiveView(): JSX.Element {
 
   const [programs, setPrograms] = useState<LiveProgramSummary[]>([]);
   const [total, setTotal] = useState(0);
+  /** 「もっと見る」で続きを取得する位置。続きが無ければ null */
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -403,7 +403,8 @@ export function LiveView(): JSX.Element {
           const params: LiveRecentParams = {
             category: f.recentCategory,
             sortOrder: f.recentSort,
-            page: Math.floor(offset / RECENT_PAGE_SIZE)
+            // カテゴリ別の offset は件数ではなくページ番号
+            page: offset
           };
           return window.nndd.invoke<LiveProgramListResult>(IpcChannel.LIVE_RECENT, params);
         }
@@ -433,10 +434,17 @@ export function LiveView(): JSX.Element {
         if (!r) {
           setPrograms([]);
           setTotal(0);
+          setNextOffset(null);
           return;
         }
-        setPrograms((prev) => (append ? [...prev, ...r.programs] : r.programs));
+        // 読み込む間に一覧の並びがずれると、前のページの番組がもう一度返ってくる
+        setPrograms((prev) => {
+          if (!append) return r.programs;
+          const shownIds = new Set(prev.map((p) => p.programId));
+          return [...prev, ...r.programs.filter((p) => !shownIds.has(p.programId))];
+        });
         setTotal(r.total);
+        setNextOffset(r.nextOffset ?? null);
         if (autoOpenSingle && r.programs.length === 1) {
           setOpenError('');
           openPlayer(r.programs[0].programId).catch((e) => setOpenError(errorText(e)));
@@ -444,7 +452,10 @@ export function LiveView(): JSX.Element {
       } catch (e) {
         if (seq !== loadSeqRef.current) return;
         setError(errorText(e));
-        if (!append) setPrograms([]);
+        if (!append) {
+          setPrograms([]);
+          setNextOffset(null);
+        }
       } finally {
         if (seq === loadSeqRef.current) setLoading(false);
       }
@@ -672,18 +683,12 @@ export function LiveView(): JSX.Element {
     [shown, isRanking]
   );
   const canLoadMore =
-    !isRanking &&
-    subTab !== 'timeshift' &&
-    subTab !== 'recordReservations' &&
-    subTab !== 'search' &&
-    // アニメ生放送はページから一度に全件読むので続きは無い
-    subTab !== 'anime' &&
-    // 放送予定はページの埋め込みデータから一度に全件読むので続きは無い
-    subTab !== 'followReserved' &&
-    programs.length < total &&
-    !loading;
-  const loadMore = useCallback(() => void load(subTab, null, true, programs.length), [load, subTab, programs.length]);
-  const onNearEnd = canLoadMore ? loadMore : undefined;
+    (subTab === 'followOnair' || subTab === 'recent') && nextOffset !== null && programs.length < total && !loading;
+  const loadMore = useCallback(() => {
+    if (nextOffset !== null) void load(subTab, null, true, nextOffset);
+  }, [load, subTab, nextOffset]);
+  // 失敗したときは自動では読み込まない (失敗するたびに繰り返すため)。ボタンでやり直せる
+  const onNearEnd = canLoadMore && !error ? loadMore : undefined;
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -989,7 +994,7 @@ export function LiveView(): JSX.Element {
         {canLoadMore && (
           <div className="mt-3 text-center">
             <button
-              onClick={() => void load(subTab, null, true, programs.length)}
+              onClick={loadMore}
               className="px-4 py-1 text-xs rounded border border-nndd-border hover:bg-nndd-border"
             >
               もっと見る ({programs.length} / {total})

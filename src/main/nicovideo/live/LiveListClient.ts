@@ -111,7 +111,12 @@ export async function fetchFollowingPrograms(
   const visible = raw.filter((p) => !isJikkyoGateProgram(p));
   const programs = visible.map(fromFollowApiProgram);
   const total = num(json.data?.total);
-  return { programs, total: total === undefined ? programs.length : total - (raw.length - visible.length) };
+  const next = offset + raw.length;
+  return {
+    programs,
+    total: total === undefined ? programs.length : total - (raw.length - visible.length),
+    nextOffset: raw.length > 0 && total !== undefined && next < total ? next : undefined
+  };
 }
 
 async function fetchFollowingComingSoon(): Promise<LiveProgramListResult> {
@@ -339,5 +344,9 @@ export async function fetchRecentPrograms(params: LiveRecentParams): Promise<Liv
       timeshiftPlayable: typeof p.timeshift?.isPlayable === 'boolean' ? p.timeshift.isPlayable : undefined
     })
   );
-  return { programs, total: num(json.meta?.totalCount) ?? programs.length };
+  return {
+    programs,
+    total: num(json.meta?.totalCount) ?? programs.length,
+    nextOffset: programs.length > 0 ? params.page + 1 : undefined
+  };
 }

@@ -50,10 +50,11 @@ export class LiveFollowNotifier {
   private async fetchOnAir(): Promise<LiveProgramSummary[]> {
     const first = await fetchFollowingPrograms('onair', 0);
     const programs = [...first.programs];
-    for (let page = 1; page < MAX_PAGES && programs.length < first.total; page++) {
-      const next = await fetchFollowingPrograms('onair', programs.length);
-      if (next.programs.length === 0) break;
+    let nextOffset = first.nextOffset;
+    for (let page = 1; page < MAX_PAGES && nextOffset !== undefined; page++) {
+      const next = await fetchFollowingPrograms('onair', nextOffset);
       programs.push(...next.programs);
+      nextOffset = next.nextOffset;
     }
     return programs;
   }

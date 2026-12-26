@@ -248,7 +248,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 - **NDGR の過去コメント**: `backward.segment.uri` の応答は `PackedSegment` 単体 (長さプレフィックス無し)。`next.uri` を辿ると更に古い区間。1ページ約570件
 - **HLS の署名Cookie**: `stream.cookies` は CloudFront 署名Cookieがパス別 (playlists / segments/video / segments/audio / keys) に複数来る。URL のパスに合うものだけ送らないと 403。hls.js は withCredentials 無しで取得するため、Chromium の Cookie ストアに入れても送られない → webRequest でヘッダーに付ける
 - **番組検索** (`api.cas.nicovideo.jp/v2/search/programs.json`): `X-Frontend-Id: 9` ヘッダー必須、`searchWord` 必須 (空は不可)、`searchTargets` は `keyword` のみ、`limit` は 20 が上限 (超えると `invalid limit`)
-- **フォロー中**: 放送中は `/front/api/pages/follow/v1/programs?status=onair`。放送予定はこの API では取れず、`/follow` ページの embedded-data (`followedPrograms.comingsoonProgramListState`) から読む
+- **フォロー中**: 放送中は `/front/api/pages/follow/v1/programs?status=onair`。放送予定はこの API では取れず、`/follow` ページの embedded-data (`followedPrograms.comingsoonProgramListState`) から読む。視聴ページの無い「ニコニコ実況」の枠を除いて返すため、続きの取得には件数ではなく `LiveProgramListResult.nextOffset` を使う
 - **ランキング**: 専用 API は無く、`/ranking?type=onair|comingsoon|closed` (closed は `select_date=YYYYMMDD`) の embedded-data から読む
 - **カテゴリ別**: `/front/api/pages/recent/v1/programs?tab=…&offset=…&sortOrder=…`。`offset` は件数ではなくページ番号 (1ページ70件)
 - **アニメ生放送** (`LiveAnimeClient.ts`、生放送タブの「アニメ」): 専用 API は無く、`anime.nicovideo.jp/live/` の HTML にある `<script id="tktk-module">` の `window.TKTK['live_reserved' | 'live_past' (+ `_regular` / `_ikkyo` / `_tokuban`)]` から読む。ページは放送予定 (`/live/`, `reserved-*.html`) と見逃し配信 (`past*.html`) に分かれる。項目は `s("…")` / `n('…')` / `b('…')` / `d_s('…')` (JST) の呼び出しの並びで、リモートの JS は実行せず正規表現で読む。見逃し配信の項目には開始時刻が無く、`timeshiftExpired` (視聴期限) と視聴数・コメント数だけ付く。未ログインでも全件読める。会員種別: 一覧データにプレミアムのフラグは無く、「【ニコニコプレミアム限定】」はタイトルの文字列で判断している。サイトの案内では、プレミアム会員は見逃し配信を事前予約なしで視聴でき、一般会員はタイムシフト予約が必要。プレミアム判定は nvapi `/v1/users/me` の `isPremium` を優先し、取れなければ `window.TKTK.user` を見る (ログイン中の `TKTK.user` の形式は未確認)
@@ -321,7 +321,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 #### タイムシフト予約と通知
 
 - 番組一覧の各カードに「TS予約」、タイムシフト予約一覧に「予約解除」のボタンがある。予約は `POST /api/v2/programs/{id}/timeshift/reservation` (視聴開始はしない)、解除は `DELETE /api/v2/timeshift/reservations?programIds=lv…` (いずれも live2.nicovideo.jp)。エラーコードは `LiveWatchPage.ts` の `TIMESHIFT_ERROR_MESSAGES` で日本語の文面にする
-- フォロー中の放送者の番組開始通知 (`LiveFollowNotifier.ts`): 設定 > 生放送 > 通知で ON にすると、フォロー中 (放送中) の一覧を指定間隔で取得し、前回なかった番組を OS 通知する。最初の取得と未ログイン中は通知しない。一覧は先頭から 2 ページ分 (2 回目は取得済みの件数を `offset` に指定) まで見る。2 ページ目までで取りきれない分は見えない。どちらかの取得に失敗した回は前回の状態を保ち、通知しない。通知クリックで生放送プレイヤーを開く
+- フォロー中の放送者の番組開始通知 (`LiveFollowNotifier.ts`): 設定 > 生放送 > 通知で ON にすると、フォロー中 (放送中) の一覧を指定間隔で取得し、前回なかった番組を OS 通知する。最初の取得と未ログイン中は通知しない。一覧は先頭から 2 ページ分 (2 回目は 1 回目の `nextOffset` を指定) まで見る。2 ページ目までで取りきれない分は見えない。どちらかの取得に失敗した回は前回の状態を保ち、通知しない。通知クリックで生放送プレイヤーを開く
 
 #### NCV 連携 (起動)
 

@@ -282,6 +282,11 @@ export interface LiveProgramSummary {
 export interface LiveProgramListResult {
   programs: LiveProgramSummary[];
   total: number;
+  /**
+   * 続きを取得するときに渡す位置。続きが無いか、続きを読めない一覧では undefined。
+   * 再生できない番組を除いているため、programs の件数からは計算できない
+   */
+  nextOffset?: number;
 }
 
 /** 番組検索の1ページの件数 */
