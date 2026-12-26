@@ -124,7 +124,7 @@ export function useNicowari({
     const onTime = (): void => {
       const nowMs = video.currentTime * 1000;
       for (const c of cmComments) {
-        if (triggered.has(c.no) || nowMs < c.vposMs) continue;
+        if (triggered.has(c.no) || nowMs < c.vposMs || nowMs - c.vposMs > TRIGGER_WINDOW_MS) continue;
         triggered.add(c.no);
         const text = c.text ?? '';
         const id = text.match(/(nm\d+)/i)?.[1];

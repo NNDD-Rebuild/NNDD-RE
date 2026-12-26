@@ -92,16 +92,23 @@ export function matchesNg(
   return false;
 }
 
+/** 連投スパムのユーザーのコメントか (その動画の投稿者でもある場合、投稿者コメントは残す) */
+export function isSpamComment(c: { userId: string; fork?: string }, spamUserIds: Set<string> | null): boolean {
+  return !!spamUserIds?.has(c.userId) && c.fork !== 'owner' && c.fork !== '1';
+}
+
 const SPAM_WINDOW_MS = 10_000;
 const SPAM_THRESHOLD = 5;
 
 /**
  * strong モード用: 同一ユーザーが SPAM_WINDOW_MS 以内に SPAM_THRESHOLD 件以上
  * 投稿している場合、そのユーザーの全コメントを連投スパムとして扱う。
+ * 投稿者コメント (字幕など) と、誰のものか分からないコメントは対象にしない。
  */
-export function detectSpamUsers(comments: readonly { userId: string; vposMs: number }[]): Set<string> {
+export function detectSpamUsers(comments: readonly { userId: string; vposMs: number; fork?: string }[]): Set<string> {
   const byUser = new Map<string, number[]>();
   for (const c of comments) {
+    if (!c.userId || c.fork === 'owner' || c.fork === '1') continue;
     let arr = byUser.get(c.userId);
     if (!arr) {
       arr = [];

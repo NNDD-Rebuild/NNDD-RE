@@ -58,9 +58,11 @@ export function useCommentRenderSettings({
     const base = showPastComments
       ? limitSimultaneousComments(pastComments, pastCommentMaxCount)
       : comments;
-    // owner コマンドコメント (@ジャンプ / ＠デフォルト / ＠CM / ニワン語 等) は画面に流さない
+    // 投稿者の命令コメント (@ジャンプ / ＠デフォルト / ＠CM / ニワン語 等) は画面に流さない (視聴者の「@CM…」などは普通のコメント)
     // ＠デフォルト の既定色は本編の投稿者コメントから集めて適用する
-    const filtered = base.filter((c) => !isNicoScriptText(c.text ?? ''));
+    const filtered = base.filter(
+      (c) => !((c.fork === 'owner' || c.fork === '1') && isNicoScriptText(c.text ?? ''))
+    );
     const replaced = ngUpEnabled
       ? filtered.map((c) => (c.ngUpText !== undefined ? { ...c, text: c.ngUpText } : c))
       : filtered;

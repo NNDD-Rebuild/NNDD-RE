@@ -2,7 +2,7 @@ import NiconiComments from '@xpadev-net/niconicomments';
 import type { BaseConfig, FormattedComment } from '@xpadev-net/niconicomments';
 import type { NNDDREComment, NgListItem } from '@shared/types';
 import { COMMENT_FONT_FAMILY } from '@shared/constants';
-import { compileNgList, detectSpamUsers, matchesNg, type CompiledNg } from '@shared/utils/ngMatch';
+import { compileNgList, detectSpamUsers, isSpamComment, matchesNg, type CompiledNg } from '@shared/utils/ngMatch';
 
 /**
  * ニコニココメント描画エンジン。
@@ -648,7 +648,7 @@ export class CommentRenderer {
     const spamUserIds = strength === 'strong' ? detectSpamUsers(comments) : null;
     return comments.filter((c) => {
       if (!c.isShow) return false;
-      if (spamUserIds?.has(c.userId)) return false;
+      if (isSpamComment(c, spamUserIds)) return false;
       return !matchesNg(c, compiledNg, strength, this.config.permitOnly ?? false);
     });
   }

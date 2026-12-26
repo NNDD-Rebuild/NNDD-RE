@@ -7,7 +7,7 @@ import {
 } from 'react';
 import type { NNDDREComment, NgListItem } from '@shared/types';
 import { NgListItemType, IpcChannel } from '@shared/types';
-import { compileNgList, detectSpamUsers, matchesNg } from '@shared/utils/ngMatch';
+import { compileNgList, detectSpamUsers, isSpamComment, matchesNg } from '@shared/utils/ngMatch';
 import { mylistUrl, watchUrl } from '@shared/utils/nicoUrl';
 import { NgListDialog } from './NgListDialog';
 import { useConfig } from '../../hooks/useConfig';
@@ -277,7 +277,7 @@ export function CommentList({
   );
   const isNgComment = useCallback(
     (c: NNDDREComment) =>
-      !c.isShow || !!spamUserIds?.has(c.userId) || matchesNg(c, compiledNg, ngStrength, permitOnly),
+      !c.isShow || isSpamComment(c, spamUserIds) || matchesNg(c, compiledNg, ngStrength, permitOnly),
     [spamUserIds, compiledNg, ngStrength, permitOnly]
   );
 
