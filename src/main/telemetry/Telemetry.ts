@@ -144,7 +144,7 @@ const RENDERER_TABS = new Set([
   'ranking', 'search', 'follow', 'live', 'mylist', 'download', 'library', 'history', 'stats', 'settings'
 ]);
 const RENDERER_SUBTABS = new Set([
-  'general', 'nico', 'library', 'schedule', 'player', 'live', 'ng', 'tools', 'connection',
+  'general', 'nico', 'download', 'library', 'player', 'live', 'ng', 'tools', 'connection',
   'log', 'update', 'backup', 'debug'
 ]);
 
