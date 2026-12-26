@@ -39,7 +39,7 @@ const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 export function findColorToken(mail: string): string | null {
   for (const raw of mail.split(/\s+/)) {
     const t = raw.toLowerCase();
-    if (StandardColors[t] !== undefined || PremiumColors[t] !== undefined || HEX_COLOR_RE.test(t)) return t;
+    if (Object.hasOwn(StandardColors, t) || Object.hasOwn(PremiumColors, t) || HEX_COLOR_RE.test(t)) return t;
   }
   return null;
 }

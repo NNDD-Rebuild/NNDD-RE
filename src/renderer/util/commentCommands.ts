@@ -42,10 +42,10 @@ export function parseCommentCommand(
     else if (t === 'big') size = CommentSize.BIG;
     else if (t === 'medium') size = CommentSize.MEDIUM;
     else if (t === 'small') size = CommentSize.SMALL;
-    else if (StandardColors[t] !== undefined) {
+    else if (Object.hasOwn(StandardColors, t)) {
       fillColor = StandardColors[t];
       hasNamedColor = true;
-    } else if (isPremium && PremiumColors[t] !== undefined) {
+    } else if (isPremium && Object.hasOwn(PremiumColors, t)) {
       fillColor = PremiumColors[t];
       hasNamedColor = true;
     } else if (/^#[0-9a-f]{6}$/i.test(t)) {

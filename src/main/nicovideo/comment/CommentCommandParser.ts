@@ -61,11 +61,12 @@ export class CommentCommandParser {
       else if (t === 'big') size = CommentSize.BIG;
       else if (t === 'medium') size = CommentSize.MEDIUM;
       else if (t === 'small') size = CommentSize.SMALL;
-      // 命名色 → 常に fill に使用
-      else if (StandardColors[t] !== undefined) {
+      // 命名色 → 常に fill に使用。
+      // コメントは他人の入力なので、constructor などの継承プロパティを色と取り違えないよう hasOwn で見る
+      else if (Object.hasOwn(StandardColors, t)) {
         fillColor = StandardColors[t];
         hasNamedColor = true;
-      } else if (isPremium && PremiumColors[t] !== undefined) {
+      } else if (isPremium && Object.hasOwn(PremiumColors, t)) {
         fillColor = PremiumColors[t];
         hasNamedColor = true;
       }
