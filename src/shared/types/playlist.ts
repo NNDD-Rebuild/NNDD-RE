@@ -51,7 +51,7 @@ export interface NicoWatchHistoryItem {
 }
 
 /**
- * 自作プレイリスト (ローカル完結、サーバー同期なし)
+ * 自作プレイリスト。serverMylistId があれば、ニコニコ側のマイリストと同期する
  */
 export interface Playlist {
   id: number;

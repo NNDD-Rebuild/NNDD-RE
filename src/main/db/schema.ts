@@ -82,6 +82,9 @@ export const CREATE_TABLES = [
     watchSeconds REAL DEFAULT 0
   );`,
 
+  `CREATE INDEX IF NOT EXISTS history_video_idx ON history (videoId);`,
+  `CREATE INDEX IF NOT EXISTS history_watched_idx ON history (watchedAt);`,
+
   /* ダウンロードスケジュール */
   `CREATE TABLE IF NOT EXISTS schedule (
     id TEXT NOT NULL,
@@ -311,6 +314,7 @@ export const Q = {
   /** バックアップ用: 上限付きで全件相当を取得 */
   SELECT_HISTORY_ALL: `SELECT * FROM history ORDER BY watchedAt DESC LIMIT ?;`,
   SELECT_HISTORY_KEYS: `SELECT videoId, watchedAt FROM history;`,
+  SELECT_HISTORY_EXISTS: `SELECT 1 FROM history WHERE videoId = ? LIMIT 1;`,
   INSERT_HISTORY: `
     INSERT INTO history (videoId, title, thumbnailUrl, watchedAt, isLocal, watchSeconds)
     VALUES (?, ?, ?, ?, ?, ?);`,
@@ -375,7 +379,7 @@ export const Q = {
   DELETE_NG_UP: `DELETE FROM ng_up WHERE userId = ?;`,
   DELETE_ALL_NG_UP: `DELETE FROM ng_up;`,
 
-  // プレイリスト (完全ローカル)
+  // プレイリスト
   SELECT_PLAYLISTS: `SELECT * FROM playlist WHERE account = ? ORDER BY name;`,
   INSERT_PLAYLIST: `INSERT INTO playlist (account, name, createdAt, updatedAt) VALUES (?, ?, ?, ?);`,
   UPDATE_PLAYLIST_NAME: `UPDATE playlist SET name = ?, updatedAt = ? WHERE id = ?;`,
