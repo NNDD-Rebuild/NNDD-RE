@@ -129,14 +129,14 @@ export function DownloadSettings(): JSX.Element {
           disabled={ytDlpMissing && useNativeVideoDownloader}
           onChange={setUseNativeVideoDownloader}
           label="ネイティブHLSダウンロードを優先する"
-          hint="オフにすると常にyt-dlpを使用。失敗時は自動的にyt-dlpへフォールバック"
+          hint="オフにすると常にyt-dlpを使用。失敗したときにyt-dlpへ切り替わるのは、下の「mux実装」がffmpegの場合だけです"
         />
-        {ytDlpMissing && (
+        {ytDlpMissing && (!useNativeVideoDownloader || muxImplementation === 'ffmpeg') && (
           <WarningBanner
             variant={useNativeVideoDownloader ? 'warning' : 'error'}
             message={
               useNativeVideoDownloader
-                ? 'yt-dlpが見つかりません。通常はネイティブ実装で動作するためインストール必須ではありませんが、失敗時のフォールバックとして入れておくと安心です。'
+                ? 'yt-dlpが見つかりません。ネイティブHLSで失敗したときの切り替え先に使います。インストールは必須ではありません。'
                 : 'yt-dlpが見つかりません。このままではダウンロードができません。'
             }
             onOpenTools={() => setPendingSettingsTab('tools')}
