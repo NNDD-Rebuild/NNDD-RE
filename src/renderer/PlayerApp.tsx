@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { NNDDREComment, WatchPageInfo, DomandStreamCandidate, NicowariContent } from '@shared/types';
 import { IpcChannel, type AccountsState, type WatchAccessRestriction } from '@shared/types';
@@ -123,10 +123,11 @@ export default function PlayerApp(): JSX.Element {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   /** イベントリスナー内でstaleにならないようvideo stateをrefでも持つ */
   const videoElementRef = useRef<HTMLVideoElement | null>(null);
-  const setVideoWithRef = (el: HTMLVideoElement | null): void => {
+  // 描画のたびに新しい関数を渡すと、そのたびに ref が外れて付け直される
+  const setVideoWithRef = useCallback((el: HTMLVideoElement | null): void => {
     videoElementRef.current = el;
     setVideo(el);
-  };
+  }, []);
   const videoPlayerRef = useRef<VideoPlayerHandle>(null);
   const [pipActive, setPipActive] = useState(false);
   const [isLocal, setIsLocal] = useState(false);
