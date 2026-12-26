@@ -2,7 +2,7 @@ import type { MyList, MyListItem, NNDDREVideo } from '@shared/types';
 import { RssType } from '@shared/types';
 import { LibraryManager } from '../db/LibraryManager';
 import { DownloadManager } from './DownloadManager';
-import { fetchMylistLikeItems } from '../nicovideo/mylist/MylistFetcher';
+import { fetchAllMylistLikeItems } from '../nicovideo/mylist/MylistFetcher';
 import { SeriesClient } from '../nicovideo/series/SeriesClient';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
 import { createLogger } from '../util/Logger';
@@ -109,21 +109,7 @@ export class MyListAutoDownloader {
       return items;
     }
 
-    // 1 ページあたりの件数は種別ごとに違う (チャンネルはサイト側固定) ため、件数ではなく空ページと total で終了を判定する
-    const pageSize = 100;
-    const maxPages = 500;
-    const all: VideoRef[] = [];
-    const seen = new Set<string>();
-    for (let page = 1; page <= maxPages; page++) {
-      const { items, total } = await fetchMylistLikeItems(myList.myListUrl, myList.type, page, pageSize, false);
-      for (const it of items) {
-        if (seen.has(it.videoId)) continue;
-        seen.add(it.videoId);
-        all.push(it);
-      }
-      if (items.length === 0 || (total > 0 && all.length >= total)) break;
-    }
-    return all;
+    return fetchAllMylistLikeItems(myList.myListUrl, myList.type);
   }
 
   private countUnplayed(items: VideoRef[]): number {

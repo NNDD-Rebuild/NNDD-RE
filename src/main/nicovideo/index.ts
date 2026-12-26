@@ -30,7 +30,7 @@ export { CommentDiffUpdater } from './comment/CommentDiffUpdater';
 export { SearchClient } from './search/SearchClient';
 export type { SearchOptions } from './search/SearchClient';
 export { MyListClient } from './mylist/MyListClient';
-export { fetchMylistLikeItems, fetchMylistLikeName } from './mylist/MylistFetcher';
+export { fetchAllMylistLikeItems, fetchMylistLikeItems, fetchMylistLikeName } from './mylist/MylistFetcher';
 export { ChannelClient } from './channel/ChannelClient';
 export { RankingClient } from './ranking/RankingClient';
 export { ConnectionDiag } from './ConnectionDiag';

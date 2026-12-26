@@ -30,6 +30,25 @@ export async function fetchMylistLikeItems(
   }
 }
 
+/** 動画一覧を全ページ分取得する (サムネイルのキャッシュはしない)。SERIES は対象外 */
+export async function fetchAllMylistLikeItems(myListUrl: string, type: RssTypeValue): Promise<MyListItem[]> {
+  // 1 ページあたりの件数は種別ごとに違う (チャンネルはサイト側固定) ため、件数ではなく空ページと total で終了を判定する
+  const pageSize = 100;
+  const maxPages = 500;
+  const all: MyListItem[] = [];
+  const seen = new Set<string>();
+  for (let page = 1; page <= maxPages; page++) {
+    const { items, total } = await fetchMylistLikeItems(myListUrl, type, page, pageSize, false);
+    for (const it of items) {
+      if (seen.has(it.videoId)) continue;
+      seen.add(it.videoId);
+      all.push(it);
+    }
+    if (items.length === 0 || (total > 0 && all.length >= total)) break;
+  }
+  return all;
+}
+
 /**
  * myListUrl + type から表示名を取得する (追加フォームのプレビュー用)。
  */

@@ -9,6 +9,7 @@ import {
   SearchClient,
   MyListClient,
   RankingClient,
+  fetchAllMylistLikeItems,
   fetchMylistLikeItems,
   fetchMylistLikeName,
   type SearchOptions
@@ -132,8 +133,7 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
     async (_e, args: string | { url: string; type?: RssTypeValue }) => {
       const mylistUrl = typeof args === 'string' ? args : args.url;
       const type = typeof args === 'string' ? undefined : args.type;
-      const { items } = await fetchMylistLikeItems(mylistUrl, type ?? 'mylist', 1, 100);
-      return items;
+      return fetchAllMylistLikeItems(mylistUrl, type ?? 'mylist');
     }
   );
 
