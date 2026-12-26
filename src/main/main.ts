@@ -5,10 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
 import { LibraryManager } from './db/LibraryManager';
-import { getConfigStore } from './config/ConfigStore';
+import { getBrokenConfigPath, getConfigStore } from './config/ConfigStore';
+import { applyConfigToMain } from './config/applyConfig';
 import { registerIpcHandlers } from './ipc/registerIpc';
 import { shutdownHttpServer } from './ipc/handlers/http';
-import { createLogger, markSessionStart, setLogLevel } from './util/Logger';
+import { createLogger, markSessionStart } from './util/Logger';
 import { forwardRendererConsole } from './util/RendererConsole';
 import { guardWindowNavigation } from './util/ExternalLinkOpener';
 import { isHeadless } from './util/headless';
@@ -245,7 +246,7 @@ app.whenReady().then(async () => {
 
   // ライブラリ (DB) 初期化 — DB は常にデフォルト位置 (Documents/NNDD-RE/)
   const config = getConfigStore();
-  setLogLevel(config.get('logLevel'));
+  applyConfigToMain();
   library = LibraryManager.createDefault();
 
   // 動画保存先: libraryRoot 設定があればそこ、なければデフォルト (library/Downloads)
@@ -292,12 +293,9 @@ app.whenReady().then(async () => {
   // 旧単一アカウントからの移行・プロフィール更新 (ネットワーク待ちで起動を止めない)
   void AccountManager.initialize();
 
-  // 画像キャッシュ: 起動時にフォルダを確保 + 設定値を反映
+  // 画像キャッシュ: 起動時にフォルダを確保
   {
     const { ImageCache } = await import('./util/ImageCache');
-    const ic = config.get('imageCache');
-    ImageCache.setEnabled(ic.enabled);
-    ImageCache.setMaxSizeMb(ic.maxSizeMb);
     // フォルダを明示的に作成して常駐させる (lazy init に依存しない)
     fs.mkdirSync(ImageCache.cacheDir, { recursive: true });
     await ImageCache.init();
@@ -318,6 +316,19 @@ app.whenReady().then(async () => {
 
   // IPC 登録 (トレイ参照・メインウィンドウ参照・バックアップマネージャーを渡して連携)
   cmdApi = registerIpcHandlers(library, trayManager, () => mainWindow, ensureMainWindow, backupManager);
+
+  const brokenConfig = getBrokenConfigPath();
+  if (brokenConfig) log.error(`config file is not readable, using defaults. moved to: ${brokenConfig}`);
+  if (brokenConfig && mainWindow) {
+    void dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'NNDD-RE',
+      message: '設定ファイルを読み込めなかったため、初期設定で起動しました',
+      detail:
+        `元のファイルは、次の場所に残しています。\n${brokenConfig}\n\n` +
+        '保存先の変更やログインなどは、もう一度設定してください。ダウンロードした動画とライブラリの登録は、そのまま残っています。'
+    });
+  }
 
   if (videoDirError && mainWindow) {
     // 閉じられるまで待たない (起動処理を止めない)

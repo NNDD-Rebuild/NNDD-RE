@@ -42,7 +42,7 @@ npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生�
 | DL動画 | `~/Documents/NNDD-RE/library/Downloads/` |
 | 画像キャッシュ (サムネ・アイコン) | `userData/nndd-cache/image/` (画面にはローカル URL を渡すが、DB・バックアップには `imageOrigin.ts` の `toStorableImageUrl` で元の URL に戻して保存する) |
 | 映像ストリームキャッシュ | `userData/nndd-cache/movie/` (設定 `cacheRoot` 時は `<cacheRoot>/cache/movie/`) |
-| 設定 | `userData/nndd-config.json` (electron-store、`name: 'nndd-config'`) |
+| 設定 | `userData/nndd-config.json` (electron-store、`name: 'nndd-config'`)。起動時に、保存済みの設定に無い項目の既定値を補う (`fillConfigDefaults`)。JSON として読めなければ `nndd-config.<時刻>.broken.json` に退避し、既定値で起動して知らせる |
 | Cookie | `userData/accounts/<ユーザーID>.json` (tough-cookie、アカウント別。旧単一アカウント時代は `userData/cookies.json`) |
 | ログ | `userData/log/nndd.log` (超過分は `nndd.log.1` 〜 `.N` へローテート。N は設定の保持世代数、既定3) |
 
