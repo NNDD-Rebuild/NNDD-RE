@@ -565,7 +565,8 @@ export function MyListView(): JSX.Element {
   const syncSummary = (r: PlaylistSyncResult): string => {
     const parts = [`取り込み ${r.pulled} 件 / 送信 ${r.pushed} 件`];
     if (r.deletedLocal + r.deletedServer > 0) parts.push(`削除 ${r.deletedLocal + r.deletedServer} 件`);
-    if (r.failed > 0) parts.push(`反映失敗 ${r.failed} 件 (次回再試行)`);
+    if (r.limitReached) parts.push(`マイリストの登録上限のため ${r.failed} 件を反映できませんでした`);
+    else if (r.failed > 0) parts.push(`反映失敗 ${r.failed} 件 (次回再試行)`);
     return parts.join(' / ');
   };
 

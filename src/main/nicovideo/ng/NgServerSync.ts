@@ -3,7 +3,7 @@ import { NgListItemType } from '@shared/types';
 import type { NgSyncResult } from '@shared/types/ngSync';
 import { NicoEndpoint } from '@shared/constants';
 import { NicoContext } from '../NicoContext';
-import { NicoApiError } from '../NicoHttp';
+import { isLimitError } from '../NicoHttp';
 import { getMyUserId } from '../follow/FollowFeedClient';
 import { AccountManager } from '../auth/AccountManager';
 import { createLogger } from '../../util/Logger';
@@ -62,14 +62,6 @@ function fromServerNg(item: ServerNgItem): NgListItem | null {
 }
 
 const key = (item: { type: string; value: string }): string => `${item.type}\u0000${item.value}`;
-
-/**
- * 上限到達エラーか。実通信で、上限 (プレミアム会員で合計 400 件) に達した追加は HTTP 409 / errorCode `MAX_SETTINGS`。
- * 一般会員の上限値は未検証なので、MAX / LIMIT を含むものを上限とみなす
- */
-function isLimitError(e: unknown): boolean {
-  return e instanceof NicoApiError && /MAX|LIMIT/i.test(e.errorCode ?? '');
-}
 
 export class NgServerClient {
   static async list(): Promise<ServerNgItem[]> {
@@ -222,7 +214,7 @@ export async function mergeNgWithServer(
       deleteRetry.push(item);
     }
   }
-  // 上限の errorCode が未確認で isLimitError に掛からない場合に備え、連続で失敗したら打ち切る
+  // 上限 (プレミアム会員で合計 400 件。一般会員は未検証) の errorCode が isLimitError に掛からない場合に備え、連続で失敗したら打ち切る
   const MAX_CONSECUTIVE_PUSH_FAILURES = 3;
   let pushFailStreak = 0;
   for (const item of pushServer) {

@@ -280,7 +280,10 @@ export class MyListClient {
           itemId: i.itemId
         });
       }
-      if (items.length === 0 || out.length >= total) break;
+      if (out.length >= total) break;
+      if (items.length === 0) {
+        throw new Error(`マイリストの一部しか取得できませんでした (${out.length} / ${total} 件)`);
+      }
     }
     this.ownItemIdCache.set(mylistId, new Map(out.map((i) => [i.videoId, i.itemId])));
     return out;

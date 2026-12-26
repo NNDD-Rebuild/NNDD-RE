@@ -1,12 +1,24 @@
 import type { PlaylistItem } from '@shared/types';
 import type { PlaylistSyncResult } from '@shared/types/playlist';
 import { MyListClient } from './MyListClient';
+import { NicoApiError, isLimitError, isRateLimitError } from '../NicoHttp';
 import { createLogger } from '../../util/Logger';
 
 const log = createLogger('PlaylistServerSync');
 
 /** 削除の件数がこれ以上、かつ前回同期時点の半数を超えるとき、確認なしでは実行しない */
 const MASS_DELETE_MIN = 10;
+
+/** 追加がこの回数続けて失敗したら、残りは送らず次回に回す */
+const MAX_CONSECUTIVE_PUSH_FAILURES = 3;
+
+/**
+ * その動画だけの問題か (削除済み・登録済みなど)。ほかの動画は追加できるので、続けて起きても打ち切らない。
+ * 通信エラー・認証切れ・429・5xx は、残りを送っても同じように失敗する
+ */
+function isPerVideoError(e: unknown): boolean {
+  return e instanceof NicoApiError && [400, 404, 409, 422].includes(e.httpStatus);
+}
 
 /** 同期で使うプレイリスト側の入出力 (PlaylistDao の 1 プレイリスト分) */
 export interface LocalPlaylistStore {
@@ -85,13 +97,26 @@ export async function mergePlaylistWithServer(
       deleteRetry.push(...deleteServer.map((s) => s.videoId));
     }
   }
-  for (const l of pushServer) {
+  let pushFailStreak = 0;
+  for (const [idx, l] of pushServer.entries()) {
     try {
       await MyListClient.addItem(mylistId, l.videoId);
       finalServer.add(l.videoId);
       result.pushed++;
+      pushFailStreak = 0;
     } catch (e) {
       log.warn(`playlist sync: push failed (${l.videoId}):`, e);
+      const rest = pushServer.length - idx;
+      if (isLimitError(e)) {
+        result.limitReached = true;
+        result.failed += rest;
+        break;
+      }
+      if (!isPerVideoError(e) && (isRateLimitError(e) || ++pushFailStreak >= MAX_CONSECUTIVE_PUSH_FAILURES)) {
+        log.warn(`playlist sync: push stopped (${rest} items left)`);
+        result.failed += rest;
+        break;
+      }
       result.failed++;
     }
   }

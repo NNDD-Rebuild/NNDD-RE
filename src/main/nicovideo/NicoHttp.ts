@@ -24,6 +24,19 @@ export class NicoApiError extends Error {
   }
 }
 
+/** 429 (短時間に送りすぎ) か。時間を置けば通るので、登録数の上限とは区別する */
+export function isRateLimitError(e: unknown): boolean {
+  return e instanceof NicoApiError && e.httpStatus === 429;
+}
+
+/**
+ * 登録数の上限に達したエラーか。実通信で確認できているのは NG の HTTP 409 / errorCode `MAX_SETTINGS` のみ。
+ * ほかは未検証なので、errorCode に MAX / LIMIT を含むものを上限とみなす
+ */
+export function isLimitError(e: unknown): boolean {
+  return e instanceof NicoApiError && !isRateLimitError(e) && /MAX|LIMIT/i.test(e.errorCode ?? '');
+}
+
 /** !res.ok 時、bodyをJSONとして読み取れれば errorCode 等を含む NicoApiError を返す */
 async function buildApiError(url: string, res: Response, method = 'GET'): Promise<NicoApiError> {
   const text = await res.text().catch(() => '');

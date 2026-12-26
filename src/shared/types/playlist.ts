@@ -111,6 +111,8 @@ export interface PlaylistSyncResult {
   deletedServer: number;
   /** 反映できなかった件数 (次回の同期で再試行される) */
   failed: number;
+  /** ニコニコ側の登録数の上限に達し、残りを送れなかった */
+  limitReached?: boolean;
   /** 削除が大量で、確認なしでは実行しなかった (force: true で再実行すると削除を含めて同期する) */
   aborted?: 'massDelete';
 }
