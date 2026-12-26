@@ -3,7 +3,7 @@ import { LibraryManager } from '../db/LibraryManager';
 import { DownloadManager } from './DownloadManager';
 import { SeriesClient } from '../nicovideo/series/SeriesClient';
 import { createLogger } from '../util/Logger';
-import { extractBracketedVideoId } from '@shared/utils/videoId';
+import { extractVideoIdFromPath } from '@shared/utils/videoId';
 
 const log = createLogger('SeriesAutoDL');
 
@@ -35,7 +35,7 @@ export class SeriesAutoDownloader {
     const knownKeys = new Set(
       this.library.videoDao
         .list()
-        .map((v: NNDDREVideo) => extractBracketedVideoId(v.uri))
+        .map((v: NNDDREVideo) => extractVideoIdFromPath(v.uri))
         .filter(Boolean)
     );
 

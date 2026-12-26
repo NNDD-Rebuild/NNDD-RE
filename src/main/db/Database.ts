@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import path from 'node:path';
 import fs from 'node:fs';
 import { CREATE_TABLES, DB_SCHEMA_VERSION, Q } from './schema';
+import { extractVideoIdFromPath } from '@shared/utils/videoId';
 import { createLogger } from '../util/Logger';
 
 const log = createLogger('DB');
@@ -214,6 +215,30 @@ export class NnddDatabase {
       this.db.prepare(`UPDATE schedule SET activeSince = ? WHERE activeSince IS NULL;`).run(Date.now() / 1000);
       log.info('added schedule.activeSince column');
     }
+    // v20 → v21: フォルダ名の [sm9] などを動画のキーにしていた行を直す
+    if (Number(from) <= 20) this.fixVideoKeys();
+  }
+
+  /**
+   * 動画のキーを、ファイル名の ID から付け直す。正しいキーの行が既にあれば、誤っている方を消す。
+   * 同じフォルダの動画が 1 件にまとめられて消えた分は、次のスキャンで登録される
+   */
+  private fixVideoKeys(): void {
+    const rows = this.db.prepare(`SELECT id, key, uri FROM NNDDREVideo;`).all() as { id: number; key: string; uri: string }[];
+    const wrong = rows
+      .map((r) => ({ ...r, newKey: extractVideoIdFromPath(r.uri) ?? r.uri }))
+      .filter((r) => r.newKey !== r.key);
+    // 直す行どうしでキーが重ならないよう、先に一時的なキーへ移す
+    for (const r of wrong) this.db.prepare(`UPDATE NNDDREVideo SET key = ? WHERE id = ?;`).run(`fix:${r.id}`, r.id);
+    for (const r of wrong) {
+      if (this.db.prepare(`SELECT 1 FROM NNDDREVideo WHERE key = ?;`).get(r.newKey)) {
+        this.db.prepare(Q.DELETE_VIDEO_TAGS).run(r.id);
+        this.db.prepare(Q.DELETE_VIDEO).run(r.id);
+      } else {
+        this.db.prepare(`UPDATE NNDDREVideo SET key = ? WHERE id = ?;`).run(r.newKey, r.id);
+      }
+    }
+    if (wrong.length > 0) log.info(`fixed ${wrong.length} video key(s)`);
   }
 
   /** account カラムを持つ定義で表を作り直し、既存の行は account='' で引き継ぐ (既に account があれば何もしない) */

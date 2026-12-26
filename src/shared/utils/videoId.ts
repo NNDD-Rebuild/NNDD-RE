@@ -8,10 +8,18 @@ const FILE_ID_BODY = `(?:${VIDEO_ID_BODY}|lv\\d+(?:-\\d+)?)`;
 const BRACKETED_VIDEO_ID_RE = new RegExp(`\\[(${FILE_ID_BODY})\\]`);
 const VIDEO_ID_RE = new RegExp(`^${VIDEO_ID_BODY}$`);
 
-/** ファイル名・パス中の `[sm12345]` から動画IDを取り出す。無ければ null */
+/**
+ * ファイル名中の `[sm12345]` から動画IDを取り出す。無ければ null。
+ * パスには extractVideoIdFromPath を使う (フォルダ名の ID を拾ってしまうため)
+ */
 export function extractBracketedVideoId(name: string): string | null {
   const m = name.match(BRACKETED_VIDEO_ID_RE);
   return m ? m[1] : null;
+}
+
+/** ファイルのパス (区切りは / か \) のファイル名部分から動画IDを取り出す。無ければ null */
+export function extractVideoIdFromPath(filePath: string): string | null {
+  return extractBracketedVideoId(filePath.split(/[\\/]/).pop() ?? '');
 }
 
 /** 文字列全体がライブラリで扱える動画ID (sm12345 等) か */

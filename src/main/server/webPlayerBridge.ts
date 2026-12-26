@@ -2,7 +2,7 @@ import type { Express, Request, Response } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { IpcChannel } from '@shared/types';
-import { extractBracketedVideoId } from '@shared/utils/videoId';
+import { extractVideoIdFromPath } from '@shared/utils/videoId';
 import type { LibraryManager } from '../db/LibraryManager';
 import { PlayerManager } from '../player/PlayerManager';
 import { invokeRegisteredHandler, hasRegisteredHandler } from '../ipc/ipcRegistry';
@@ -128,7 +128,7 @@ export function registerWebPlayerRoutes(app: Express, opts: WebPlayerBridgeOptio
     }
 
     // 取れないときは null ではなく undefined にして、従来どおり JSON から videoId キーを省く
-    const videoId = qId || (extractBracketedVideoId(localPath) ?? undefined);
+    const videoId = qId || (extractVideoIdFromPath(localPath) ?? undefined);
     res.json({
       videoId,
       localPath,

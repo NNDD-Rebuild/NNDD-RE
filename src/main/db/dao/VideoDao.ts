@@ -1,5 +1,5 @@
 import type { NNDDREVideo } from '@shared/types';
-import { extractBracketedVideoId } from '@shared/utils/videoId';
+import { extractVideoIdFromPath } from '@shared/utils/videoId';
 import { isCommentOnlyUri } from '@shared/utils/commentOnly';
 import { NnddDatabase } from '../Database';
 import { Q } from '../schema';
@@ -263,6 +263,6 @@ export class VideoDao {
    * 元: NamedArrayLibraryManager で `[sm12345]` 形式から抽出していた。
    */
   private extractKey(uri: string): string {
-    return extractBracketedVideoId(uri) ?? uri;
+    return extractVideoIdFromPath(uri) ?? uri;
   }
 }

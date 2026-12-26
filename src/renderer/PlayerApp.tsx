@@ -16,7 +16,7 @@ import { holdCommentResize } from './components/player/CommentOverlay';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useConfig } from './hooks/useConfig';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
-import { extractBracketedVideoId, isVideoId } from '@shared/utils/videoId';
+import { extractVideoIdFromPath, isVideoId } from '@shared/utils/videoId';
 import { describeAccessRestriction } from '@shared/utils/watchAccess';
 import { isSavedLiveId } from '@shared/utils/liveId';
 import {
@@ -561,7 +561,7 @@ export default function PlayerApp(): JSX.Element {
     setIsHls(false);
     resumeFinishedRef.current = false;
     // ローカルの場合 videoId はファイル名から推測 (例: [sm12345]タイトル.mp4)
-    const extractedId = extractBracketedVideoId(localPath);
+    const extractedId = extractVideoIdFromPath(localPath);
     const guessId = extractedId ?? localPath;
     const titleGuess =
       localPath

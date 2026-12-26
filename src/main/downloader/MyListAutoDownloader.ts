@@ -6,7 +6,7 @@ import { fetchAllMylistLikeItems } from '../nicovideo/mylist/MylistFetcher';
 import { SeriesClient } from '../nicovideo/series/SeriesClient';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
 import { createLogger } from '../util/Logger';
-import { extractBracketedVideoId } from '@shared/utils/videoId';
+import { extractVideoIdFromPath } from '@shared/utils/videoId';
 
 const log = createLogger('MyListAutoDL');
 
@@ -47,7 +47,7 @@ export class MyListAutoDownloader {
     const knownKeys = new Set(
       this.library.videoDao
         .list()
-        .map((v: NNDDREVideo) => extractBracketedVideoId(v.uri))
+        .map((v: NNDDREVideo) => extractVideoIdFromPath(v.uri))
         .filter(Boolean)
     );
 
@@ -117,7 +117,7 @@ export class MyListAutoDownloader {
     const knownKeys = new Set(
       this.library.videoDao
         .list()
-        .map((v: NNDDREVideo) => extractBracketedVideoId(v.uri))
+        .map((v: NNDDREVideo) => extractVideoIdFromPath(v.uri))
         .filter(Boolean)
     );
     return items.filter((it) => !knownKeys.has(it.videoId)).length;

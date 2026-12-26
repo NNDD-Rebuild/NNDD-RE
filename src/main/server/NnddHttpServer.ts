@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream';
 import type { NNDDREVideo } from '@shared/types';
 import { NicoApi } from '@shared/constants/api';
 import { VideoFileSuffix } from '@shared/constants/paths';
-import { extractBracketedVideoId } from '@shared/utils/videoId';
+import { extractVideoIdFromPath } from '@shared/utils/videoId';
 import { isSavedLiveId } from '@shared/utils/liveId';
 import { filterNowComments, type NowCommentId } from '@shared/utils/nowComment';
 import { LibraryManager } from '../db/LibraryManager';
@@ -526,7 +526,7 @@ export class NnddHttpServer {
     // 視聴数の集計: 配信が終わる (完了・中断とも close) まで「配信中」とする
     const endStream = this.stats.beginStream(
       clientIpOf(req),
-      extractBracketedVideoId(filePath) ?? path.basename(filePath)
+      extractVideoIdFromPath(filePath) ?? path.basename(filePath)
     );
     res.on('close', endStream);
     const stat = fs.statSync(filePath);
@@ -717,7 +717,7 @@ export class NnddHttpServer {
   }
 
   private extractVideoId(uri: string): string | null {
-    return extractBracketedVideoId(uri);
+    return extractVideoIdFromPath(uri);
   }
 
   /** 本家NNDD互換: GET_VIDEO_ID_LIST レスポンス */

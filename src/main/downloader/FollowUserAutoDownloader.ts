@@ -3,7 +3,7 @@ import { LibraryManager } from '../db/LibraryManager';
 import { DownloadManager } from './DownloadManager';
 import { FollowFeedClient, type FollowingUser } from '../nicovideo/follow/FollowFeedClient';
 import { createLogger } from '../util/Logger';
-import { extractBracketedVideoId } from '@shared/utils/videoId';
+import { extractVideoIdFromPath } from '@shared/utils/videoId';
 
 const log = createLogger('FollowUserAutoDL');
 
@@ -36,7 +36,7 @@ export class FollowUserAutoDownloader {
     const knownKeys = new Set(
       this.library.videoDao
         .list()
-        .map((v: NNDDREVideo) => extractBracketedVideoId(v.uri))
+        .map((v: NNDDREVideo) => extractVideoIdFromPath(v.uri))
         .filter(Boolean)
     );
 

@@ -123,7 +123,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 
 #### スキーマ・クエリ
 
-- **`schema.ts`**: SQL DDL (`CREATE_TABLES`) + `Q` オブジェクト (共通クエリ) + `DB_SCHEMA_VERSION` (現在 `'19'`)
+- **`schema.ts`**: SQL DDL (`CREATE_TABLES`) + `Q` オブジェクト (共通クエリ) + `DB_SCHEMA_VERSION` (現在 `'21'`)
 - **`Database.ts`**: better-sqlite3 ラッパー。`migrate(from, to)` が `version` テーブルの値と `DB_SCHEMA_VERSION` を比べて段階的に ALTER / 表の作り直しを行う
 
 #### アカウント別のデータ

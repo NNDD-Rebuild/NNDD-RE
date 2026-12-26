@@ -27,7 +27,7 @@ import {
   NNDDRESearchType
 } from '@shared/types';
 import { buildLocalUrl } from '@shared/constants';
-import { extractBracketedVideoId } from '@shared/utils/videoId';
+import { extractBracketedVideoId, extractVideoIdFromPath } from '@shared/utils/videoId';
 import { parseMylistSource } from '@shared/utils/parseMylistUrl';
 import type { MyListHistoryEntry } from '@shared/utils/inputHistory';
 import type { LibraryManager } from '../db/LibraryManager';
@@ -944,7 +944,7 @@ export class HonkeImporter {
           missingFile++;
           continue;
         }
-        const key = extractBracketedVideoId(uri) ?? uri;
+        const key = extractVideoIdFromPath(uri) ?? uri;
         const thumbRaw = String(r.thumbUrl ?? '');
         const thumbPath = thumbRaw.startsWith('file:') ? fileUrlToPath(thumbRaw) : null;
         const thumbUrl = thumbPath ? applyPathReplace(thumbPath, pathFrom, pathTo) : thumbRaw;
