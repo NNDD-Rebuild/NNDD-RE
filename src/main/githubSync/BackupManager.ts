@@ -4,7 +4,8 @@ import { GitHubApi } from '@shared/constants';
 import type { BackupAccountData, BackupPayload, BackupResult, DataScope, GistRevision, GistSummary, SyncProfile } from '@shared/types';
 import { BACKUP_SCHEMA_VERSION, DEFAULT_DATA_SCOPE } from '@shared/types';
 import { LibraryManager } from '../db/LibraryManager';
-import { getConfigStore, type NnddConfig } from '../config/ConfigStore';
+import { fillConfigDefaults, getConfigStore, type NnddConfig } from '../config/ConfigStore';
+import { applyConfigToMain } from '../config/applyConfig';
 import { GitHubAuthManager } from '../github/GitHubAuthManager';
 import { GistClient } from '../github/GistClient';
 import { toStorableImageUrl } from '../util/imageOrigin';
@@ -190,6 +191,9 @@ export class BackupManager {
         ...httpSync
       } = store.get('httpServer');
       config['httpServer'] = httpSync;
+      // ウィンドウの位置はモニタの構成によるため、同期しない
+      const { commentWindowBounds: _cb, ...playerSync } = store.get('player');
+      config['player'] = playerSync;
       payload.config = config;
     }
 
@@ -303,9 +307,13 @@ export class BackupManager {
       applied.myList = true;
     }
     if (scope.schedule && data.schedule) {
-      this.library.scheduleDao.clearAll(account);
+      const dao = this.library.scheduleDao;
+      // 残っているものは実行の記録を引き継ぐ (消すと、起動していなかった間の分を拾えない・同じ日に二重に実行する)
+      const current = new Map(dao.list(account).map((s) => [s.id, s]));
+      const ids = new Set(data.schedule.map((s) => s.id));
+      for (const id of current.keys()) if (!ids.has(id)) dao.remove(account, id);
       for (const s of data.schedule) {
-        this.library.scheduleDao.upsert(account, {
+        dao.upsert(account, {
           id: s.id,
           name: s.name,
           targetType: s.targetType || 'mylist',
@@ -315,7 +323,7 @@ export class BackupManager {
           time: s.time,
           enabled: s.enabled,
           makeSubfolder: s.makeSubfolder ?? false,
-          lastRun: null
+          lastRun: current.get(s.id)?.lastRun ?? null
         });
       }
       applied.schedule = true;
@@ -370,11 +378,19 @@ export class BackupManager {
               // bindMode が無い設定では allowExternal が公開範囲を決めるため、これもローカルの値を保持する
               allowExternal: local.allowExternal
             } as never);
+          } else if (key === 'player') {
+            const incoming = payload.config[key] as Record<string, unknown>;
+            const { commentWindowBounds } = store.get('player');
+            const { commentWindowBounds: _cb, ...rest } = incoming;
+            store.set('player', { ...rest, ...(commentWindowBounds ? { commentWindowBounds } : {}) } as never);
           } else {
             store.set(key, payload.config[key] as never);
           }
         }
       }
+      // 古い版で作ったバックアップには、後から増えた項目が無い
+      fillConfigDefaults();
+      applyConfigToMain();
       applied.config = true;
     }
 
