@@ -7,14 +7,10 @@ export const DownloadStatusType = {
   WAIT: 'wait',
   /** 一時停止中 */
   PAUSED: 'paused',
-  /** ログイン中 */
-  LOGIN: 'login',
   /** 視聴ページ取得中 */
   WATCH: 'watch',
   /** コメントダウンロード中 */
   COMMENT: 'comment',
-  /** 投稿者コメント取得中 */
-  OWNER_COMMENT: 'ownerComment',
   /** サムネイル取得中 */
   THUMB: 'thumb',
   /** マスタープレイリスト解析中 (新DMS) */
@@ -32,9 +28,7 @@ export const DownloadStatusType = {
   /** 失敗 */
   FAIL: 'fail',
   /** キャンセル */
-  CANCELED: 'canceled',
-  /** スキップ */
-  SKIPPED: 'skipped'
+  CANCELED: 'canceled'
 } as const;
 
 export type DownloadStatusTypeValue =

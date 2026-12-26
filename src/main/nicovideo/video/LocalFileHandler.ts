@@ -46,17 +46,6 @@ export class LocalFileNaming {
     return `${cleanTitle} - [${videoId}]`;
   }
 
-  /**
-   * 動画本体のファイル名 (拡張子付き)
-   */
-  static videoFileName(
-    title: string,
-    videoId: string,
-    ext = 'mp4'
-  ): string {
-    return `${this.baseName(title, videoId)}.${ext}`;
-  }
-
   /** コメントXML */
   static commentXmlFileName(title: string, videoId: string): string {
     return `${this.baseName(title, videoId)}${VideoFileSuffix.COMMENT_XML}`;

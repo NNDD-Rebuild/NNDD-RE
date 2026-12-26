@@ -208,7 +208,7 @@ export function DownloadView(): JSX.Element {
   const hasPausedItems = items.some((it) => it.status === DownloadStatusType.PAUSED);
   // 下部の状態表示 (本家と同じ: DL済み N 項目, 未DL N 項目, X GB 空き)。完了数が変わったら空き容量を取り直す
   const doneCount = items.filter(
-    (it) => it.status === DownloadStatusType.SUCCESS || it.status === DownloadStatusType.SKIPPED
+    (it) => it.status === DownloadStatusType.SUCCESS
   ).length;
   const freeSpace = useFreeSpace(doneCount);
 
@@ -407,10 +407,8 @@ function statusLabel(s: string): string {
   switch (s) {
     case DownloadStatusType.WAIT:       return '待機中';
     case DownloadStatusType.PAUSED:     return '一時停止中';
-    case DownloadStatusType.LOGIN:      return 'ログイン中';
     case DownloadStatusType.WATCH:      return '視聴ページ取得';
     case DownloadStatusType.COMMENT:    return 'コメント取得';
-    case DownloadStatusType.OWNER_COMMENT: return '投コメ取得';
     case DownloadStatusType.THUMB:      return 'サムネ取得';
     case DownloadStatusType.MASTER_PLAYLIST: return 'プレイリスト解析';
     case DownloadStatusType.KEY:        return '鍵取得';
@@ -420,16 +418,13 @@ function statusLabel(s: string): string {
     case DownloadStatusType.SUCCESS:    return '完了';
     case DownloadStatusType.FAIL:       return '失敗';
     case DownloadStatusType.CANCELED:   return 'キャンセル';
-    case DownloadStatusType.SKIPPED:    return 'スキップ';
     default: return s;
   }
 }
 
 const RUNNING_STATUSES: ReadonlySet<string> = new Set([
-  DownloadStatusType.LOGIN,
   DownloadStatusType.WATCH,
   DownloadStatusType.COMMENT,
-  DownloadStatusType.OWNER_COMMENT,
   DownloadStatusType.THUMB,
   DownloadStatusType.MASTER_PLAYLIST,
   DownloadStatusType.KEY,

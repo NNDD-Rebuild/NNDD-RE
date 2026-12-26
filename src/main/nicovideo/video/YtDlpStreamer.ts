@@ -7,9 +7,9 @@ import { getConfigStore } from '../../config/ConfigStore';
 const log = createLogger('YtDlpStreamer');
 
 /**
- * ストリーミングキャッシュの管理。
- * yt-dlp で取得した動画を MP4 形式でキャッシュし、
- * `<video>` タグで再生可能にする。
+ * 動画キャッシュのフォルダの管理。
+ * 中身は LocalTranscodeCache が作る変換結果と、以前のバージョンが yt-dlp でのストリーミング再生のために保存した動画
+ * (今は新しく作らないが、残っていれば再生に使う)。
  */
 export class YtDlpStreamer {
 

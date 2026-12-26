@@ -130,7 +130,6 @@ function isPermanentError(message: string): boolean {
 /** 終わった (これ以上進まない) 状態 */
 const FINISHED_STATUSES = new Set<DownloadStatusTypeValue>([
   DownloadStatusType.SUCCESS,
-  DownloadStatusType.SKIPPED,
   DownloadStatusType.FAIL,
   DownloadStatusType.CANCELED
 ]);
@@ -343,11 +342,7 @@ export class DownloadManager extends EventEmitter {
   }
 
   clearCompleted(): void {
-    this.queue = this.queue.filter(
-      (q) =>
-        q.status !== DownloadStatusType.SUCCESS &&
-        q.status !== DownloadStatusType.SKIPPED
-    );
+    this.queue = this.queue.filter((q) => q.status !== DownloadStatusType.SUCCESS);
     this.emit('changeAll', this.list());
   }
 

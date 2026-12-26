@@ -97,14 +97,6 @@ export class FFmpegManager {
   }
 
   /**
-   * 複数バイナリファイルを単純連結。fMP4 セグメントの結合に使う
-   * (HLS用のfMP4は init + cmfv/cmfa を直接連結するだけで再生可能)。
-   */
-  static async concatBinary(files: string[], output: string): Promise<void> {
-    await concatBinary(files, output);
-  }
-
-  /**
    * ffmpeg を子プロセスで実行。
    */
   private static runFfmpeg(
