@@ -27,7 +27,7 @@ export function parseMylistSource(input: string): ParsedMylistSource | null {
     return { type: RssType.SERIES, id: m[1], normalizedUrl: seriesUrl(m[1]) };
   }
 
-  m = trimmed.match(/ch\.nicovideo\.jp\/([a-zA-Z0-9_-]+)/);
+  m = trimmed.match(/ch\.nicovideo\.jp\/(?:channel\/)?([a-zA-Z0-9_-]+)/);
   if (m) {
     return { type: RssType.CHANNEL, id: m[1], normalizedUrl: channelUrl(m[1]) };
   }
@@ -53,7 +53,7 @@ export function extractMylistLikeId(myListUrl: string, type: RssTypeValue): stri
     case RssType.SERIES:
       return myListUrl.match(/series\/(\d+)/)?.[1] ?? null;
     case RssType.CHANNEL:
-      return myListUrl.match(/ch\.nicovideo\.jp\/([a-zA-Z0-9_-]+)/)?.[1] ?? null;
+      return myListUrl.match(/ch\.nicovideo\.jp\/(?:channel\/)?([a-zA-Z0-9_-]+)/)?.[1] ?? null;
     case RssType.USER_UPLOAD_VIDEO:
       return myListUrl.match(/user\/(\d+)/)?.[1] ?? null;
     default:
