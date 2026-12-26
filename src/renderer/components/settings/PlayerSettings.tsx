@@ -21,8 +21,6 @@ import {
  *  - フォント
  *  - 不透明度
  *  - ドロップシャドウ
- *  - アンチエイリアス
- *  - ボールド
  *  - デフォルト音量
  *  - デフォルト再生速度
  *  - リピート
@@ -50,11 +48,6 @@ export function PlayerSettings(): JSX.Element {
     'player.commentFontFamily',
     COMMENT_FONT_FAMILY
   );
-  const [antiAlias, setAntiAlias] = useConfig<boolean>(
-    'player.commentAntiAlias',
-    true
-  );
-  const [bold, setBold] = useConfig<boolean>('player.commentBold', false);
   const [dropShadow, setDropShadow] = useConfig<boolean>(
     'player.commentDropShadow',
     true
@@ -154,7 +147,6 @@ export function PlayerSettings(): JSX.Element {
         <Row label="フォント">
           <CommitInput value={fontFamily} onCommit={setFontFamily} className="w-full" />
         </Row>
-        <CheckRow checked={bold} onChange={setBold} label="ボールド" />
         <CheckRow checked={dropShadow} onChange={setDropShadow} label="文字の縁取りを表示" />
         {dropShadow && (
           <Row label="縁の濃さ">
@@ -169,7 +161,6 @@ export function PlayerSettings(): JSX.Element {
             />
           </Row>
         )}
-        <CheckRow checked={antiAlias} onChange={setAntiAlias} label="アンチエイリアス" />
         <CheckRow
           checked={ngUpEnabled}
           onChange={setNgUpEnabled}

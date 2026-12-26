@@ -100,7 +100,10 @@ export default function PlayerApp(): JSX.Element {
   const [showPastComments, setShowPastComments] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showCommentsConfig] = useConfig<boolean>('player.showComments', true);
   const [showComments, setShowComments] = useState(true);
+  // 設定は開いたときの初期値。操作バーでの切り替えは保存しない
+  useEffect(() => { setShowComments(showCommentsConfig); }, [showCommentsConfig]);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   /** イベントリスナー内でstaleにならないようvideo stateをrefでも持つ */
   const videoElementRef = useRef<HTMLVideoElement | null>(null);

@@ -34,7 +34,6 @@ export function useCommentRenderSettings({
     'player.commentFontFamily',
     COMMENT_FONT_FAMILY
   );
-  const [commentBold] = useConfig<boolean>('player.commentBold', false);
   const [commentDropShadow] = useConfig<boolean>(
     'player.commentDropShadow',
     true
@@ -42,10 +41,6 @@ export function useCommentRenderSettings({
   const [commentOutlineIntensity] = useConfig<'light' | 'normal'>(
     'player.commentOutlineIntensity',
     'light'
-  );
-  const [commentAntiAlias] = useConfig<boolean>(
-    'player.commentAntiAlias',
-    true
   );
   const [commentKeepCA] = useConfig<boolean>(
     'player.commentKeepCA',
@@ -79,12 +74,9 @@ export function useCommentRenderSettings({
       opacity: commentOpacity,
       sizeScale: commentSizeScale,
       showSecNaka: commentShowSec,
-      showSecFixed: commentShowSec,
       fontFamily: commentFontFamily,
-      bold: commentBold,
       dropShadow: commentDropShadow,
       outlineIntensity: commentOutlineIntensity,
-      antiAlias: commentAntiAlias,
       keepCA: commentKeepCA,
       ngStrength,
       ngList,
@@ -96,10 +88,8 @@ export function useCommentRenderSettings({
       commentSizeScale,
       commentShowSec,
       commentFontFamily,
-      commentBold,
       commentDropShadow,
       commentOutlineIntensity,
-      commentAntiAlias,
       commentKeepCA,
       ngStrength,
       ngList,

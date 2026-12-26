@@ -1,5 +1,5 @@
 import NiconiComments from '@xpadev-net/niconicomments';
-import type { FormattedComment } from '@xpadev-net/niconicomments';
+import type { BaseConfig, FormattedComment } from '@xpadev-net/niconicomments';
 import type { NNDDREComment, NgListItem } from '@shared/types';
 import { COMMENT_FONT_FAMILY } from '@shared/constants';
 import { compileNgList, detectSpamUsers, matchesNg, type CompiledNg } from '@shared/utils/ngMatch';
@@ -17,12 +17,8 @@ export interface CommentRenderConfig {
   enabled: boolean;
   /** 不透明度 0..1 */
   opacity: number;
-  /** フォントファミリー (ライブラリ側で管理するため参照のみ) */
+  /** 通常の文字のフォントファミリー。既定値のままなら、ニコニコに合わせたライブラリ側の指定を使う */
   fontFamily: string;
-  /** アンチエイリアス */
-  antiAlias: boolean;
-  /** ボールド表示 */
-  bold: boolean;
   /** ドロップシャドウ (文字縁取り) */
   dropShadow: boolean;
   /**
@@ -35,10 +31,8 @@ export interface CommentRenderConfig {
   baseFontSize: number;
   /** 全コメントのサイズ倍率 */
   sizeScale: number;
-  /** 流れる時間 (秒) — ライブラリ側で管理するため参照のみ */
+  /** 流れるコメントの表示時間 (秒)。コメント自身に @秒数 の指定があればそちらを優先する */
   showSecNaka: number;
-  /** 固定時間 (秒) */
-  showSecFixed: number;
   /**
    * コメントアート (CA) 保護モード。
    * true にすると同時刻 CA コメントを専用レイヤーに分離し
@@ -62,18 +56,42 @@ export const DEFAULT_RENDER_CONFIG: CommentRenderConfig = {
   enabled: true,
   opacity: 1,
   fontFamily: COMMENT_FONT_FAMILY,
-  antiAlias: true,
-  bold: false,
   dropShadow: true,
   outlineIntensity: 'light',
   baseFontSize: 36,
   sizeScale: 1,
   showSecNaka: 3,
-  showSecFixed: 3,
   keepCA: true,
   ngList: [],
   ngStrength: 'medium'
 };
+
+/** 変わったら描画エンジンを作り直す設定 */
+const ENGINE_CONFIG_KEYS = [
+  'sizeScale',
+  'showSecNaka',
+  'fontFamily',
+  'dropShadow',
+  'outlineIntensity',
+  'keepCA'
+] as const satisfies readonly (keyof CommentRenderConfig)[];
+
+/** @秒数 のコマンド (niconicomments の判定と同じ形) */
+const DURATION_COMMAND = /^[@＠][0-9.]+/;
+
+/**
+ * 通常の文字のフォントだけを差し替えた fonts 設定を返す。既定値・不正な値なら undefined (ライブラリの既定)。
+ * gulim / simsun などは、コメントアートの字幅を合わせるために使われるので変えない
+ */
+function customFonts(fontFamily: string): BaseConfig['fonts'] | undefined {
+  const family = fontFamily.trim();
+  if (!family || family === COMMENT_FONT_FAMILY || !CSS.supports('font-family', family)) return undefined;
+  const { initConfig, config } = NiconiComments.internal.definition;
+  initConfig.initConfig();
+  const { fonts } = config.defaultConfig;
+  const { defont } = fonts.html5;
+  return { ...fonts, html5: { ...fonts.html5, defont: { ...defont, font: `${family}, ${defont.font}` } } };
+}
 
 /** niconicomments 内部の描画アイテム (hitTest 用の最小限の形) */
 interface HitItem {
@@ -264,10 +282,12 @@ export class CommentRenderer {
       prev.ngList !== this.config.ngList ||
       prev.ngStrength !== this.config.ngStrength ||
       prev.permitOnly !== this.config.permitOnly;
+    // エンジンの生成時にしか渡せない設定
+    const engineChanged = ENGINE_CONFIG_KEYS.some((k) => prev[k] !== this.config[k]);
     // on/off だけの切替はエンジンを作り直さず canvas の表示切替で済ませる (作り直すとちらつく)
     this.canvas.style.visibility = this.config.enabled ? 'visible' : 'hidden';
     const needsEngine = this.config.enabled && !this.nc;
-    if (ngChanged || (prev.enabled !== this.config.enabled && needsEngine)) {
+    if (ngChanged || engineChanged || (prev.enabled !== this.config.enabled && needsEngine)) {
       if (this.video) {
         this.rebuildEngine();
       }
@@ -451,7 +471,10 @@ export class CommentRenderer {
       lazy: true,
       // CA 保護: 同時刻コメントアートを専用レイヤーに分離
       keepCA: this.config.keepCA,
+      // 全コメントのサイズ倍率 (別レイヤーに分けたコメントアートには掛からない)
+      scale: this.config.sizeScale,
       config: {
+        fonts: customFonts(this.config.fontFamily),
         // 文字縁取り設定
         contextStrokeOpacity: strokeOpacity,
         canvasWidth: virtualWidth,
@@ -564,11 +587,21 @@ export class CommentRenderer {
    */
   private toFormattedComments(comments: NNDDREComment[]): FormattedComment[] {
     const userMap = new Map<string, number>();
+    const { showSecNaka } = this.config;
     return comments.map((c) => {
       let userId = userMap.get(c.userId);
       if (userId === undefined) {
         userId = userMap.size;
         userMap.set(c.userId, userId);
+      }
+      const mail = c.mail ? c.mail.split(/\s+/).filter(Boolean) : [];
+      // 流れるコメントの表示時間。ニコスクリプト (@ で始まる本文) では @秒数 が別の意味になるので付けない
+      if (
+        showSecNaka !== DEFAULT_RENDER_CONFIG.showSecNaka &&
+        !/^[@＠]/.test(c.text) &&
+        !mail.some((m) => DURATION_COMMAND.test(m) || /^(ue|shita)$/i.test(m))
+      ) {
+        mail.push(`@${showSecNaka}`);
       }
       return {
         id: c.no,
@@ -580,7 +613,7 @@ export class CommentRenderer {
         // fork は 'owner' (ストリーミング) / '1' (ローカルXML)
         owner: c.fork === 'owner' || c.fork === '1',
         premium: c.isPremium,
-        mail: c.mail ? c.mail.split(/\s+/).filter(Boolean) : [],
+        mail,
         user_id: userId,
         layer: -1,
         is_my_post: false
