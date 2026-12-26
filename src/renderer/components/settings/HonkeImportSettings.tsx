@@ -11,6 +11,7 @@ import {
   type HonkeImportReport,
   type HonkeImportSource,
 } from "@shared/types";
+import { toUserFriendlyErrorMessage } from "@shared/utils/errorMessage";
 
 const CATEGORY_LABELS: Record<
   HonkeImportCategoryValue,
@@ -104,14 +105,20 @@ export function HonkeImportSettings(): JSX.Element {
   };
 
   const handlePick = async (): Promise<void> => {
-    const dir = await window.nndd.invoke<string | null>(
-      IpcChannel.SYS_CHOOSE_DIRECTORY,
-    );
-    if (!dir) return;
-    const src = await window.nndd.invoke<HonkeImportSource | null>(
-      IpcChannel.HONKE_RESOLVE,
-      dir,
-    );
+    let src: HonkeImportSource | null;
+    try {
+      const dir = await window.nndd.invoke<string | null>(
+        IpcChannel.SYS_CHOOSE_DIRECTORY,
+      );
+      if (!dir) return;
+      src = await window.nndd.invoke<HonkeImportSource | null>(
+        IpcChannel.HONKE_RESOLVE,
+        dir,
+      );
+    } catch (e) {
+      setSourceError(`フォルダを確認できませんでした: ${toUserFriendlyErrorMessage(e)}`);
+      return;
+    }
     if (!src) {
       setSourceError(
         "本家NNDDのデータが見つかりません。Local Store フォルダ、または system フォルダを選択してください。",
@@ -202,8 +209,14 @@ export function HonkeImportSettings(): JSX.Element {
           `プレイリストのうち ${missing.length} 件はライブラリに無く、サムネイル等の動画情報がありません。\nダウンロードしますか?`
         )
       ) {
-        for (const videoId of missing) {
-          window.nndd.invoke(IpcChannel.DOWNLOAD_ENQUEUE, { videoId }).catch(console.error);
+        const results = await Promise.allSettled(
+          missing.map((videoId) => window.nndd.invoke(IpcChannel.DOWNLOAD_ENQUEUE, { videoId })),
+        );
+        const failed = results.filter((x) => x.status === "rejected").length;
+        if (failed > 0) {
+          useAppStore
+            .getState()
+            .showToast(`${missing.length} 件中 ${failed} 件をDLリストに追加できませんでした`, 5000);
         }
       }
     } catch (e) {

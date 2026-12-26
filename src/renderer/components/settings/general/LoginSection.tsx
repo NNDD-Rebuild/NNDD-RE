@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { LoginModal } from '../../common/LoginModal';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { Btn, Hint, Section, StatusText } from '../common';
@@ -8,6 +9,7 @@ export function LoginSection(): JSX.Element {
   const isLoggedIn = useAppStore((s) => s.isLoggedIn);
   const setLoggedIn = useAppStore((s) => s.setLoggedIn);
   const [authBusy, setAuthBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [hasSavedCredentials, setHasSavedCredentials] = useState(false);
 
@@ -32,9 +34,12 @@ export function LoginSection(): JSX.Element {
 
   const handleLogin = async (): Promise<void> => {
     setAuthBusy(true);
+    setError(null);
     try {
       await window.nndd.invoke(window.nndd.channels.AUTH_OPEN_LOGIN_WINDOW);
       refreshLoginStatus();
+    } catch (e) {
+      setError(`ログインできませんでした: ${toUserFriendlyErrorMessage(e)}`);
     } finally {
       setAuthBusy(false);
     }
@@ -42,17 +47,25 @@ export function LoginSection(): JSX.Element {
 
   const handleLogout = async (): Promise<void> => {
     setAuthBusy(true);
+    setError(null);
     try {
       await window.nndd.invoke(window.nndd.channels.AUTH_LOGOUT);
       refreshLoginStatus();
+    } catch (e) {
+      setError(`ログアウトできませんでした: ${toUserFriendlyErrorMessage(e)}`);
     } finally {
       setAuthBusy(false);
     }
   };
 
   const handleClearCredentials = async (): Promise<void> => {
-    await window.nndd.invoke(window.nndd.channels.AUTH_CLEAR_CREDENTIALS);
-    setHasSavedCredentials(false);
+    setError(null);
+    try {
+      await window.nndd.invoke(window.nndd.channels.AUTH_CLEAR_CREDENTIALS);
+      setHasSavedCredentials(false);
+    } catch (e) {
+      setError(`ID・PASSを削除できませんでした: ${toUserFriendlyErrorMessage(e)}`);
+    }
   };
 
   return (
@@ -92,6 +105,7 @@ export function LoginSection(): JSX.Element {
             </>
           )}
         </div>
+        {error && <StatusText kind="error">{error}</StatusText>}
         <Hint className="mt-2">
           「メールでログイン」はアプリ内でメール+パスワード+2段階認証コードを入力します。
           「ブラウザでログイン」は別ウィンドウで公式ログインページを開きます。

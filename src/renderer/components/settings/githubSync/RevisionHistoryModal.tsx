@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BackupResult, GistRevision } from '@shared/types';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { Btn, Hint, StatusText } from '../common';
 
 /**
@@ -54,6 +55,8 @@ export function RevisionHistoryModal({
       } else {
         setResultMessage(`復元に失敗しました: ${result?.error}`);
       }
+    } catch (e) {
+      setResultMessage(`復元に失敗しました: ${toUserFriendlyErrorMessage(e)}`);
     } finally {
       setRestoringSha(null);
     }

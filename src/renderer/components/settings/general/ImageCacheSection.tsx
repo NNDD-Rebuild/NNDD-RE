@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { IpcChannel } from '@shared/types';
-import { Btn, CheckRow, Hint, NumberCommitInput, Row, Section } from '../common';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { Btn, CheckRow, Hint, NumberCommitInput, Row, Section, StatusText } from '../common';
 
 interface CacheInfo { sizeBytes: number; fileCount: number; dir: string }
 
@@ -10,6 +11,18 @@ export function ImageCacheSection(): JSX.Element {
   const [imgCacheMaxSizeMb, setImgCacheMaxSizeMb] = useState(1000);
   const [imgCacheInfo, setImgCacheInfo] = useState<CacheInfo | null>(null);
   const [imgCacheBusy, setImgCacheBusy] = useState(false);
+
+  const [error, setError] = useState<string | null>(null);
+  const attempt = async (label: string, action: () => Promise<unknown>): Promise<boolean> => {
+    setError(null);
+    try {
+      await action();
+      return true;
+    } catch (e) {
+      setError(`${label}: ${toUserFriendlyErrorMessage(e)}`);
+      return false;
+    }
+  };
 
   const refreshImgCacheInfo = (): void => {
     window.nndd
@@ -36,7 +49,10 @@ export function ImageCacheSection(): JSX.Element {
         checked={imgCacheEnabled}
         onChange={async (v) => {
           setImgCacheEnabled(v);
-          await window.nndd.invoke(IpcChannel.IMAGE_CACHE_ENABLED_SET, v);
+          const ok = await attempt('設定を保存できませんでした', () =>
+            window.nndd.invoke(IpcChannel.IMAGE_CACHE_ENABLED_SET, v)
+          );
+          if (!ok) setImgCacheEnabled(!v);
         }}
         label="キャッシュを有効にする"
       />
@@ -46,8 +62,12 @@ export function ImageCacheSection(): JSX.Element {
           step={100}
           value={imgCacheMaxSizeMb}
           onCommit={async (v) => {
+            const previous = imgCacheMaxSizeMb;
             setImgCacheMaxSizeMb(v);
-            await window.nndd.invoke(IpcChannel.IMAGE_CACHE_MAX_SIZE_SET, v);
+            const ok = await attempt('設定を保存できませんでした', () =>
+              window.nndd.invoke(IpcChannel.IMAGE_CACHE_MAX_SIZE_SET, v)
+            );
+            if (!ok) setImgCacheMaxSizeMb(previous);
           }}
         />
         <Hint>MB (0 = 無制限)</Hint>
@@ -68,17 +88,15 @@ export function ImageCacheSection(): JSX.Element {
           onClick={async () => {
             if (!confirm('画像キャッシュをすべて削除しますか？')) return;
             setImgCacheBusy(true);
-            try {
-              await window.nndd.invoke(IpcChannel.IMAGE_CACHE_CLEAR);
-              refreshImgCacheInfo();
-            } finally {
-              setImgCacheBusy(false);
-            }
+            await attempt('キャッシュを削除できませんでした', () => window.nndd.invoke(IpcChannel.IMAGE_CACHE_CLEAR));
+            refreshImgCacheInfo();
+            setImgCacheBusy(false);
           }}
         >
           {imgCacheBusy ? '削除中…' : 'キャッシュを削除'}
         </Btn>
       </div>
+      {error && <StatusText kind="error">{error}</StatusText>}
       <Hint className="mt-2">
         動画再生時に取得したサムネイルとユーザーアイコンをローカルに保存します。
         次回同じ動画を開く際にオフラインでも表示できます。

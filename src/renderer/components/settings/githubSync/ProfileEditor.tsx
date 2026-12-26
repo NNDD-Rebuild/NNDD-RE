@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { DataScope, GistSummary, SyncProfile } from '@shared/types';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { RevisionHistoryModal } from './RevisionHistoryModal';
 import { Btn, Card, CheckRow, Hint, StatusText } from '../common';
 
@@ -35,6 +36,7 @@ export function ProfileEditor({
   resultMessage: string | null;
 }): JSX.Element {
   const [candidates, setCandidates] = useState<GistSummary[] | null>(null);
+  const [candidatesError, setCandidatesError] = useState<string | null>(null);
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [showRevisionHistory, setShowRevisionHistory] = useState(false);
 
@@ -44,11 +46,14 @@ export function ProfileEditor({
 
   const handleShowCandidates = async (): Promise<void> => {
     setLoadingCandidates(true);
+    setCandidatesError(null);
     try {
       const list = await window.nndd.invoke<GistSummary[]>(
         window.nndd.channels.BACKUP_LIST_CANDIDATE_GISTS
       );
       setCandidates(list ?? []);
+    } catch (e) {
+      setCandidatesError(`Gistを検索できませんでした: ${toUserFriendlyErrorMessage(e)}`);
     } finally {
       setLoadingCandidates(false);
     }
@@ -105,6 +110,7 @@ export function ProfileEditor({
             <Btn onClick={handleShowCandidates} disabled={loadingCandidates}>
               {loadingCandidates ? '検索中…' : '既存Gistを検索'}
             </Btn>
+            {candidatesError && <StatusText kind="error">{candidatesError}</StatusText>}
             {candidates && (
               <div className="border border-nndd-border rounded divide-y divide-nndd-border max-h-40 overflow-y-auto">
                 {candidates.length === 0 ? (

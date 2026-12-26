@@ -7,6 +7,7 @@ import type {
   GitHubStatus,
   SyncProfile
 } from '@shared/types';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { GitHubLoginArea } from './githubSync/GitHubLoginArea';
 import { DeviceFlowModal } from './githubSync/DeviceFlowModal';
 import { ProfileList } from './githubSync/ProfileList';
@@ -34,6 +35,17 @@ export function BackupSettings(): JSX.Element {
   const [downloading, setDownloading] = useState(false);
   const [resultMessage, setResultMessage] = useState<string | null>(null);
 
+  /** 直近の操作に失敗した理由 */
+  const [actionError, setActionError] = useState<string | null>(null);
+  const attempt = useCallback(async (label: string, action: () => Promise<void>): Promise<void> => {
+    setActionError(null);
+    try {
+      await action();
+    } catch (e) {
+      setActionError(`${label}: ${toUserFriendlyErrorMessage(e)}`);
+    }
+  }, []);
+
   const refreshStatus = useCallback(async () => {
     const s = await window.nndd.invoke<GitHubStatus>(window.nndd.channels.GITHUB_STATUS);
     setStatus(s ?? { loggedIn: false });
@@ -58,14 +70,21 @@ export function BackupSettings(): JSX.Element {
 
   useEffect(() => {
     (async () => {
-      const s = await window.nndd.invoke<GitHubStatus>(window.nndd.channels.GITHUB_STATUS);
-      setStatus(s ?? { loggedIn: false });
-      // ログイン中なら、GitHub上の未連携Gistをあらかじめプロファイルとして取り込んでおく
-      if (s?.loggedIn) await importProfilesFromGitHub();
-      await Promise.all([refreshProfiles(), refreshActiveProfileId()]);
+      const load = async (): Promise<void> => {
+        const s = await window.nndd.invoke<GitHubStatus>(window.nndd.channels.GITHUB_STATUS);
+        setStatus(s ?? { loggedIn: false });
+        try {
+          // ログイン中なら、GitHub上の未連携Gistをあらかじめプロファイルとして取り込んでおく
+          if (s?.loggedIn) await importProfilesFromGitHub();
+        } finally {
+          // GitHub に接続できなくても、登録済みのプロファイルは表示する
+          await Promise.all([refreshProfiles(), refreshActiveProfileId()]);
+        }
+      };
+      await attempt('プロファイルを読み込めませんでした', load);
       setLoading(false);
     })();
-  }, [importProfilesFromGitHub, refreshProfiles, refreshActiveProfileId]);
+  }, [attempt, importProfilesFromGitHub, refreshProfiles, refreshActiveProfileId]);
 
   // Device Flow の進捗通知を購読
   useEffect(() => {
@@ -74,15 +93,17 @@ export function BackupSettings(): JSX.Element {
       if (event.status === 'success') {
         setDeviceFlow(null);
         setDeviceFlowError(null);
-        refreshStatus();
-        importProfilesFromGitHub();
+        void attempt('ログイン後の読み込みに失敗しました', async () => {
+          await refreshStatus();
+          await importProfilesFromGitHub();
+        });
       } else if (event.status === 'expired' || event.status === 'denied' || event.status === 'error') {
         setDeviceFlowError(event.message ?? '認証に失敗しました');
       } else {
         setDeviceFlowStatusMessage(event.message ?? '');
       }
     });
-  }, [refreshStatus, importProfilesFromGitHub]);
+  }, [attempt, refreshStatus, importProfilesFromGitHub]);
 
   const handleLogin = useCallback(async () => {
     setLoginLoading(true);
@@ -98,75 +119,91 @@ export function BackupSettings(): JSX.Element {
       setDeviceFlowError(null);
       setDeviceFlowStatusMessage('認証を待っています…');
       setDeviceFlow({ userCode: result.userCode, verificationUri: result.verificationUri });
+    } catch (e) {
+      setLoginError(toUserFriendlyErrorMessage(e));
     } finally {
       setLoginLoading(false);
     }
   }, []);
 
   const handleCancelDeviceFlow = useCallback(async () => {
-    await window.nndd.invoke(window.nndd.channels.GITHUB_CANCEL_DEVICE_FLOW);
     setDeviceFlow(null);
     setDeviceFlowError(null);
-  }, []);
+    await attempt('ログインの中止に失敗しました', async () => {
+      await window.nndd.invoke(window.nndd.channels.GITHUB_CANCEL_DEVICE_FLOW);
+    });
+  }, [attempt]);
 
   const handleLogout = useCallback(async () => {
-    await window.nndd.invoke(window.nndd.channels.GITHUB_LOGOUT);
-    await refreshStatus();
-  }, [refreshStatus]);
+    await attempt('ログアウトできませんでした', async () => {
+      await window.nndd.invoke(window.nndd.channels.GITHUB_LOGOUT);
+      await refreshStatus();
+    });
+  }, [attempt, refreshStatus]);
 
   const handleSelectProfile = useCallback(async (id: string) => {
-    await window.nndd.invoke(window.nndd.channels.BACKUP_SET_ACTIVE_PROFILE, id);
-    setActiveProfileId(id);
-  }, []);
+    await attempt('プロファイルを切り替えられませんでした', async () => {
+      await window.nndd.invoke(window.nndd.channels.BACKUP_SET_ACTIVE_PROFILE, id);
+      setActiveProfileId(id);
+    });
+  }, [attempt]);
 
   const handleAddProfile = useCallback(
     async (name: string) => {
-      const profile = await window.nndd.invoke<SyncProfile>(
-        window.nndd.channels.BACKUP_ADD_PROFILE,
-        name
-      );
-      await refreshProfiles();
-      if (profile) await handleSelectProfile(profile.id);
+      let added: SyncProfile | null = null;
+      await attempt('プロファイルを追加できませんでした', async () => {
+        added = await window.nndd.invoke<SyncProfile>(window.nndd.channels.BACKUP_ADD_PROFILE, name);
+        await refreshProfiles();
+      });
+      if (added) await handleSelectProfile((added as SyncProfile).id);
     },
-    [refreshProfiles, handleSelectProfile]
+    [attempt, refreshProfiles, handleSelectProfile]
   );
 
   const handleRemoveProfile = useCallback(
     async (id: string) => {
       if (!window.confirm('このプロファイルを削除しますか? (Gist自体は削除されません)')) return;
-      await window.nndd.invoke(window.nndd.channels.BACKUP_REMOVE_PROFILE, id);
-      if (activeProfileId === id) setActiveProfileId(null);
-      await refreshProfiles();
+      await attempt('プロファイルを削除できませんでした', async () => {
+        await window.nndd.invoke(window.nndd.channels.BACKUP_REMOVE_PROFILE, id);
+        if (activeProfileId === id) setActiveProfileId(null);
+        await refreshProfiles();
+      });
     },
-    [activeProfileId, refreshProfiles]
+    [attempt, activeProfileId, refreshProfiles]
   );
 
   const handleChangeScope = useCallback(
     async (profileId: string, scope: DataScope) => {
-      await window.nndd.invoke(window.nndd.channels.BACKUP_UPDATE_PROFILE, profileId, {
-        dataScope: scope
+      await attempt('同期対象を変更できませんでした', async () => {
+        await window.nndd.invoke(window.nndd.channels.BACKUP_UPDATE_PROFILE, profileId, {
+          dataScope: scope
+        });
+        await refreshProfiles();
       });
-      await refreshProfiles();
     },
-    [refreshProfiles]
+    [attempt, refreshProfiles]
   );
 
   const handleLinkGist = useCallback(
     async (profileId: string, gistId: string) => {
-      await window.nndd.invoke(window.nndd.channels.BACKUP_LINK_EXISTING_GIST, profileId, gistId);
-      await refreshProfiles();
+      await attempt('Gistと連携できませんでした', async () => {
+        await window.nndd.invoke(window.nndd.channels.BACKUP_LINK_EXISTING_GIST, profileId, gistId);
+        await refreshProfiles();
+      });
     },
-    [refreshProfiles]
+    [attempt, refreshProfiles]
   );
 
   const handleToggleAutoUpload = useCallback(
     async (profileId: string, current: boolean) => {
-      await window.nndd.invoke(window.nndd.channels.BACKUP_UPDATE_PROFILE, profileId, {
-        autoUploadEnabled: !current
+      await attempt('自動アップロードの設定を変更できませんでした', async () => {
+        await window.nndd.invoke(window.nndd.channels.BACKUP_UPDATE_PROFILE, profileId, {
+          autoUploadEnabled: !current
+        });
+        await refreshProfiles();
       });
-      await refreshProfiles();
     },
-    [refreshProfiles]
+    [attempt, refreshProfiles]
   );
 
   const handleUpload = useCallback(async (profileId: string) => {
@@ -181,6 +218,8 @@ export function BackupSettings(): JSX.Element {
         result?.ok ? 'アップロードが完了しました' : `アップロードに失敗しました: ${result?.error}`
       );
       await refreshProfiles();
+    } catch (e) {
+      setResultMessage(`アップロードに失敗しました: ${toUserFriendlyErrorMessage(e)}`);
     } finally {
       setUploading(false);
     }
@@ -201,6 +240,8 @@ export function BackupSettings(): JSX.Element {
         setResultMessage(`ダウンロードに失敗しました: ${result?.error}`);
         await refreshProfiles();
       }
+    } catch (e) {
+      setResultMessage(`ダウンロードに失敗しました: ${toUserFriendlyErrorMessage(e)}`);
     } finally {
       setDownloading(false);
     }
@@ -230,6 +271,7 @@ export function BackupSettings(): JSX.Element {
         onLogout={handleLogout}
       />
       {loginError && <StatusText kind="error">{loginError}</StatusText>}
+      {actionError && <StatusText kind="error">{actionError}</StatusText>}
 
       {status.loggedIn && (
         <>

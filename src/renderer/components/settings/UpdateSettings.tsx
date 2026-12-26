@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useConfig } from '@renderer/hooks/useConfig';
 import { Btn, Hint, PageTitle, RadioGroup, Section, SettingsPage } from './common';
 import { TelemetrySettings } from './TelemetrySettings';
@@ -39,7 +40,8 @@ export function UpdateSettings(): JSX.Element {
   useEffect(() => {
     window.nndd
       .invoke<AppInfo>(window.nndd.channels.SYS_GET_APP_INFO)
-      .then(setInfo);
+      .then(setInfo)
+      .catch(() => {});
     const off = window.electron.ipcRenderer.on(
       'nndd:update:event',
       (_e, payload: UpdateEvent) => setStatus(payload)
@@ -47,16 +49,15 @@ export function UpdateSettings(): JSX.Element {
     return off;
   }, []);
 
+  const showError = (e: unknown): void => setStatus({ event: 'error', message: toUserFriendlyErrorMessage(e) });
   const check = (): void => {
-    window.nndd.invoke(window.nndd.channels.UPDATE_CHECK).catch((e) =>
-      setStatus({ event: 'error', message: String(e) })
-    );
+    window.nndd.invoke(window.nndd.channels.UPDATE_CHECK).catch(showError);
   };
   const download = (): void => {
-    window.nndd.invoke(window.nndd.channels.UPDATE_DOWNLOAD);
+    window.nndd.invoke(window.nndd.channels.UPDATE_DOWNLOAD).catch(showError);
   };
   const install = (): void => {
-    window.nndd.invoke(window.nndd.channels.UPDATE_INSTALL);
+    window.nndd.invoke(window.nndd.channels.UPDATE_INSTALL).catch(showError);
   };
 
   return (
