@@ -7,6 +7,7 @@ import { LibraryManager } from '../db/LibraryManager';
 import { getConfigStore, type NnddConfig } from '../config/ConfigStore';
 import { GitHubAuthManager } from '../github/GitHubAuthManager';
 import { GistClient } from '../github/GistClient';
+import { toStorableImageUrl } from '../util/imageOrigin';
 import { createLogger } from '../util/Logger';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
 
@@ -226,7 +227,7 @@ export class BackupManager {
       payload.history = this.library.historyDao.listAll().map((h) => ({
         videoId: h.videoId,
         title: h.title,
-        thumbnailUrl: h.thumbnailUrl,
+        thumbnailUrl: toStorableImageUrl(h.thumbnailUrl),
         watchedAt: h.watchedAt.toISOString(),
         isLocal: h.isLocal,
         watchSeconds: h.watchSeconds
@@ -271,7 +272,7 @@ export class BackupManager {
         items: this.library.playlistDao.getItems(p.id).map((it) => ({
           videoId: it.videoId,
           title: it.title,
-          thumbnailUrl: it.thumbnailUrl,
+          thumbnailUrl: toStorableImageUrl(it.thumbnailUrl),
           lengthSec: it.lengthSec
         }))
       }));

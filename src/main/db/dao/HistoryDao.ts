@@ -1,6 +1,7 @@
 import type { HistoryItem } from '@shared/types';
 import { NnddDatabase } from '../Database';
 import { Q } from '../schema';
+import { toStorableImageUrl } from '../../util/imageOrigin';
 
 interface HistoryRow {
   id: number;
@@ -51,7 +52,7 @@ export class HistoryDao {
       .run(
         item.videoId,
         item.title,
-        item.thumbnailUrl,
+        toStorableImageUrl(item.thumbnailUrl),
         item.watchedAt.getTime() / 1000,
         item.isLocal ? 1 : 0,
         item.watchSeconds ?? 0

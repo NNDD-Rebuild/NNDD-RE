@@ -31,6 +31,7 @@ import { NICOWARI_MARK, readNicowariSwf } from '../../library/NicowariSwf';
 import { repairLibraryMp4 } from '../../library/Mp4Repair';
 import { createLogger } from '../../util/Logger';
 import { runExclusive } from '../../util/KeyedMutex';
+import { ImageCache } from '../../util/ImageCache';
 import { isInsideDir, isSameOrInsideDir } from '../../util/pathInside';
 import type { IpcHandlerContext } from './context';
 
@@ -42,6 +43,12 @@ const log = createLogger('IPC');
  */
 export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
   const { library } = ctx;
+
+  /** DB には元の画像 URL を保存しているので、表示用にキャッシュ済みの画像へ差し替える */
+  const withCachedThumb = <T extends { thumbnailUrl: string }>(item: T): T => ({
+    ...item,
+    thumbnailUrl: ImageCache.getCached(item.thumbnailUrl) ?? item.thumbnailUrl
+  });
 
   // --- ライブラリ ---
   ipcMain.handle(IpcChannel.LIBRARY_LIST, () => {
@@ -144,7 +151,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
 
   // --- 履歴 ---
   ipcMain.handle(IpcChannel.HISTORY_LIST, (_e, limit?: number) => {
-    return library.historyDao.list(limit ?? 1000);
+    return library.historyDao.list(limit ?? 1000).map(withCachedThumb);
   });
 
   ipcMain.handle(IpcChannel.HISTORY_REMOVE, (_e, id: number) => {
@@ -261,7 +268,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
   });
 
   ipcMain.handle(IpcChannel.PLAYLIST_GET_ITEMS, (_e, id: number) => {
-    return library.playlistDao.getItems(id);
+    return library.playlistDao.getItems(id).map(withCachedThumb);
   });
 
   ipcMain.handle(

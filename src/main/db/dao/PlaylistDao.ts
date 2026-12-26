@@ -1,6 +1,7 @@
 import type { Playlist, PlaylistItem } from '@shared/types';
 import { NnddDatabase } from '../Database';
 import { Q } from '../schema';
+import { toStorableImageUrl } from '../../util/imageOrigin';
 
 interface PlaylistRow {
   id: number;
@@ -185,7 +186,7 @@ export class PlaylistDao {
     const nextOrder = (row?.maxOrder ?? -1) + 1;
     this.db
       .prepare(Q.INSERT_PLAYLIST_ITEM)
-      .run(playlistId, item.videoId, item.title, item.thumbnailUrl, item.lengthSec, nextOrder, Date.now() / 1000);
+      .run(playlistId, item.videoId, item.title, toStorableImageUrl(item.thumbnailUrl), item.lengthSec, nextOrder, Date.now() / 1000);
   }
 
   removeVideo(playlistId: number, videoId: string): void {

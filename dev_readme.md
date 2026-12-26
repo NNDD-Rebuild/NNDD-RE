@@ -40,7 +40,7 @@ npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生�
 |---|---|
 | SQLite DB | `~/Documents/NNDD-RE/system/library.db` |
 | DL動画 | `~/Documents/NNDD-RE/library/Downloads/` |
-| 画像キャッシュ (サムネ・アイコン) | `userData/nndd-cache/image/` |
+| 画像キャッシュ (サムネ・アイコン) | `userData/nndd-cache/image/` (画面にはローカル URL を渡すが、DB・バックアップには `imageOrigin.ts` の `toStorableImageUrl` で元の URL に戻して保存する) |
 | 映像ストリームキャッシュ | `userData/nndd-cache/movie/` (設定 `cacheRoot` 時は `<cacheRoot>/cache/movie/`) |
 | 設定 | `userData/nndd-config.json` (electron-store、`name: 'nndd-config'`) |
 | Cookie | `userData/accounts/<ユーザーID>.json` (tough-cookie、アカウント別。旧単一アカウント時代は `userData/cookies.json`) |

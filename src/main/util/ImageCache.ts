@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { app } from 'electron';
 import type { NicoHttp } from '../nicovideo/NicoHttp';
+import { rememberImageOrigin } from './imageOrigin';
 import { createLogger } from './Logger';
 import workerPath from '../workers/imageCacheWorker?modulePath';
 
@@ -140,6 +141,7 @@ export class ImageCache {
   static getCached(url: string): string | null {
     if (!this._enabled || !url) return null;
     const name = this.fileName(url);
+    rememberImageOrigin(name, url);
     if (this._cachedKeys.has(name)) return this.toLocalUrl(path.join(this.cacheDir, name));
     return null;
   }
