@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { Schedule, MyList } from '@shared/types';
 import { ScheduleTargetType } from '@shared/types';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { normalizeSchedule, validateSchedule } from '@shared/utils/schedule';
 import { useAppStore } from '@renderer/store/useAppStore';
-import { Btn, Card, CheckRow, Hint, Row, Select, SettingsPage, TextInput } from './common';
+import { Btn, Card, CheckRow, Hint, Row, Select, SettingsPage, StatusText, TextInput } from './common';
 
 interface FollowUserOption {
   id: string;
@@ -22,6 +24,9 @@ export function ScheduleSettings(): JSX.Element {
   const [mylists, setMylists] = useState<MyList[]>([]);
   const [followUsers, setFollowUsers] = useState<FollowUserOption[]>([]);
   const [editing, setEditing] = useState<Schedule | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const reload = (): void => {
     window.nndd
@@ -34,10 +39,12 @@ export function ScheduleSettings(): JSX.Element {
             lastRun: r.lastRun ? new Date(r.lastRun) : null
           }))
         )
-      );
+      )
+      .catch((e: unknown) => setError(`スケジュールを読み込めませんでした: ${toUserFriendlyErrorMessage(e)}`));
     window.nndd
       .invoke<MyList[]>(window.nndd.channels.MYLIST_LIST)
-      .then((list) => setMylists(list.filter((m) => !m.isDir)));
+      .then((list) => setMylists(list.filter((m) => !m.isDir)))
+      .catch((e: unknown) => setError(`マイリストを読み込めませんでした: ${toUserFriendlyErrorMessage(e)}`));
     window.nndd
       .invoke<FollowUserOption[]>(window.nndd.channels.FOLLOW_USERS)
       .then(setFollowUsers)
@@ -46,10 +53,18 @@ export function ScheduleSettings(): JSX.Element {
 
   // スケジュールはアカウントごと。切り替えたら読み込み直す
   const activeAccountId = useAppStore((s) => s.accounts.activeId);
-  useEffect(reload, [activeAccountId]);
+  useEffect(() => {
+    setError(null);
+    reload();
+  }, [activeAccountId]);
+
+  const startEdit = (s: Schedule): void => {
+    setFormError(null);
+    setEditing(s);
+  };
 
   const startNew = (): void => {
-    setEditing({
+    startEdit({
       id: crypto.randomUUID(),
       name: '',
       targetType: ScheduleTargetType.MYLIST,
@@ -64,14 +79,34 @@ export function ScheduleSettings(): JSX.Element {
   };
 
   const save = async (): Promise<void> => {
-    if (!editing) return;
-    await window.nndd.invoke(window.nndd.channels.SCHEDULE_ADD, editing);
-    setEditing(null);
-    reload();
+    if (!editing || saving) return;
+    const next = normalizeSchedule(editing);
+    const problem = validateSchedule(next);
+    if (problem) {
+      setFormError(problem);
+      return;
+    }
+    if (!next.name) next.name = targetLabel(next, mylists, followUsers);
+    setSaving(true);
+    setFormError(null);
+    try {
+      await window.nndd.invoke(window.nndd.channels.SCHEDULE_ADD, next);
+      setEditing(null);
+      reload();
+    } catch (e) {
+      setFormError(`保存できませんでした: ${toUserFriendlyErrorMessage(e)}`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const remove = async (id: string): Promise<void> => {
-    await window.nndd.invoke(window.nndd.channels.SCHEDULE_REMOVE, id);
+    setError(null);
+    try {
+      await window.nndd.invoke(window.nndd.channels.SCHEDULE_REMOVE, id);
+    } catch (e) {
+      setError(`削除できませんでした: ${toUserFriendlyErrorMessage(e)}`);
+    }
     reload();
   };
 
@@ -94,6 +129,12 @@ export function ScheduleSettings(): JSX.Element {
           新規スケジュール
         </Btn>
       </div>
+
+      {error && (
+        <div className="mb-3">
+          <StatusText kind="error">{error}</StatusText>
+        </div>
+      )}
 
       {mylists.length === 0 && (
         <Hint className="mb-3">
@@ -140,7 +181,7 @@ export function ScheduleSettings(): JSX.Element {
               </td>
               <td>
                 <span className="flex gap-1">
-                  <Btn onClick={() => setEditing(s)}>編集</Btn>
+                  <Btn onClick={() => startEdit(s)}>編集</Btn>
                   <Btn variant="danger" onClick={() => remove(s.id)}>
                     削除
                   </Btn>
@@ -158,6 +199,7 @@ export function ScheduleSettings(): JSX.Element {
             <TextInput
               value={editing.name}
               onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+              placeholder="空欄なら対象の名前になります"
               className="w-full"
             />
           </Row>
@@ -205,6 +247,9 @@ export function ScheduleSettings(): JSX.Element {
                   className="w-full"
                 >
                   <option value="">選択してください</option>
+                  {editing.targetId && !followUsers.some((u) => u.id === editing.targetId) && (
+                    <option value={editing.targetId}>ユーザーID {editing.targetId}</option>
+                  )}
                   {followUsers.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.nickname}
@@ -220,6 +265,11 @@ export function ScheduleSettings(): JSX.Element {
                 onChange={(e) => setEditing({ ...editing, targetMyListUrl: e.target.value })}
                 className="w-full"
               >
+                {!mylists.some((ml) => ml.myListUrl === editing.targetMyListUrl) && (
+                  <option value={editing.targetMyListUrl}>
+                    {editing.targetMyListUrl ? `(未登録) ${editing.targetMyListUrl}` : '選択してください'}
+                  </option>
+                )}
                 {mylists.map((ml) => (
                   <option key={ml.myListUrl} value={ml.myListUrl}>
                     {ml.myListName}
@@ -261,8 +311,9 @@ export function ScheduleSettings(): JSX.Element {
             onChange={(v) => setEditing({ ...editing, enabled: v })}
             label="有効"
           />
+          {formError && <StatusText kind="error">{formError}</StatusText>}
           <div className="flex gap-2">
-            <Btn variant="primary" onClick={save}>
+            <Btn variant="primary" onClick={() => void save()} disabled={saving}>
               保存
             </Btn>
             <Btn onClick={() => setEditing(null)}>キャンセル</Btn>
@@ -310,7 +361,7 @@ function targetLabel(
 
 function daysToStr(days: number[]): string {
   const labels = ['日', '月', '火', '水', '木', '金', '土'];
-  return days
+  return [...days]
     .sort()
     .map((d) => labels[d])
     .join('');

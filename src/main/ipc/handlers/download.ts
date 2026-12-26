@@ -1,5 +1,6 @@
 import { ipcMain, webContents } from 'electron';
-import { IpcChannel, DownloadStatusType } from '@shared/types';
+import { normalizeSchedule, validateSchedule } from '@shared/utils/schedule';
+import { IpcChannel, DownloadStatusType, ScheduleTargetType } from '@shared/types';
 import type { Schedule } from '@shared/types';
 import type { EnqueueOptions } from '../../downloader/DownloadManager';
 import { getConfigStore } from '../../config/ConfigStore';
@@ -92,13 +93,27 @@ export function registerDownloadHandlers(ctx: IpcHandlerContext): void {
   });
 
   // --- スケジュール ---
+  const checkedSchedule = (s: Schedule): Schedule => {
+    const normalized = normalizeSchedule(s);
+    const problem = validateSchedule(normalized);
+    if (problem) throw new Error(problem);
+    // 登録を消したマイリストは実行時に見つからない。無効にして残すことはできる
+    if (
+      normalized.enabled &&
+      normalized.targetType === ScheduleTargetType.MYLIST &&
+      !library.myListDao.list(AccountManager.key).some((m) => m.myListUrl === normalized.targetMyListUrl)
+    ) {
+      throw new Error('対象のマイリストが登録されていません。マイリストを選び直してください');
+    }
+    return normalized;
+  };
   ipcMain.handle(IpcChannel.SCHEDULE_LIST, () => library.scheduleDao.list(AccountManager.key));
   ipcMain.handle(IpcChannel.SCHEDULE_ADD, (_e, s: Schedule) => {
-    library.scheduleDao.upsert(AccountManager.key, s);
+    library.scheduleDao.upsert(AccountManager.key, checkedSchedule(s));
     return true;
   });
   ipcMain.handle(IpcChannel.SCHEDULE_UPDATE, (_e, s: Schedule) => {
-    library.scheduleDao.upsert(AccountManager.key, s);
+    library.scheduleDao.upsert(AccountManager.key, checkedSchedule(s));
     return true;
   });
   ipcMain.handle(IpcChannel.SCHEDULE_REMOVE, (_e, id: string) => {

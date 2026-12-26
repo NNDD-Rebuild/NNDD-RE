@@ -167,7 +167,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
   - 「全て一時停止」は今ある項目を `PAUSED` にする。`PAUSED` が残っている間は、新しい項目も `PAUSED` で追加する。録画は対象外で、常に始まる
   - `on('change', item)` / `on('changeAll', list)` を購読して `DOWNLOAD_PROGRESS_EVENT` で renderer へ通知
 - **`MyListAutoDownloader`** / **`SeriesAutoDownloader`** / **`FollowUserAutoDownloader`**: マイリスト・シリーズ・フォローユーザーの新着を取得 + enqueue
-- **`ScheduleManager`**: 曜日・時刻指定のスケジュール実行 (上記3つの自動DLを呼ぶ)。失敗したら実行済みにせず、間隔を空けて最大 5 回やり直す
+- **`ScheduleManager`**: 曜日・時刻指定のスケジュール実行 (上記3つの自動DLを呼ぶ)。失敗したら実行済みにせず、間隔を空けて最大 5 回やり直す。保存できる内容かは `src/shared/utils/schedule.ts` の `validateSchedule` で、画面と IPC の両方で確かめる
 - **`ChannelWatcher`**: チャンネル新着監視 (トレイ通知)
 
 ### プレイヤー・カスタムプロトコル
