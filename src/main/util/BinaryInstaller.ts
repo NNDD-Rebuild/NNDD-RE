@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { app } from 'electron';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from './Logger';
@@ -379,33 +380,29 @@ export function downloadFile(
           if (total > 0) onProgress(received / total);
         });
 
-        res.pipe(fileStream);
-
-        fileStream.on('finish', () => {
-          fileStream.close(() => {
-            try {
-              if (expectedSha256) {
-                const actual = hash.digest('hex');
-                if (actual !== expectedSha256) {
-                  try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
-                  reject(new Error(`チェックサムが一致しません (${path.basename(destPath)}): expected ${expectedSha256}, actual ${actual}`));
-                  return;
-                }
-                log.info(`sha256 verified: ${path.basename(destPath)}`);
+        // pipe だけでは通信が途中で切れても終わりが分からず、待ち続けてしまう
+        pipeline(res, fileStream, (err) => {
+          try {
+            if (err) throw err;
+            if (total > 0 && received !== total) throw new Error(`ダウンロードが途中で終わりました (${received}/${total})`);
+            if (expectedSha256) {
+              const actual = hash.digest('hex');
+              if (actual !== expectedSha256) {
+                throw new Error(`チェックサムが一致しません (${path.basename(destPath)}): expected ${expectedSha256}, actual ${actual}`);
               }
-              if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
-              fs.renameSync(tmpPath, destPath);
-              resolve();
-            } catch (e) { reject(e); }
-          });
-        });
-
-        fileStream.on('error', (e) => {
-          try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
-          reject(e);
+              log.info(`sha256 verified: ${path.basename(destPath)}`);
+            }
+            if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+            fs.renameSync(tmpPath, destPath);
+            resolve();
+          } catch (e) {
+            try { fs.unlinkSync(tmpPath); } catch { /* 無ければ何もしない */ }
+            reject(e);
+          }
         });
       });
 
+      req.setTimeout(30_000, () => req.destroy(new Error('通信が途切れたため中止しました')));
       req.on('error', reject);
 
       signal?.addEventListener('abort', () => {
