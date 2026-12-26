@@ -1,12 +1,12 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import type { NNDDREComment, WatchPageInfo } from '@shared/types';
+import type { WatchPageInfo } from '@shared/types';
 import { VideoFileSuffix } from '@shared/constants/paths';
 import { getConfigStore } from '../../config/ConfigStore';
 import { createLogger } from '../../util/Logger';
 import { LocalFileHandler } from '../video/LocalFileHandler';
 import { CommentClient } from './CommentClient';
 import { CommentXmlReader } from './CommentXmlReader';
+import { saveComments } from './CommentXmlStore';
 
 const log = createLogger('CommentDiffUpdater');
 
@@ -31,7 +31,7 @@ export interface CommentDiffOptions {
  *
  * - 今コメ ([NowComment].json) を取り直して上書きする
  * - 既存の通常コメントXMLの最新投稿時刻に届くまで過去へ遡る (設定「全コメントDL」には従わない)
- * - 既存XMLのコメントは (thread, no) で重複排除して残す
+ * - 既存XMLのコメントは (thread, fork, no) で重複排除して残す
  */
 export class CommentDiffUpdater {
   /** 通常コメントXMLのパスから、同じ動画の関連ファイルのパスを導く */
@@ -71,40 +71,10 @@ export class CommentDiffUpdater {
       onProgress: opts.onProgress
     });
 
-    const main = this.mergeAndWrite(
-      paths.commentXml,
-      existingMain,
-      fresh.filter((c) => c.fork !== 'owner'),
-      watch.commentThreads.find((t) => t.fork === 'main')?.id ?? watch.commentThreads[0]?.id ?? '',
-      watch.videoId,
-      'main'
-    );
-    const owner = this.mergeAndWrite(
-      paths.ownerXml,
-      CommentXmlReader.readFile(paths.ownerXml),
-      fresh.filter((c) => c.fork === 'owner'),
-      watch.commentThreads.find((t) => t.fork === 'owner')?.id ?? '',
-      watch.videoId,
-      'owner'
-    );
-    log.verbose(`comment diff: +${main} main, +${owner} owner (${watch.videoId})`);
-    return { added: main + owner };
-  }
+    if (opts.signal?.aborted) throw new Error('aborted');
 
-  private static mergeAndWrite(
-    filePath: string,
-    existing: NNDDREComment[],
-    fresh: NNDDREComment[],
-    threadId: string,
-    videoId: string,
-    fork: 'main' | 'owner'
-  ): number {
-    const known = new Set(existing.map((c) => `${c.thread}:${c.no}`));
-    const diff = fresh.filter((c) => !known.has(`${c.thread}:${c.no}`));
-    // 追記なしならファイルを触らない (まだ存在しない場合だけ新規作成)
-    if (diff.length === 0 && fs.existsSync(filePath)) return 0;
-    const merged = [...existing, ...diff].sort((a, b) => a.no - b.no);
-    LocalFileHandler.writeCommentXml(filePath, merged, threadId, videoId, fork);
-    return diff.length;
+    const { added } = saveComments(watch, paths, fresh, { replace: false });
+    log.verbose(`comment diff: +${added} (${watch.videoId})`);
+    return { added };
   }
 }

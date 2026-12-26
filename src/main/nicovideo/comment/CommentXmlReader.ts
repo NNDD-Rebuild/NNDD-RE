@@ -9,6 +9,16 @@ import {
 import { CommentCommandParser } from './CommentCommandParser';
 
 /**
+ * fast-xml-parser は、実体参照 (&amp;amp; など) の展開回数に上限があり、超えると例外になる。
+ * コメント数の多い動画では通常の内容でも超えるため、上限を外す
+ */
+const PROCESS_ENTITIES = {
+  enabled: true,
+  maxTotalExpansions: Infinity,
+  maxExpandedLength: Infinity
+};
+
+/**
  * ローカル保存された旧仕様のコメントXML (packet/chat) を読み込んで NNDDREComment 配列に変換する。
  *
  * 元のNNDDで保存していたXML形式 (および新仕様で書き出した V2 互換XML) を扱う。
@@ -34,7 +44,7 @@ export class CommentXmlReader {
    */
   static readNgUps(filePath: string): NgUpReplacement[] {
     if (!fs.existsSync(filePath)) return [];
-    const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', trimValues: false });
+    const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', trimValues: false, processEntities: PROCESS_ENTITIES });
     const doc = parser.parse(fs.readFileSync(filePath, 'utf-8'));
     const root = doc?.packet?.ngups ?? doc?.ngups;
     const raw = root && typeof root === 'object' ? (root as Record<string, unknown>).ngup : undefined;
@@ -63,7 +73,10 @@ export class CommentXmlReader {
       textNodeName: '#text',
       cdataPropName: '__cdata',
       preserveOrder: false,
-      trimValues: false
+      trimValues: false,
+      // 本文を数値に変換させない (「007」が「7」、「1.0」が「1」になる)
+      parseTagValue: false,
+      processEntities: PROCESS_ENTITIES
     });
     const doc = parser.parse(xml);
     const packet = doc?.packet;

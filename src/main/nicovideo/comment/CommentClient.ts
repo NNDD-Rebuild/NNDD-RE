@@ -238,6 +238,11 @@ export class CommentClient {
       stopAtUnixSec?: number;
       /** 累積取得件数の上限。到達したら全スレッドの取得を打ち切る */
       maxTotalCount?: number;
+      /**
+       * 通信エラー・threadKey の期限切れ・キャンセルで、最後まで取得できなかったときに呼ばれる。
+       * 戻り値は途中までの分になるため、保存済みのコメントを置き換えてはいけない
+       */
+      onIncomplete?: () => void;
     }
   ): Promise<NNDDREComment[]> {
     if (!watch.threadKey) {
@@ -299,6 +304,7 @@ export class CommentClient {
     // 全滅判定用 (最初のラウンドが失敗したターゲット数 === 処理対象ターゲット数 なら例外化)
     let processedTargetCount = 0;
     let firstRoundFailures = 0;
+    let incomplete = false;
 
     for (const target of targets) {
       if (reachedLimit) break;
@@ -361,11 +367,13 @@ export class CommentClient {
           }
           log.warn(`fetchAllComments thread=${target.id} round=${round} failed:`, e);
           if (round === 0) firstRoundFailures++;
+          incomplete = true;
           break;
         }
 
         if (res.meta?.errorCode === 'EXPIRED_TOKEN') {
           log.warn('threadKey expired during fetchAllComments — stopping loop');
+          incomplete = true;
           break;
         }
 
@@ -427,6 +435,8 @@ export class CommentClient {
         lastTime = earliestSec;
       }
     }
+
+    if (incomplete || signal?.aborted) options?.onIncomplete?.();
 
     let result = Array.from(seen.values());
     if (options?.maxTotalCount && result.length > options.maxTotalCount) {

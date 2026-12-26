@@ -16,6 +16,7 @@ import { isLiveProgramId } from '@shared/utils/liveId';
 import { WatchInfoHandler } from '../nicovideo/watch/WatchInfoHandler';
 import { CommentClient } from '../nicovideo/comment/CommentClient';
 import { CommentDiffUpdater } from '../nicovideo/comment/CommentDiffUpdater';
+import { saveComments } from '../nicovideo/comment/CommentXmlStore';
 import { YtDlpDownloader } from '../nicovideo/video/YtDlpDownloader';
 import { VideoDownloader } from '../nicovideo/video/VideoDownloader';
 import type { VideoDownloadPhase } from '../nicovideo/video/VideoDownloader';
@@ -512,21 +513,8 @@ export class DownloadManager extends EventEmitter {
         // 全件取得オフ時は下のfetchAllCommentsブロックが実行されず通常コメントXMLが
         // 生成されないため、今コメの内容をそのまま通常コメントXMLとしても書き出す
         if (!downloadAllComments) {
-          const threadId =
-            watch.commentThreads.find((t) => t.fork === 'main')?.id ??
-            watch.commentThreads[0]?.id ??
-            '';
-          LocalFileHandler.writeCommentXml(
-            commentXmlPath,
-            nowComments.filter((c) => c.fork !== 'owner'),
-            threadId,
-            watch.videoId,
-            'main'
-          );
-          const ownerNowComments = nowComments.filter((c) => c.fork === 'owner');
-          const ownerThread =
-            watch.commentThreads.find((t) => t.fork === 'owner')?.id ?? '';
-          LocalFileHandler.writeCommentXml(ownerXmlPath, ownerNowComments, ownerThread, watch.videoId, 'owner');
+          // 取得したのは直近の一部だけなので、保存済みのコメントは残して追記する
+          saveComments(watch, { commentXml: commentXmlPath, ownerXml: ownerXmlPath }, nowComments, { replace: false });
         }
       } catch (e) {
         log.warn('now comment fetch failed (continuing):', e);
@@ -536,7 +524,11 @@ export class DownloadManager extends EventEmitter {
       // コメント全量取得 (過去ログ含む — fetchAllComments でループ遡り)
       if (!skipComments && !item.isCommentDiff && downloadAllComments) {
       try {
+        let complete = true;
         const comments = await CommentClient.fetchAllComments(watch, {
+          onIncomplete: () => {
+            complete = false;
+          },
           includeEasy: getConfigStore().get('downloadEasyComments') ?? false,
           comment429RetryWaitSec: getConfigStore().get('comment429RetryWaitSec') ?? 60,
           // threadKey は約8分で期限切れになるため、切れたら視聴情報を取り直して続きから再開する
@@ -547,25 +539,17 @@ export class DownloadManager extends EventEmitter {
             this.emit('change', item);
           }
         });
-        const threadId =
-          watch.commentThreads.find((t) => t.fork === 'main')?.id ??
-          watch.commentThreads[0]?.id ??
-          '';
-        LocalFileHandler.writeCommentXml(
-          commentXmlPath,
-          comments.filter((c) => c.fork !== 'owner'),
-          threadId,
-          watch.videoId,
-          'main'
-        );
-        const ownerComments = comments.filter((c) => c.fork === 'owner');
-        const ownerThread =
-          watch.commentThreads.find((t) => t.fork === 'owner')?.id ?? '';
-        LocalFileHandler.writeCommentXml(ownerXmlPath, ownerComments, ownerThread, watch.videoId, 'owner');
+        if (!ac.signal.aborted) {
+          if (!complete) log.warn(`comments fetched partially, merging into the existing file (${watch.videoId})`);
+          saveComments(watch, { commentXml: commentXmlPath, ownerXml: ownerXmlPath }, comments, { replace: complete });
+        }
       } catch (e) {
         log.warn('comment download failed (continuing):', e);
       }
       } // downloadAllComments
+
+      // コメント取得中のキャンセル・一時停止は、取得処理が例外にせず途中で返る。ここで止めないと完了扱いになる
+      if (ac.signal.aborted) throw new Error('aborted');
 
       // サムネ取得 (動画のみ指定では取り直さない)
       if (!item.isVideoOnly) {

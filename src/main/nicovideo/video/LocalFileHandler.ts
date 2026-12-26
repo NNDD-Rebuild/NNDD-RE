@@ -107,7 +107,7 @@ export class LocalFileHandler {
     // <thread> 要素 (本家 NNDD 互換)
     const serverTime = Math.floor(Date.now() / 1000);
     const forkNum = fork === 'owner' ? 1 : fork === 'easy' ? 2 : null;
-    const lastRes = comments.length > 0 ? Math.max(...comments.map((c) => c.no)) : 0;
+    const lastRes = comments.reduce((max, c) => Math.max(max, c.no), 0);
     if (forkNum === null) {
       // 通常コメント: last_res あり、fork なし
       lines.push(
