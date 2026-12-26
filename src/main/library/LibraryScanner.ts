@@ -7,6 +7,7 @@ import { VideoFileSuffix } from '@shared/constants';
 import type { LibraryScanProgress, LibraryScanResult, NNDDREVideo } from '@shared/types';
 import { extractBracketedVideoId } from '@shared/utils/videoId';
 import { isCommentOnlyUri } from '@shared/utils/commentOnly';
+import { mediaFilePriority } from '@shared/utils/mediaPriority';
 import { ThumbInfoXmlReader } from '../nicovideo/video/ThumbInfoXmlReader';
 import { InfoTxtReader } from '../nicovideo/video/InfoTxtReader';
 
@@ -441,6 +442,8 @@ export class LibraryScanner {
 
     // 既存レコード?
     const existing = library.videoDao.getByKey(videoId);
+    // 「コメントのみ」に動画が加わったときは、視聴の記録と登録日を引き継ぐ
+    const commentOnly = existing ? null : library.videoDao.getByKey(videoId, true);
 
     // 同じ動画IDのファイルが複数ある場合 (本家NNDD時代の .flv と .swf の併存等)、
     // DBには1件しか持てないため、優先度の低いファイルで既存レコードを上書きしない。
@@ -448,7 +451,7 @@ export class LibraryScanner {
       existing &&
       existing.uri !== filePath &&
       fs.existsSync(existing.uri) &&
-      this.filePriority(filePath) < this.filePriority(existing.uri)
+      mediaFilePriority(filePath) < mediaFilePriority(existing.uri)
     ) {
       log.verbose('skip (同じ動画IDの優先ファイルあり):', filePath, '<', existing.uri);
       return 'skipped';
@@ -460,12 +463,12 @@ export class LibraryScanner {
       videoName: fileName,
       tagStrings: meta?.tags ?? [],
       modificationDate: stat.mtime,
-      creationDate: stat.birthtime || stat.ctime,
+      creationDate: commentOnly?.creationDate ?? (stat.birthtime || stat.ctime),
       thumbUrl,
-      playCount: 0,
+      playCount: commentOnly?.playCount ?? 0,
       time: meta?.length ?? 0,
-      lastPlayDate: null,
-      yetReading: true,
+      lastPlayDate: commentOnly?.lastPlayDate ?? null,
+      yetReading: commentOnly?.yetReading ?? true,
       pubDate: meta?.pubDate ?? null,
       isFavorite: false,
       description: meta?.description ?? ''
@@ -550,14 +553,6 @@ export class LibraryScanner {
     };
     library.videoDao.insertOrUpdate(video, ensureDirId(entry.dir));
     return existing ? 'updated' : 'added';
-  }
-
-  /**
-   * 同じ動画IDのファイルが複数あるときの優先度 (大きいほど優先)。
-   * .swf は .flv より後回しにする。
-   */
-  private static filePriority(filePath: string): number {
-    return path.extname(filePath).toLowerCase() === '.swf' ? 0 : 1;
   }
 
   static extractVideoId(baseName: string): string | null {
