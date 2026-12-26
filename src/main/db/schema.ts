@@ -298,6 +298,7 @@ export const Q = {
     INSERT OR REPLACE INTO mylist (account, url, name, type, isDir, unPlayCount, lastRenewed, icon, parentUrl)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
   UPDATE_MYLIST_NAME: `UPDATE mylist SET name = ? WHERE account = ? AND url = ?;`,
+  UPDATE_MYLIST_RENEWED: `UPDATE mylist SET unPlayCount = ?, lastRenewed = ? WHERE account = ? AND url = ?;`,
   UPDATE_MYLIST_PARENT: `UPDATE mylist SET parentUrl = ? WHERE account = ? AND url = ?;`,
   RELEASE_MYLIST_CHILDREN: `UPDATE mylist SET parentUrl = NULL WHERE account = ? AND parentUrl = ?;`,
   UPDATE_MYLIST_ICON: `UPDATE mylist SET icon = ? WHERE account = ? AND url = ?;`,

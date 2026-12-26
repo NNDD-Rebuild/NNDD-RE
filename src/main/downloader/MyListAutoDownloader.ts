@@ -62,10 +62,7 @@ export class MyListAutoDownloader {
     }
 
     // 未再生数を再計算 (ライブラリにあるが未再生のもの)
-    this.library.myListDao.upsert(account, {
-      ...myList,
-      unPlayVideoCount: this.countUnplayed(items)
-    });
+    this.library.myListDao.updateRenewed(account, myList.myListUrl, this.countUnplayed(items));
 
     log.info(
       `mylist renew: ${myList.myListName} fetched=${items.length} queued=${queued}`

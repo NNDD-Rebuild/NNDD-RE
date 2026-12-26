@@ -65,6 +65,11 @@ export class MyListDao {
     this.db.prepare(Q.UPDATE_MYLIST_NAME).run(name, account, url);
   }
 
+  /** 更新の結果だけを記録する。更新中に削除・改名・移動されていても、元に戻さない */
+  updateRenewed(account: string, url: string, unPlayVideoCount: number): void {
+    this.db.prepare(Q.UPDATE_MYLIST_RENEWED).run(unPlayVideoCount, Date.now() / 1000, account, url);
+  }
+
   updateIcon(account: string, url: string, icon: string | null): void {
     this.db.prepare(Q.UPDATE_MYLIST_ICON).run(icon, account, url);
   }
