@@ -15,6 +15,7 @@ import {
   type WatchPageInfo
 } from '@shared/types';
 import { parseCommentCommand } from '../../util/commentCommands';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 /** 一般会員も使える色 (ブラウザ版の入力欄の選択肢と同じ並び) */
 export const STANDARD_COLOR_NAMES = ['white', 'red', 'pink', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'black'] as const;
@@ -211,7 +212,7 @@ export function CommentPostBar({ watch, video, onPosted }: Props): JSX.Element {
           // プレイヤーのショートカット (スペース・矢印など) に奪われないようにする
           onKeyDown={(e) => {
             e.stopPropagation();
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            if (isPlainKey(e, 'Enter')) {
               e.preventDefault();
               void submit();
             }

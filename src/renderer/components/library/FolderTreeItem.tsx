@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FolderNode } from './folderTree';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 /** 左ペインのフォルダツリー 1 ノード (子は再帰的に描画)。動画のドロップ先にもなる */
 export function FolderTreeItem({
@@ -76,8 +77,8 @@ export function FolderTreeItem({
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') commit();
-              if (e.key === 'Escape') { setEditing(false); setDraft(node.name); }
+              if (isPlainKey(e, 'Enter')) commit();
+              if (isPlainKey(e, 'Escape')) { setEditing(false); setDraft(node.name); }
             }}
             className="flex-1 min-w-0 bg-nndd-bg text-nndd-text border border-nndd-accent px-1 py-0 text-xs outline-none"
           />

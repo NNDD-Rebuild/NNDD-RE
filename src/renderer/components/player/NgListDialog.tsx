@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { NgListItem, NgListItemTypeValue } from '@shared/types';
 import { NgListItemType } from '@shared/types';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 interface Props {
   ngList: NgListItem[];
@@ -117,7 +118,7 @@ export function NgListDialog({ ngList, onAdd, onRemove, onClose }: Props): JSX.E
               type="text"
               value={addValue}
               onChange={(e) => setAddValue(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
+              onKeyDown={(e) => isPlainKey(e, 'Enter') && handleAdd()}
               placeholder={TYPE_OPTIONS.find((o) => o.type === addType)?.placeholder}
               className="flex-1 text-xs bg-nndd-bg border border-nndd-border rounded px-2 py-0.5 min-w-0"
             />

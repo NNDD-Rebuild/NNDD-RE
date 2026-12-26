@@ -16,6 +16,7 @@ import {
   hex,
   readAnonymous
 } from '../player/CommentPostBar';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 interface Props {
   isLoggedIn: boolean;
@@ -143,7 +144,7 @@ export function LiveCommentPostBar({ isLoggedIn, accountType, getVpos, onPosted 
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             e.stopPropagation();
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            if (isPlainKey(e, 'Enter')) {
               e.preventDefault();
               void submit();
             }

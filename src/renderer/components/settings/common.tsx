@@ -5,6 +5,7 @@ import type {
   ReactNode,
   SelectHTMLAttributes
 } from 'react';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 /**
  * 設定画面の共通部品。
@@ -367,7 +368,7 @@ export function CommitInput({
         if (draft !== value) onCommit(draft);
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
+        if (isPlainKey(e, 'Enter')) e.currentTarget.blur();
       }}
       className={`${inputClass} ${className}`}
     />
@@ -415,7 +416,7 @@ export function NumberCommitInput({
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
+        if (isPlainKey(e, 'Enter')) e.currentTarget.blur();
       }}
       className={`${inputClass} ${className}`}
     />

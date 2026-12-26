@@ -3,6 +3,7 @@ import type { Playlist } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { lengthToSec } from '../../util/videoLength';
 import type { VideoCardData } from './VideoCard';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 interface Props {
   data: VideoCardData;
@@ -107,7 +108,7 @@ export function AddToPlaylistMenuItem({ data }: Props): JSX.Element {
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') createAndAdd().catch(console.error);
+                if (isPlainKey(e, 'Enter')) createAndAdd().catch(console.error);
               }}
               placeholder="新規作成"
               className="flex-1 min-w-0 bg-nndd-bg border border-nndd-border rounded px-1.5 py-0.5"

@@ -20,6 +20,7 @@ import type { DownloadKind } from '@shared/types/download';
 import { enqueueDownload } from '../../util/enqueueDownload';
 import { useSearchHistory } from '@renderer/hooks/useInputHistory';import { SavedSearchSidebar } from './SavedSearchSidebar';
 import { SEARCH_SORT_OPTIONS } from './searchOptions';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 /**
  * 検索タブ。
@@ -378,7 +379,7 @@ export function SearchView(): JSX.Element {
             list="nndd-search-history"
             onChange={(e) => setWord(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSearch(1);
+              if (isPlainKey(e, 'Enter')) handleSearch(1);
             }}
             placeholder="検索ワード / 動画・生放送・マイリストの URL または ID"
             title="動画の URL/ID は該当動画を表示、生放送・マイリスト・シリーズの URL/ID は各タブへ移動して表示します"

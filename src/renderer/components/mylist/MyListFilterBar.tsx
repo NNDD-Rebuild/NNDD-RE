@@ -2,6 +2,7 @@ import { IpcChannel } from '@shared/types';
 import type { VideoCardData } from '../common/VideoCard';
 import { ContinuousPlayButton } from '../common/ContinuousPlayButton';
 import { MYLIST_SORT_OPTIONS, type MylistSort, type MylistSortKey } from './mylistUtils';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 /** 一覧上部のバー: 連続再生 / タイトル絞り込み / 全件読込の進捗 / 件数 */
 export function MyListFilterBar({
@@ -55,7 +56,7 @@ export function MyListFilterBar({
       <input
         value={searchText}
         onChange={(e) => onSearchTextChange(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') onSearchConfirm(); }}
+        onKeyDown={(e) => { if (isPlainKey(e, 'Enter')) onSearchConfirm(); }}
         placeholder="タイトルで絞り込み"
         className="bg-nndd-bg border border-nndd-border px-2 py-1 text-xs"
       />

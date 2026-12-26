@@ -1,4 +1,5 @@
 import { ICON_PRESET_GROUPS } from './mylistUtils';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 /** アイコン選択ポップオーバー (背面クリックで閉じる) */
 function IconPickerPopover({
@@ -158,8 +159,8 @@ export function ListSidebarRow({
           onChange={(e) => onEditingNameChange(e.target.value)}
           onBlur={() => onCommitRename()}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') onCommitRename();
-            if (e.key === 'Escape') onCancelEdit();
+            if (isPlainKey(e, 'Enter')) onCommitRename();
+            if (isPlainKey(e, 'Escape')) onCancelEdit();
           }}
           onClick={(e) => e.stopPropagation()}
           className="flex-1 min-w-0 bg-nndd-bg border border-nndd-accent px-1 py-0 text-xs outline-none"

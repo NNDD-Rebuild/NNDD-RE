@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SyncProfile } from '@shared/types';
 import { Btn, Hint, TextInput } from '../common';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 export function ProfileList({
   profiles,
@@ -82,8 +83,8 @@ export function ProfileList({
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') handleAdd();
-              if (e.key === 'Escape') setAdding(false);
+              if (isPlainKey(e, 'Enter')) handleAdd();
+              if (isPlainKey(e, 'Escape')) setAdding(false);
             }}
             placeholder="プロファイル名 (例: 仕事用)"
             className="flex-1"

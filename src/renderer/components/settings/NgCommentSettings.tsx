@@ -7,6 +7,7 @@ import { useNgList } from '@renderer/hooks/player/useNgList';
 import { useAppStore } from '@renderer/store/useAppStore';
 import type { NgSyncResult } from '@shared/types/ngSync';
 import { Btn, CheckRow, Hint, PageTitle, Select, StatusText, TextInput } from './common';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 const STRENGTH_OPTIONS: { value: 'weak' | 'medium' | 'strong'; label: string; desc: string }[] = [
   { value: 'weak', label: '弱', desc: 'NGワードは完全一致のみ適用' },
@@ -194,7 +195,7 @@ export function NgCommentSettings(): JSX.Element {
         <TextInput
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
+          onKeyDown={(e) => isPlainKey(e, 'Enter') && handleAdd()}
           placeholder={selectedKind.placeholder}
           className="flex-1 min-w-0"
         />

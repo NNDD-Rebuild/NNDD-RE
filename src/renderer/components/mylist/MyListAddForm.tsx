@@ -1,5 +1,6 @@
 import type { RssTypeValue } from '@shared/types';
 import { typeLabel, typeNameJa } from './mylistUtils';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 /** 追加フォームで作れるもの (プルダウンで切り替える) */
 export type AddKind = 'mylist' | 'playlist' | 'folder';
@@ -101,7 +102,7 @@ export function MyListAddForm({
             <input
               value={createName}
               onChange={(e) => onCreateNameChange(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') onCreate(); }}
+              onKeyDown={(e) => { if (isPlainKey(e, 'Enter')) onCreate(); }}
               placeholder={kind === 'playlist' ? '新しいプレイリスト名' : '新しいフォルダ名'}
               className="flex-1 min-w-0 bg-nndd-bg border border-nndd-border px-2 py-1 text-xs"
             />
@@ -133,7 +134,7 @@ export function MyListAddForm({
         list="nndd-mylist-history"
         onChange={(e) => onNewUrlChange(e.target.value)}
         onBlur={() => void onUrlPreview()}
-        onKeyDown={(e) => { if (e.key === 'Enter') void onUrlPreview(); }}
+        onKeyDown={(e) => { if (isPlainKey(e, 'Enter')) void onUrlPreview(); }}
         placeholder="URL or ID (マイリスト/チャンネル/ユーザー/シリーズ)"
         className="w-full bg-nndd-bg border border-nndd-border px-2 py-1 text-xs"
       />

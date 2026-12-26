@@ -1,6 +1,7 @@
 import type { FolderNode } from './folderTree';
 import { FolderTreeItem } from './FolderTreeItem';
 import { LAN_FOLDER } from './libraryUtils';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 export function TabBtn({
   active,
@@ -257,8 +258,8 @@ export function FolderCreateArea({
             value={newFolderName}
             onChange={(e) => setNewFolderName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void onCreate();
-              if (e.key === 'Escape') { setShowFolderInput(false); setNewFolderName(''); }
+              if (isPlainKey(e, 'Enter')) void onCreate();
+              if (isPlainKey(e, 'Escape')) { setShowFolderInput(false); setNewFolderName(''); }
             }}
             placeholder="フォルダ名"
             className="flex-1 bg-nndd-bg border border-nndd-border px-1 py-0.5 text-xs"

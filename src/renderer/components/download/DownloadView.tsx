@@ -7,6 +7,7 @@ import { useAppStore } from '@renderer/store/useAppStore';
 import { enqueueLiveDownload, enqueueMany } from '@renderer/util/enqueueDownload';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useFreeSpace } from '@renderer/hooks/useFreeSpace';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 /** 進捗の通知を受けてから、一覧を読み直すまでの時間 (ms) */
 const PROGRESS_RELOAD_MS = 250;
@@ -232,7 +233,7 @@ export function DownloadView(): JSX.Element {
           placeholder="動画ID (例: sm12345)、URL、またはマイリストURL"
           className="flex-1 bg-nndd-bg border border-nndd-border px-2 py-1 text-sm"
           onKeyDown={(e) => {
-            if (e.key === 'Enter') void handleAdd();
+            if (isPlainKey(e, 'Enter')) void handleAdd();
           }}
         />
         {bulkAddKind && (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { IpcChannel } from '@shared/types';
 import { extractLiveIdFromInput } from '@shared/utils/liveId';
 import { extractVideoIdFromInput } from '@shared/utils/videoId';
+import { isPlainKey } from '@renderer/util/keyboard';
 
 const VIDEO_FILTERS = [
   { name: '動画', extensions: ['mp4', 'm4a', 'flv', 'webm', 'mkv', 'avi', 'mov', 'swf'] },
@@ -85,8 +86,8 @@ export function OpenVideoDialog({ onClose }: { onClose: () => void }): JSX.Eleme
             value={source}
             onChange={(e) => { setSource(e.target.value); setError(null); }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void handlePlay();
-              if (e.key === 'Escape') onClose();
+              if (isPlainKey(e, 'Enter')) void handlePlay();
+              if (isPlainKey(e, 'Escape')) onClose();
             }}
             placeholder="sm12345 / https://www.nicovideo.jp/watch/sm12345 / C:\videos\sample.mp4"
             className="flex-1 bg-nndd-bg border border-nndd-border px-2 py-1 text-sm"
