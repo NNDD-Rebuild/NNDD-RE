@@ -20,6 +20,17 @@ const log = createLogger('IPC');
  */
 /** 内蔵HTTPサーバー (起動中なら)。アプリ終了時に止められるようモジュール内で保持する */
 let runtimeHttpServer: NnddHttpServer | null = null;
+/** 直近の起動に失敗した理由 (設定画面に出す)。起動に成功したら消す */
+let startError: string | null = null;
+
+function describeStartError(e: unknown, port: number): string {
+  const code = (e as NodeJS.ErrnoException | null)?.code;
+  if (code === 'EADDRINUSE') {
+    return `ポート ${port} は他のアプリが使用しています。ポートを変えるか、使用中のアプリを終了してください`;
+  }
+  if (code === 'EACCES') return `ポート ${port} を使う権限がありません。別のポートに変えてください`;
+  return e instanceof Error ? e.message : String(e);
+}
 
 /**
  * アプリ終了時に内蔵HTTPサーバーと Tailscale への公開 (serve の設定・サイドカー) を止める。
@@ -45,6 +56,7 @@ export function registerHttpHandlers(ctx: IpcHandlerContext): void {
       if (isHeadless) startHeadlessDashboard(server);
     }).catch((e) => {
       log.warn('HTTP server auto-start failed:', e);
+      startError = describeStartError(e, server.getPort());
       runtimeHttpServer = null;
     });
   }
@@ -53,7 +65,15 @@ export function registerHttpHandlers(ctx: IpcHandlerContext): void {
     if (runtimeHttpServer) return { port: runtimeHttpServer.getPort(), running: true };
     // start() が失敗 (ポート使用中など) したときに停止済みのインスタンスを残さない
     const server = new NnddHttpServer(library);
-    const { port } = await server.start();
+    let port: number;
+    try {
+      ({ port } = await server.start());
+    } catch (e) {
+      log.warn('HTTP server start failed:', e);
+      startError = describeStartError(e, server.getPort());
+      throw new Error(startError);
+    }
+    startError = null;
     runtimeHttpServer = server;
     return { port, running: true };
   });
@@ -84,7 +104,7 @@ export function registerHttpHandlers(ctx: IpcHandlerContext): void {
         exposure: runtimeHttpServer.getExposureStatus() ?? undefined
       };
     }
-    return { running: false };
+    return { running: false, startError: startError ?? undefined };
   });
 
   // --- Tailscale サイドカー ---

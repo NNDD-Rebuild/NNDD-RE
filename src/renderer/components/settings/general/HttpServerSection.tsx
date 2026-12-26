@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useConfig } from '@renderer/hooks/useConfig';
 import {
   Btn,
@@ -33,12 +34,15 @@ interface HttpStatus {
   /** LAN 公開のとき、このPCに Tailscale が入っていればその IP */
   tailscaleIp?: string;
   exposure?: ExposureInfo;
+  /** 停止中のとき、直近の起動 (起動時の自動起動を含む) に失敗した理由 */
+  startError?: string;
 }
 
 /** 設定 > 全般 > 内蔵HTTPサーバー */
 export function HttpServerSection(): JSX.Element {
   const [httpStatus, setHttpStatus] = useState<HttpStatus>({ running: false });
   const [httpBusy, setHttpBusy] = useState(false);
+  const [httpError, setHttpError] = useState<string | null>(null);
   const [showQr, setShowQr] = useState(false);
   // 待受範囲。bindMode が無い設定 (旧バージョン) は allowExternal から導出する
   const [bindModeCfg, setBindModeCfg] = useConfig<string>('httpServer.bindMode', '');
@@ -79,20 +83,26 @@ export function HttpServerSection(): JSX.Element {
 
   const handleHttpStart = async (): Promise<void> => {
     setHttpBusy(true);
+    setHttpError(null);
     try {
       await window.nndd.invoke(window.nndd.channels.HTTPD_START);
-      refreshHttpStatus();
+    } catch (e) {
+      setHttpError(toUserFriendlyErrorMessage(e));
     } finally {
+      refreshHttpStatus();
       setHttpBusy(false);
     }
   };
 
   const handleHttpStop = async (): Promise<void> => {
     setHttpBusy(true);
+    setHttpError(null);
     try {
       await window.nndd.invoke(window.nndd.channels.HTTPD_STOP);
-      refreshHttpStatus();
+    } catch (e) {
+      setHttpError(toUserFriendlyErrorMessage(e));
     } finally {
+      refreshHttpStatus();
       setHttpBusy(false);
     }
   };
@@ -209,6 +219,11 @@ export function HttpServerSection(): JSX.Element {
           </Btn>
         )}
       </div>
+      {httpError ? (
+        <StatusText kind="error">{httpError}</StatusText>
+      ) : (
+        httpStatus.startError && <StatusText kind="error">起動できませんでした: {httpStatus.startError}</StatusText>
+      )}
 
       <div className="mt-3">
         <Hint className="mb-1">待受範囲</Hint>
