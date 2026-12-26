@@ -21,6 +21,8 @@ const FAILURE_RETRY_MAX_MS = 10_000;
 const REFRESH_URLS_EVERY_FAILURES = 5;
 /** 番組終了を知ってから、ENDLIST が見えなくても取得をやめるまでの猶予 */
 const ENDED_GRACE_MS = 20_000;
+/** PROGRAM-DATE-TIME が無いとき、通し番号が戻ったままこれだけ続いたら、番号が振り直されたとみなす (古い応答が混ざっただけなら、すぐ追いつく) */
+const SEQ_RESET_CONFIRM_MS = 15_000;
 
 export interface RecordProgress {
   /** 録画できた映像の長さ (秒) */
@@ -44,8 +46,8 @@ export interface RecordContext {
   /** セグメント保存用の中間ディレクトリ */
   tempDir: string;
   onProgress?: (p: RecordProgress) => void;
-  /** セグメントを保存するたびに、録画の先頭の時刻 (unix ms) と長さ (秒) を知らせる */
-  onCheckpoint?: (p: { startTimeMs: number; durationSec: number }) => void;
+  /** セグメントを保存するたびに、録画の先頭・終わりの時刻 (unix ms) と長さ (秒) を知らせる */
+  onCheckpoint?: (p: { startTimeMs: number; endTimeMs: number; durationSec: number }) => void;
 }
 
 export interface RecordResult {
@@ -55,6 +57,8 @@ export interface RecordResult {
   audioSegmentPaths: string[];
   /** 録画の先頭の時刻 (unix ms)。コメントの vpos をこの位置基準に引き直すために使う */
   startTimeMs: number;
+  /** 録画の終わりの時刻 (unix ms)。取得できなかった区間があると、先頭 + 長さより後になる */
+  endTimeMs: number;
   /** 録画できた映像の長さ (秒) */
   durationSec: number;
   stopReason: 'endlist' | 'program-ended' | 'stopped' | 'error';
@@ -66,6 +70,13 @@ class TrackRecorder {
   initPath: string | null = null;
   /** 取得済みの最大のメディアシーケンス番号 */
   private lastSeq = -1;
+  /** ファイル名に使う番号 = メディアシーケンス番号 + これ。番号が振り直されても、ファイル名の順を録画の順に保つ */
+  private fileNoOffset = 0;
+  /** 通し番号が戻った状態を最初に見た時刻。戻っていなければ 0 */
+  private rewoundAt = 0;
+  private mapUrl = '';
+  /** 最後に保存したセグメントの終わりの時刻 (unix ms)。PROGRAM-DATE-TIME が無ければ undefined */
+  endTimeMs: number | undefined;
   firstProgramDateTimeMs: number | undefined;
   /** 最初に取得したときの壁時計の時刻と、そのとき手に入れた分の長さ (PROGRAM-DATE-TIME が無いときの推定用) */
   firstFetchWallMs = 0;
@@ -110,8 +121,12 @@ class TrackRecorder {
       const buf = await this.fetcher.getBinary(v.mapUrl, this.signal);
       fs.writeFileSync(initPath, buf);
       this.initPath = initPath;
+      this.mapUrl = v.mapUrl;
       this.bytes += buf.length;
+    } else if (this.initPath && v.mapUrl && v.mapUrl !== this.mapUrl) {
+      await this.checkInitChange(this.initPath, v.mapUrl);
     }
+    this.detectRenumbering(v.segments, v.mediaSequence);
 
     const todo: Array<{ seq: number; seg: HlsSegment }> = [];
     v.segments.forEach((seg, i) => {
@@ -126,7 +141,7 @@ class TrackRecorder {
       }
       await Promise.all(chunk.map(({ seq, seg }) => this.downloadSegment(seq, seg)));
       for (const { seq, seg } of chunk) {
-        const file = path.join(this.dir, segmentFileName(seq));
+        const file = path.join(this.dir, segmentFileName(seq + this.fileNoOffset));
         this.lastSeq = seq;
         this.files.push(file);
         this.durationSec += seg.duration;
@@ -134,10 +149,51 @@ class TrackRecorder {
         if (this.firstProgramDateTimeMs === undefined && seg.programDateTimeMs !== undefined) {
           this.firstProgramDateTimeMs = seg.programDateTimeMs;
         }
+        const startMs = seg.programDateTimeMs ?? this.endTimeMs;
+        if (startMs !== undefined) this.endTimeMs = startMs + seg.duration * 1000;
       }
       onProgress();
     }
     return { endList: v.endList, targetDuration: v.targetDuration };
+  }
+
+  /** 初期化セグメントの URL が変わったとき、中身も変わっていればログに残す (結合には最初のものを使う) */
+  private async checkInitChange(initPath: string, mapUrl: string): Promise<void> {
+    const buf = await this.fetcher.getBinary(mapUrl, this.signal);
+    this.mapUrl = mapUrl;
+    if (buf.equals(fs.readFileSync(initPath))) return;
+    log.warn(`${this.name}: init segment changed after seq=${this.lastSeq} (映像の設定が変わった可能性があります)`);
+    // 結合した動画がここから乱れたときに調べられるよう、残しておく
+    fs.writeFileSync(path.join(this.dir, `init-after-${this.lastSeq + this.fileNoOffset}.mp4`), buf);
+  }
+
+  /** 配信側の都合で通し番号が小さい値から振り直されたら、続きとして保存できるようにする (しないと、元の番号に追いつくまで録画が止まる) */
+  private detectRenumbering(segments: HlsSegment[], mediaSequence: number): void {
+    if (segments.length === 0 || this.lastSeq < 0) return;
+    if (mediaSequence + segments.length - 1 >= this.lastSeq) {
+      this.rewoundAt = 0;
+      return;
+    }
+    if (this.rewoundAt === 0) this.rewoundAt = Date.now();
+    // 時刻が分かれば、保存済みの続きにあたるセグメントから録る。0.5 秒は時刻の丸めの分
+    const end = this.endTimeMs;
+    let first = 0;
+    if (end !== undefined && segments[0].programDateTimeMs !== undefined) {
+      let t = segments[0].programDateTimeMs;
+      first = segments.findIndex((s) => {
+        const start = s.programDateTimeMs ?? t;
+        t = start + s.duration * 1000;
+        return start >= end - 500;
+      });
+      if (first < 0) return;
+    } else if (Date.now() - this.rewoundAt < SEQ_RESET_CONFIRM_MS) {
+      return;
+    }
+    const nextSeq = mediaSequence + first;
+    log.warn(`${this.name}: media sequence was renumbered (${this.lastSeq} -> ${nextSeq})`);
+    this.fileNoOffset += this.lastSeq + 1 - nextSeq;
+    this.lastSeq = nextSeq - 1;
+    this.rewoundAt = 0;
   }
 
   private async downloadSegment(seq: number, seg: HlsSegment): Promise<void> {
@@ -146,7 +202,7 @@ class TrackRecorder {
     // IV が無い暗号化 HLS は、仕様上メディアシーケンス番号を IV にする
     const iv = key ? (seg.key?.iv ? parseIv(seg.key.iv) : sequenceIv(seq)) : undefined;
     await SegmentDownloader.downloadOne(
-      { ...seg, filename: segmentFileName(seq) },
+      { ...seg, filename: segmentFileName(seq + this.fileNoOffset) },
       { outputDir: this.dir, key, iv, fetcher: this.fetcher, signal: this.signal, maxRetries: 2, retryWaitMs: 500 }
     );
   }
@@ -227,10 +283,15 @@ export class LiveRecorder {
       return pdts.length > 0 ? Math.min(...pdts) : Math.round(video.firstFetchWallMs - video.firstWindowSec * 1000);
     };
 
+    const endTime = (): number => {
+      const ends = [video.endTimeMs, audio.endTimeMs].filter((t): t is number => t !== undefined);
+      return ends.length > 0 ? Math.max(...ends) : startTime() + video.durationSec * 1000;
+    };
+
     const reportProgress = (): void => {
       ctx.onProgress?.({ elapsedSec: video.durationSec, bytes: video.bytes + audio.bytes });
       if (video.files.length > 0 && audio.files.length > 0) {
-        ctx.onCheckpoint?.({ startTimeMs: startTime(), durationSec: video.durationSec });
+        ctx.onCheckpoint?.({ startTimeMs: startTime(), endTimeMs: endTime(), durationSec: video.durationSec });
       }
     };
 
@@ -285,6 +346,7 @@ export class LiveRecorder {
       audioInitPath: audio.initPath,
       audioSegmentPaths: audio.files,
       startTimeMs,
+      endTimeMs: endTime(),
       durationSec: video.durationSec,
       stopReason
     };

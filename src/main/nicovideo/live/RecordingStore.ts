@@ -23,6 +23,8 @@ export interface RecordingManifest {
   thumbnailUrl: string;
   /** 録画の先頭の時刻 (unix ms) */
   startTimeMs: number;
+  /** 録画の終わりの時刻 (unix ms)。以前の版で録画したものには無い */
+  endTimeMs?: number;
   /** 録画できた映像の長さ (秒) */
   durationSec: number;
 }

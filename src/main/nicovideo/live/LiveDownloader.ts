@@ -40,6 +40,8 @@ const STREAM_WAIT_MS = 30_000;
 const COMMENT_STALL_MS = 3 * 60_000;
 /** 動画の先頭よりこれ以内だけ前のコメントは、先頭に寄せて残す */
 const COMMENT_LEAD_MS = 5000;
+/** 動画の終わりよりこれ以内だけ後のコメントは残す */
+const COMMENT_TRAIL_MS = 2000;
 /** 録画の終了後、最後のコメントが届くのを待つ時間 */
 const COMMENT_TAIL_MS = 2000;
 /** 放送開始待ちで番組ページを確認する間隔 */
@@ -373,6 +375,7 @@ export class LiveDownloader {
           thumbnailUrl,
           segments: rec,
           startTimeMs: rec.startTimeMs,
+          endTimeMs: rec.endTimeMs,
           durationSec: rec.durationSec,
           loadComments: async () => {
             commentsComplete = await this.waitForLastComments(opts, stoppedAt, archivePromise, comments);
@@ -447,6 +450,7 @@ export class LiveDownloader {
       thumbnailUrl: manifest.thumbnailUrl,
       segments,
       startTimeMs: manifest.startTimeMs,
+      endTimeMs: manifest.endTimeMs,
       durationSec: manifest.durationSec,
       loadComments: async () => readRecordedComments(opts.tempDir)
     });
@@ -461,6 +465,7 @@ export class LiveDownloader {
     thumbnailUrl: string;
     segments: RecordedSegments;
     startTimeMs: number;
+    endTimeMs: number | undefined;
     durationSec: number;
     loadComments: () => Promise<NNDDREComment[]>;
   }): Promise<LiveDownloadResult> {
@@ -480,8 +485,13 @@ export class LiveDownloader {
         onProgress: opts.onMergeProgress
       });
       await fs.promises.rename(partPath, file.videoPath);
-      // 録画の先頭からの位置に引き直し、録画より前のコメントは落とす
-      const commentList = this.toRecordedComments(await args.loadComments(), program, args.startTimeMs);
+      // 録画の先頭からの位置に引き直し、録画の範囲外 (停止してから結合が終わるまでの分など) のコメントは落とす
+      const commentList = this.toRecordedComments(
+        await args.loadComments(),
+        program,
+        args.startTimeMs,
+        args.endTimeMs ?? args.startTimeMs + args.durationSec * 1000
+      );
       return this.saveSideFiles({
         opts,
         file,
@@ -659,19 +669,20 @@ export class LiveDownloader {
     const stopSignal = opts.stopSignal ?? new AbortController().signal;
 
     // アプリが終了しても次回起動時に保存できるよう、途中経過を書き出しておく。失敗しても録画は続ける
-    const saveManifest = (p: { startTimeMs: number; durationSec: number }): Promise<void> =>
+    const saveManifest = (p: { startTimeMs: number; endTimeMs: number; durationSec: number }): Promise<void> =>
       writeManifest(opts.tempDir, {
         program: args.program,
         programId: args.programId,
         saveDir: opts.saveDir,
         thumbnailUrl: args.thumbnailUrl,
         startTimeMs: p.startTimeMs,
+        endTimeMs: p.endTimeMs,
         durationSec: p.durationSec
       });
     let lastManifestAt = 0;
     let lastCommentsAt = 0;
     let saving: Promise<void> | null = null;
-    const checkpoint = (p: { startTimeMs: number; durationSec: number }): void => {
+    const checkpoint = (p: { startTimeMs: number; endTimeMs: number; durationSec: number }): void => {
       const now = Date.now();
       if (saving || now - lastManifestAt < MANIFEST_SAVE_MS) return;
       lastManifestAt = now;
@@ -754,11 +765,12 @@ export class LiveDownloader {
     return this.waitForArchive(archivePromise, comments, opts.signal);
   }
 
-  /** コメントを、動画の先頭を 0 とする位置に引き直す。転送コメントと、動画の先頭より前のコメントは除く */
+  /** コメントを、動画の先頭を 0 とする位置に引き直す。転送コメントと、動画の範囲外のコメントは除く */
   private static toRecordedComments(
     comments: NNDDREComment[],
     program: LiveProgramInfo,
-    startTimeMs: number
+    startTimeMs: number,
+    endTimeMs = Infinity
   ): NNDDREComment[] {
     const base = program.vposBaseTimeMs;
     const out: NNDDREComment[] = [];
@@ -767,7 +779,7 @@ export class LiveDownloader {
       // vpos は番組の基準時刻からの位置。基準時刻が不明なら投稿時刻で代用する
       const absMs = base > 0 ? base + c.vposMs : c.date * 1000;
       const rel = absMs - startTimeMs;
-      if (rel < -COMMENT_LEAD_MS) continue;
+      if (rel < -COMMENT_LEAD_MS || absMs > endTimeMs + COMMENT_TRAIL_MS) continue;
       out.push({ ...c, vposMs: Math.max(0, rel) });
     }
     return out;
