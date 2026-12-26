@@ -277,6 +277,7 @@ export function LibraryView(): JSX.Element {
       await window.nndd.invoke(window.nndd.channels.LIBRARY_DELETE, v.id);
     } catch (err) {
       setMoveError(toUserFriendlyErrorMessage(err));
+      reload(); // 一部のファイルだけ削除できていることがある
       return;
     }
     setSelected(null);
@@ -285,7 +286,13 @@ export function LibraryView(): JSX.Element {
 
   const handleToggleFavorite = async (v: NNDDREVideo): Promise<void> => {
     const next = !v.isFavorite;
-    await window.nndd.invoke(window.nndd.channels.LIBRARY_SET_FAVORITE, v.id, next);
+    setMoveError(null);
+    try {
+      await window.nndd.invoke(window.nndd.channels.LIBRARY_SET_FAVORITE, v.id, next);
+    } catch (err) {
+      setMoveError(toUserFriendlyErrorMessage(err));
+      return;
+    }
     const apply = (prev: NNDDREVideo[]): NNDDREVideo[] =>
       prev.map((x) => (x.id === v.id ? { ...x, isFavorite: next } : x));
     setVideos(apply);
@@ -321,6 +328,7 @@ export function LibraryView(): JSX.Element {
   const handleScan = async (full = false): Promise<void> => {
     setScanning(true);
     setScanProgress(null);
+    setMoveError(null);
     try {
       const r = await window.nndd.invoke<LibraryScanResult>(window.nndd.channels.LIBRARY_SCAN, { full });
       reload();
@@ -331,6 +339,9 @@ export function LibraryView(): JSX.Element {
       } else if (r.removalSkipped === 'unreadable') {
         showToast(`読み込めないフォルダ・未接続のドライブがあるため、その配下の動画はDBから削除していません (${summary})`, 6000);
       } else showToast(`スキャン完了: ${summary}`);
+    } catch (err) {
+      setMoveError(`ライブラリの更新に失敗しました: ${toUserFriendlyErrorMessage(err)}`);
+      reload(); // 途中まで反映されていることがある
     } finally {
       setScanning(false);
       setScanProgress(null);
