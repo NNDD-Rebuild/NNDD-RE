@@ -16,7 +16,7 @@ import { openLink, openInAppBrowser } from '../../util/ExternalLinkOpener';
 import { isPathAllowed } from '../../player/LocalVideoProtocol';
 import { isSameOrInsideDir } from '../../util/pathInside';
 import { MaintenanceMonitor } from '../../nicovideo/MaintenanceMonitor';
-import { YtDlpStreamer } from '../../nicovideo/video/YtDlpStreamer';
+import { MovieCache } from '../../nicovideo/video/MovieCache';
 import { BinaryInstaller } from '../../util/BinaryInstaller';
 import { DEFAULT_CONFIG, getConfigStore } from '../../config/ConfigStore';
 import { getUpdateManager } from '../../update/UpdateManager';
@@ -63,7 +63,7 @@ export function registerSystemHandlers(ctx: IpcHandlerContext): void {
     dbPath: path.join(library.systemDir, 'library.db'),
     cookiePath: NicoContext.get().cookieStore.filePath,
     logPath: getLogFilePath(),
-    cacheDir: YtDlpStreamer.cacheDir(),
+    cacheDir: MovieCache.cacheDir(),
   }));
 
   // 動画保存先ドライブの空き容量 (DLリスト・ライブラリ画面の下部表示用。元: 本家の updateDownloadStatusBar)

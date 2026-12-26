@@ -85,7 +85,7 @@ npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生�
 - **`WatchSession`**: `/v1/watch/{id}/access-rights/hls` で session ID 取得。再生 (ストリーミング) 側は `ipc/handlers/video.ts` の `ensureStreamSession()` 経由で使う。ネイティブDLも `VideoDownloader` からセッション取得に使う
 - **`VideoDownloader`** (`src/main/nicovideo/video/VideoDownloader.ts`): **既定の動画DL**。`WatchSession` → `M3U8Parser` → `SegmentDownloader` で HLS セグメントを取得・AES-128 復号し、mux して保存する。yt-dlp・FFmpeg 不要
 - **`YtDlpDownloader`**: yt-dlp で bestvideo+bestaudio を取得して mux。`useNativeVideoDownloader` が false のときと、ネイティブ失敗時のフォールバック (下記「動画DLの経路」)
-- **`YtDlpStreamer`**: ストリーミングキャッシュ (`userData/nndd-cache/movie` または `<cacheRoot>/cache/movie`) の管理 (パス解決・キャッシュ確認・削除)
+- **`MovieCache`**: ストリーミングキャッシュ (`userData/nndd-cache/movie` または `<cacheRoot>/cache/movie`) の管理 (パス解決・キャッシュ確認・削除)
 - **`M3U8Parser` / `SegmentDownloader` / `segmentKeys` / `Aes128Decryptor`**: ネイティブDL (`VideoDownloader`) と生放送の録画 (`LiveRecorder` / `LiveDownloader`) が使うHLS処理
 - **`MediabunnyMuxer`**: 既定の mux (JS 実装、stream copy、ffmpeg 不要)
 - **`FFmpegManager`**: `downloadMuxImplementation` が `ffmpeg` のときの mux
@@ -104,7 +104,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - どの経路でも `{保存先}.part` に書き、できあがってから置き換える。失敗・中断しても保存済みの動画は残る。中間ファイルは `%TEMP%/nndd-video-dl/{ジョブID}`
 - ライブラリの登録は 1 動画につき 1 ファイル。映像のあるファイルを登録済みなら、音声のみの保存では置き換えない (`mediaFilePriority`)。再生回数・登録日は引き継ぐ
 
-- **再生** (`VIDEO_GET_STREAM_URL`): `getConfigStore().get('player').streamingMode` (`'native' | 'hls' | 'niconico'`、デフォルト `native`) に応じて分岐。`native`/`hls` はどちらも `ensureStreamSession()` → `WatchSession.ensure()` で HLS URL を取得し、`native` は hls.js が直接、`hls` は `StreamServer`/`HlsProxy` 経由でプロキシ再生。`niconico` は公式プレイヤーの埋め込み (`WebContentsView`)。**いずれも yt-dlp・FFmpeg 不要**。既にキャッシュ済みファイル (`YtDlpStreamer.getCachedPath()`) があれば最優先でそれを再生
+- **再生** (`VIDEO_GET_STREAM_URL`): `getConfigStore().get('player').streamingMode` (`'native' | 'hls' | 'niconico'`、デフォルト `native`) に応じて分岐。`native`/`hls` はどちらも `ensureStreamSession()` → `WatchSession.ensure()` で HLS URL を取得し、`native` は hls.js が直接、`hls` は `StreamServer`/`HlsProxy` 経由でプロキシ再生。`niconico` は公式プレイヤーの埋め込み (`WebContentsView`)。**いずれも yt-dlp・FFmpeg 不要**。既にキャッシュ済みファイル (`MovieCache.getCachedPath()`) があれば最優先でそれを再生
 - **`BinaryInstaller.ts`** (`src/main/util/BinaryInstaller.ts`): yt-dlp/FFmpeg/ffplay のパス解決・バージョン確認・オンデマンドインストールを一元管理。`userData/bin/` に配置。yt-dlpはGitHub Releases本家、ffmpeg/ffplayは `yt-dlp/FFmpeg-Builds` から取得 (Windowsはwinget優先、macOSのffmpeg自動取得は非対応でbrew案内)。バイナリが見つからない場合、`YtDlpDownloader.findExe()` は `ytDlpPath`設定 → `userData/bin/` → PATH上の `yt-dlp` の順にフォールバックし、最終的に見つからなければDL項目が `FAIL` になるだけでアプリはクラッシュしない
 
 #### コメント

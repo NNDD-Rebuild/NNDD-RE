@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { app } from 'electron';
 import { getConfigStore } from '../../config/ConfigStore';
-import { YtDlpStreamer } from './YtDlpStreamer';
+import { MovieCache } from './MovieCache';
 import { createLogger } from '../../util/Logger';
 
 const log = createLogger('LocalTranscode');
@@ -109,7 +109,7 @@ export class LocalTranscodeCache {
         await fs.promises.rm(tmp, { force: true }).catch(() => {});
         throw e;
       }
-      YtDlpStreamer.evictIfNeeded(dest);
+      MovieCache.evictIfNeeded(dest);
     }
   }
 

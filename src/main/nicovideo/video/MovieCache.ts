@@ -4,14 +4,14 @@ import { app } from 'electron';
 import { createLogger } from '../../util/Logger';
 import { getConfigStore } from '../../config/ConfigStore';
 
-const log = createLogger('YtDlpStreamer');
+const log = createLogger('MovieCache');
 
 /**
  * 動画キャッシュのフォルダの管理。
  * 中身は LocalTranscodeCache が作る変換結果と、以前のバージョンが yt-dlp でのストリーミング再生のために保存した動画
  * (今は新しく作らないが、残っていれば再生に使う)。
  */
-export class YtDlpStreamer {
+export class MovieCache {
 
   /** ストリーミングキャッシュのサイズ上限 (固定値) */
   private static readonly MAX_SIZE_MB = 2000;

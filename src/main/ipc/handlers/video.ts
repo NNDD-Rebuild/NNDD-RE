@@ -9,7 +9,7 @@ import { NICO_COOKIE_DOMAIN, NicoApi } from '@shared/constants';
 import { getConfigStore } from '../../config/ConfigStore';
 import { AuthManager, WatchInfoHandler } from '../../nicovideo';
 import { WatchSession } from '../../nicovideo/video/WatchSession';
-import { YtDlpStreamer } from '../../nicovideo/video/YtDlpStreamer';
+import { MovieCache } from '../../nicovideo/video/MovieCache';
 import { LocalTranscodeCache } from '../../nicovideo/video/LocalTranscodeCache';
 import {
   PlayerManager,
@@ -204,7 +204,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
     }
 
     // キャッシュ済みならローカル即再生 (どのモードでも共通)
-    const cachedPath = YtDlpStreamer.getCachedPath(videoId);
+    const cachedPath = MovieCache.getCachedPath(videoId);
     if (cachedPath) {
       log.verbose('cache: reuse local file', cachedPath);
       return { contentUrl: localMediaUrl(cachedPath), isDMS: false };
@@ -261,7 +261,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
     if (mode === 'niconico') {
       return { contentUrl: null, error: 'niconicoモードではプレビュー非対応です' };
     }
-    const cachedPath = YtDlpStreamer.getCachedPath(videoId);
+    const cachedPath = MovieCache.getCachedPath(videoId);
     if (cachedPath) {
       return { contentUrl: localMediaUrl(cachedPath), isHls: false };
     }
@@ -298,7 +298,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
 
   // --- キャッシュ削除 (再生エラー時のフォールバック用) ---
   ipcMain.handle(IpcChannel.VIDEO_DELETE_CACHE, (_e, videoId: string) => {
-    const cached = YtDlpStreamer.getCachedPath(videoId);
+    const cached = MovieCache.getCachedPath(videoId);
     if (cached) {
       try { fs.unlinkSync(cached); log.verbose('cache deleted:', cached); } catch (e) { log.warn('cache delete failed:', e); }
     }
@@ -306,12 +306,12 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
 
   // --- ストリームキャッシュ管理 ---
   ipcMain.handle(IpcChannel.CACHE_INFO, () => {
-    const dir = YtDlpStreamer.cacheDir();
-    return { ...YtDlpStreamer.usage(), dir };
+    const dir = MovieCache.cacheDir();
+    return { ...MovieCache.usage(), dir };
   });
 
   ipcMain.handle(IpcChannel.CACHE_CLEAR, () => {
-    YtDlpStreamer.cleanupAll();
+    MovieCache.cleanupAll();
     return true;
   });
 
