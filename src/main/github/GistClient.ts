@@ -44,7 +44,9 @@ export class GistClient {
     if (res.status === 401) {
       throw new Error('GitHub認証が無効です。再ログインしてください。');
     }
-    if (res.headers.get('X-RateLimit-Remaining') === '0') {
+    // 残り回数は成功した応答にも付く。最後の 1 回で成功したものを失敗にしない
+    const limited = res.headers.get('X-RateLimit-Remaining') === '0' || res.headers.has('Retry-After');
+    if ((res.status === 403 || res.status === 429) && limited) {
       throw new Error('GitHub APIのレート制限に達しました。しばらく待ってから再試行してください。');
     }
     if (!res.ok) {

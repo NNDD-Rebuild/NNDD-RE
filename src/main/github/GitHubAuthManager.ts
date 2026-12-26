@@ -19,7 +19,8 @@ export class GitHubAuthManager {
   static readonly events: EventEmitter = new GitHubAuthEvents();
 
   private static pollTimer: NodeJS.Timeout | null = null;
-  private static cancelled = false;
+  /** 開始・取り消しのたびに進める。控えた値と違えば、その待機は取り消されている */
+  private static generation = 0;
 
   static async status(): Promise<GitHubStatus> {
     const cfg = getConfigStore().get('githubSync');
@@ -46,7 +47,7 @@ export class GitHubAuthManager {
     }
     // 前回のポーリングが残っていればキャンセル
     this.cancelDeviceFlow();
-    this.cancelled = false;
+    const generation = this.generation;
 
     let device;
     try {
@@ -57,11 +58,13 @@ export class GitHubAuthManager {
       return { error: message };
     }
 
+    if (generation !== this.generation) return { error: 'ログインを取り消しました' };
+
     shell.openExternal(device.verificationUri).catch((e) => {
       log.warn('failed to open external browser:', e);
     });
 
-    this.schedulePoll(device.deviceCode, device.interval, Date.now() + device.expiresIn * 1000);
+    this.schedulePoll(generation, device.deviceCode, device.interval, Date.now() + device.expiresIn * 1000);
 
     return {
       userCode: device.userCode,
@@ -71,18 +74,19 @@ export class GitHubAuthManager {
   }
 
   static cancelDeviceFlow(): void {
-    this.cancelled = true;
+    this.generation++;
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);
       this.pollTimer = null;
     }
   }
 
-  private static schedulePoll(deviceCode: string, intervalSec: number, deadline: number): void {
+  private static schedulePoll(generation: number, deviceCode: string, intervalSec: number, deadline: number): void {
     let interval = intervalSec;
+    const cancelled = (): boolean => generation !== this.generation;
 
     const tick = async (): Promise<void> => {
-      if (this.cancelled) return;
+      if (cancelled()) return;
       if (Date.now() > deadline) {
         this.events.emit('event', {
           status: 'expired',
@@ -95,16 +99,21 @@ export class GitHubAuthManager {
       try {
         result = await DeviceFlowAuth.pollAccessToken(deviceCode);
       } catch (e) {
-        this.events.emit('event', {
-          status: 'error',
-          message: e instanceof Error ? e.message : String(e)
-        } satisfies DeviceFlowEvent);
+        if (cancelled()) return;
+        // 一時的な通信エラー。コードの期限までは待ち続ける
+        log.warn('poll failed, retrying:', e);
+        this.pollTimer = setTimeout(tick, interval * 1000);
         return;
       }
-      if (this.cancelled) return;
+      if (cancelled()) return;
 
       if (result.ok) {
-        const username = await DeviceFlowAuth.fetchUsername(result.accessToken);
+        // 名前は表示に使うだけなので、取得できなくてもログインは完了させる
+        const username = await DeviceFlowAuth.fetchUsername(result.accessToken).catch((e) => {
+          log.warn('fetchUsername failed:', e);
+          return undefined;
+        });
+        if (cancelled()) return;
         try {
           this.saveToken(result.accessToken, username);
         } catch (e) {

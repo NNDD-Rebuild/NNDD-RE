@@ -1,5 +1,8 @@
 import { GitHubApi } from '@shared/constants';
 
+/** 応答が止まったときに、ログインの待機が進まなくならないようにする */
+const TIMEOUT_MS = 20_000;
+
 /** GitHub Device Flow: デバイスコード発行レスポンス */
 export interface DeviceCodeResponse {
   deviceCode: string;
@@ -28,7 +31,8 @@ export class DeviceFlowAuth {
       body: JSON.stringify({
         client_id: GitHubApi.CLIENT_ID,
         scope: GitHubApi.SCOPE
-      })
+      }),
+      signal: AbortSignal.timeout(TIMEOUT_MS)
     });
     if (!res.ok) {
       throw new Error(`デバイスコード取得に失敗しました (HTTP ${res.status})`);
@@ -49,7 +53,7 @@ export class DeviceFlowAuth {
     };
   }
 
-  /** アクセストークンをポーリング取得 (1回分)。呼び出し側が interval 間隔で繰り返す。 */
+  /** アクセストークンをポーリング取得 (1回分)。通信エラーは例外。呼び出し側が interval 間隔で繰り返す。 */
   static async pollAccessToken(deviceCode: string): Promise<PollResult> {
     const res = await fetch(GitHubApi.ACCESS_TOKEN_URL, {
       method: 'POST',
@@ -61,8 +65,10 @@ export class DeviceFlowAuth {
         client_id: GitHubApi.CLIENT_ID,
         device_code: deviceCode,
         grant_type: 'urn:ietf:params:oauth:grant-type:device_code'
-      })
+      }),
+      signal: AbortSignal.timeout(TIMEOUT_MS)
     });
+    if (res.status >= 500 || res.status === 429) throw new Error(`GitHub に接続できませんでした (HTTP ${res.status})`);
     const json = (await res.json()) as {
       access_token?: string;
       error?: string;
@@ -79,7 +85,8 @@ export class DeviceFlowAuth {
         Authorization: `Bearer ${accessToken}`,
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': GitHubApi.API_VERSION
-      }
+      },
+      signal: AbortSignal.timeout(TIMEOUT_MS)
     });
     if (!res.ok) return undefined;
     const json = (await res.json()) as { login?: string };
