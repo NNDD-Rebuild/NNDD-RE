@@ -42,9 +42,9 @@ export function UpdateSettings(): JSX.Element {
       .invoke<AppInfo>(window.nndd.channels.SYS_GET_APP_INFO)
       .then(setInfo)
       .catch(() => {});
-    const off = window.electron.ipcRenderer.on(
-      'nndd:update:event',
-      (_e, payload: UpdateEvent) => setStatus(payload)
+    const off = window.nndd.on(
+      window.nndd.channels.UPDATE_EVENT,
+      (payload: UpdateEvent) => setStatus(payload)
     );
     return off;
   }, []);

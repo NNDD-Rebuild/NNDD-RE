@@ -1,7 +1,7 @@
 import { IpcChannel } from '@shared/types';
 
 /**
- * ブラウザ (Electron 外) で PlayerApp / LibraryView を動かすための window.nndd / window.electron の代替実装。
+ * ブラウザ (Electron 外) で PlayerApp / LibraryView を動かすための window.nndd の代替実装。
  * import した時点でインストールされる。
  *
  * - invoke: 許可チャンネルは POST /api/ipc (NnddHttpServer の webPlayerBridge) へ。
@@ -11,9 +11,8 @@ import { IpcChannel } from '@shared/types';
  */
 
 type AnyFn = (...args: unknown[]) => void;
-type ElectronListener = (event: unknown, ...args: unknown[]) => void;
 
-const INIT_EVENT = 'nndd:player:init';
+const INIT_EVENT = IpcChannel.PLAYER_INIT;
 /** プレイヤー未表示のときの再生要求を web-app に伝えるイベント (detail: {videoId} | {path}) */
 export const OPEN_PLAYER_EVENT = 'nndd-web:open-player';
 const CFG_PREFIX = 'nndd-web:cfg:';
@@ -34,11 +33,11 @@ const NOOP_CHANNELS = new Set<string>([
   IpcChannel.PLAYER_NICONICO_DESTROY
 ]);
 
-const listeners = new Map<string, Set<ElectronListener>>();
+const listeners = new Map<string, Set<AnyFn>>();
 let pendingInit: unknown | null = null;
 let initTimer: number | null = null;
 
-function addListener(channel: string, cb: ElectronListener): () => void {
+function addListener(channel: string, cb: AnyFn): () => void {
   let set = listeners.get(channel);
   if (!set) {
     set = new Set();
@@ -52,7 +51,7 @@ function addListener(channel: string, cb: ElectronListener): () => void {
 }
 
 function emit(channel: string, ...args: unknown[]): void {
-  for (const cb of [...(listeners.get(channel) ?? [])]) cb({}, ...args);
+  for (const cb of [...(listeners.get(channel) ?? [])]) cb(...args);
 }
 
 /**
@@ -156,27 +155,16 @@ async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
 const nndd = {
   invoke: <T = unknown>(channel: string, ...args: unknown[]): Promise<T> =>
     invoke(channel, ...args) as Promise<T>,
-  on: (channel: string, listener: AnyFn): (() => void) =>
-    addListener(channel, (_e, ...args) => listener(...args)),
+  on: addListener,
   send: (): void => {
     // Electron 固有の一方向通知はブラウザ版では何もしない
   },
-  channels: IpcChannel
+  channels: IpcChannel,
+  platform: 'web'
 };
 
-const electron = {
-  ipcRenderer: {
-    on: (channel: string, listener: ElectronListener): (() => void) =>
-      addListener(channel, listener),
-    send: (): void => {},
-    invoke: (channel: string, ...args: unknown[]): Promise<unknown> => invoke(channel, ...args)
-  },
-  process: { platform: 'web' }
-};
-
-const w = window as unknown as { nndd: unknown; electron: unknown; __NNDD_WEB__: boolean };
+const w = window as unknown as { nndd: unknown; __NNDD_WEB__: boolean };
 w.nndd = nndd;
-w.electron = electron;
 // buildLocalUrl (shared) がカスタムスキームの代わりに HTTP 配信URLを返すためのフラグ
 w.__NNDD_WEB__ = true;
 

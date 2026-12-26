@@ -6,7 +6,7 @@ import { CommentWindowManager } from './CommentWindowManager';
 import { is } from '@electron-toolkit/utils';
 import { getConfigStore } from '../config/ConfigStore';
 import { VideoFileSuffix } from '@shared/constants';
-import type { OpenPlayerParams, PlayerLocalFiles } from '@shared/types';
+import { IpcChannel, type OpenPlayerParams, type PlayerLocalFiles } from '@shared/types';
 import { createLogger } from '../util/Logger';
 import { forwardRendererConsole } from '../util/RendererConsole';
 import { setupHlsSessionInterceptor } from './HlsSessionInterceptor';
@@ -94,10 +94,9 @@ export class PlayerManager {
       show: false,
       webPreferences: {
         preload: path.join(__dirname, '../preload/index.js'),
-        sandbox: false,
+        sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
-        webviewTag: true,
         ...(partition ? { partition } : {})
       }
     });
@@ -124,10 +123,10 @@ export class PlayerManager {
     win.once('ready-to-show', () => win.show());
     // BrowserWindow レベルのフルスクリーン（OSボタン）を renderer に通知
     win.on('enter-full-screen', () => {
-      win.webContents.send('nndd:player:window:fullscreen', true);
+      win.webContents.send(IpcChannel.PLAYER_WINDOW_FULLSCREEN, true);
     });
     win.on('leave-full-screen', () => {
-      win.webContents.send('nndd:player:window:fullscreen', false);
+      win.webContents.send(IpcChannel.PLAYER_WINDOW_FULLSCREEN, false);
     });
     // closed 後は webContents に触れないので、ID は先に控えておく
     const webContentsId = win.webContents.id;
@@ -156,7 +155,7 @@ export class PlayerManager {
     if (resolved.localPath && !resolved.localFiles) {
       resolved.localFiles = this.resolveLocalFiles(resolved.localPath);
     }
-    if (this.readyWindows.has(win)) win.webContents.send('nndd:player:init', resolved);
+    if (this.readyWindows.has(win)) win.webContents.send(IpcChannel.PLAYER_INIT, resolved);
     else this.pendingInit.set(win, resolved);
   }
 
@@ -167,7 +166,7 @@ export class PlayerManager {
     const params = this.pendingInit.get(win);
     if (!params) return;
     this.pendingInit.delete(win);
-    win.webContents.send('nndd:player:init', params);
+    win.webContents.send(IpcChannel.PLAYER_INIT, params);
   }
 
   /**

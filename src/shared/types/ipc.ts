@@ -353,6 +353,8 @@ export const IpcChannel = {
   PLAYER_NICONICO_INIT: 'nndd:player:niconico:init',
   PLAYER_NICONICO_RESIZE: 'nndd:player:niconico:resize',
   PLAYER_NICONICO_DESTROY: 'nndd:player:niconico:destroy',
+  /** 開く動画の情報 → プレイヤーへ通知 (InitParams) */
+  PLAYER_INIT: 'nndd:player:init',
   /** niconicoプレイヤーのフルスクリーン状態変化 → renderer通知 */
   PLAYER_NICONICO_FULLSCREEN: 'nndd:player:niconico:fullscreen',
   /** BrowserWindowのフルスクリーン状態変化 → renderer通知 */
@@ -430,6 +432,8 @@ export const IpcChannel = {
   // ナビゲーション (プレイヤーウィンドウ → メインウィンドウ)
   /** マイリストIDを指定してマイリストタブを開く */
   NAV_MYLIST: 'nndd:nav:mylist',
+  /** トレイのメニュー → メインウィンドウのタブを切り替える (MainTab) */
+  NAV_OPEN_TAB: 'nndd:tray:openTab',
   /** シリーズIDを指定してマイリストタブ(シリーズ表示)を開く */
   NAV_SERIES: 'nndd:nav:series',
   /** タグ文字列を指定して検索タブでタグ検索を実行する */

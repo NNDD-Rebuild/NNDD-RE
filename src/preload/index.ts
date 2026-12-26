@@ -1,5 +1,4 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import { electronAPI } from '@electron-toolkit/preload';
 import { IpcChannel, IpcChannelValue } from '@shared/types';
 
 /**
@@ -41,12 +40,12 @@ const api = {
     ipcRenderer.send(channel, ...args);
   },
 
-  channels: IpcChannel
+  channels: IpcChannel,
+  platform: process.platform
 };
 
 if (process.contextIsolated) {
   try {
-    contextBridge.exposeInMainWorld('electron', electronAPI);
     contextBridge.exposeInMainWorld('nndd', api);
   } catch (error) {
     console.error('contextBridge.exposeInMainWorld failed:', error);
@@ -54,8 +53,7 @@ if (process.contextIsolated) {
 } else {
   // contextIsolation: false のときは preload とページが同じ window を共有するので直接代入する。
   // node 側 tsconfig は DOM lib を持たないため window ではなく globalThis 経由で書く。
-  const g = globalThis as unknown as { electron: typeof electronAPI; nndd: typeof api };
-  g.electron = electronAPI;
+  const g = globalThis as unknown as { nndd: typeof api };
   g.nndd = api;
 }
 

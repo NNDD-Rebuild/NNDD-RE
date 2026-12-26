@@ -326,9 +326,9 @@ export default function PlayerApp(): JSX.Element {
    * 初期化イベント (PlayerManager から送られる) を受信
    */
   useEffect(() => {
-    const off = window.electron.ipcRenderer.on(
-      'nndd:player:init',
-      async (_e, params: InitParams) => {
+    const off = window.nndd.on(
+      window.nndd.channels.PLAYER_INIT,
+      async (params: InitParams) => {
         const seq = ++initSeqRef.current;
         try {
           setLoading(true);

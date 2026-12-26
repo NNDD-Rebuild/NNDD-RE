@@ -1,6 +1,7 @@
 import { Tray, Menu, BrowserWindow, nativeImage, app, Notification } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
+import { IpcChannel } from '@shared/types';
 import { getConfigStore } from '../config/ConfigStore';
 import { revealAndSend, revealWindow } from '../util/windowBounds';
 import { createLogger } from '../util/Logger';
@@ -96,7 +97,7 @@ export class TrayManager {
 
   private openTab(tab: 'download' | 'settings'): void {
     const w = this.mainWindowGetter();
-    if (w) revealAndSend(w, 'nndd:tray:openTab', tab);
+    if (w) revealAndSend(w, IpcChannel.NAV_OPEN_TAB, tab);
   }
 
   /** メインウィンドウを最前面に表示する。 */

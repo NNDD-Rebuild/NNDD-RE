@@ -15,7 +15,7 @@ const PLAYBACK_RATE_OPTIONS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0] as co
 // Linuxのみカスタムドロップダウンに置き換える。ネイティブ<select>は全画面時に
 // 展開方向をJS/CSSから制御できず、Linux(Wayland)環境で選択肢が画面外にはみ出す
 // 問題があったため。Windows/macOSではネイティブselectのまま既存動作を維持する。
-const isLinux = window.electron?.process?.platform === 'linux';
+const isLinux = window.nndd?.platform === 'linux';
 
 interface Props {
   video: HTMLVideoElement | null;

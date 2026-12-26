@@ -103,18 +103,18 @@ export default function App(): JSX.Element {
 
   // トレイメニューからのタブ切替
   useEffect(() => {
-    const off = window.electron.ipcRenderer.on(
-      'nndd:tray:openTab',
-      (_e, tab: MainTab) => setActiveTab(tab)
+    const off = window.nndd.on(
+      IpcChannel.NAV_OPEN_TAB,
+      (tab: MainTab) => setActiveTab(tab)
     );
     return off;
   }, [setActiveTab]);
 
   // プレイヤーからのマイリストナビゲーション
   useEffect(() => {
-    const off = window.electron.ipcRenderer.on(
+    const off = window.nndd.on(
       IpcChannel.NAV_MYLIST,
-      (_e, mylistId: string) => {
+      (mylistId: string) => {
         setActiveTab('mylist');
         setPendingMylistId(mylistId);
       }
@@ -124,9 +124,9 @@ export default function App(): JSX.Element {
 
   // プレイヤーからのシリーズナビゲーション
   useEffect(() => {
-    const off = window.electron.ipcRenderer.on(
+    const off = window.nndd.on(
       IpcChannel.NAV_SERIES,
-      (_e, seriesId: string) => {
+      (seriesId: string) => {
         setActiveTab('mylist');
         setPendingSeriesId(seriesId);
       }
@@ -136,9 +136,9 @@ export default function App(): JSX.Element {
 
   // プレイヤーからのタグ検索ナビゲーション
   useEffect(() => {
-    const off = window.electron.ipcRenderer.on(
+    const off = window.nndd.on(
       IpcChannel.NAV_SEARCH_TAG,
-      (_e, tag: string) => {
+      (tag: string) => {
         setActiveTab('search');
         setPendingSearchTag(tag);
       }
@@ -148,9 +148,9 @@ export default function App(): JSX.Element {
 
   // 生放送プレイヤーからのタグ検索 (生放送タブで番組検索)
   useEffect(() => {
-    const off = window.electron.ipcRenderer.on(
+    const off = window.nndd.on(
       IpcChannel.NAV_LIVE_SEARCH,
-      (_e, keyword: string) => {
+      (keyword: string) => {
         setActiveTab('live');
         useAppStore.getState().setPendingLiveSearch(keyword);
       }
@@ -160,9 +160,9 @@ export default function App(): JSX.Element {
 
   // プレイヤーからのフォローユーザーナビゲーション
   useEffect(() => {
-    const off = window.electron.ipcRenderer.on(
+    const off = window.nndd.on(
       IpcChannel.NAV_FOLLOW_USER,
-      (_e, payload: { userId: string; nickname: string; iconUrl: string }) => {
+      (payload: { userId: string; nickname: string; iconUrl: string }) => {
         setActiveTab('follow');
         setPendingFollowUser({
           id: payload.userId,

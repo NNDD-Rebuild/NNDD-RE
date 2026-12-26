@@ -47,14 +47,14 @@ export function useFullscreenControls({
     };
     document.addEventListener('fullscreenchange', onFsChange);
     // BrowserWindow レベルのフルスクリーン (OS ボタン)
-    const offWin = window.electron.ipcRenderer.on(
-      'nndd:player:window:fullscreen',
-      (_e, full: boolean) => setIsFullscreen(full)
+    const offWin = window.nndd.on(
+      window.nndd.channels.PLAYER_WINDOW_FULLSCREEN,
+      (full: boolean) => setIsFullscreen(full)
     );
     // niconicoプレイヤー内フルスクリーン
-    const offNico = window.electron.ipcRenderer.on(
-      'nndd:player:niconico:fullscreen',
-      (_e, full: boolean) => setIsFullscreen(full)
+    const offNico = window.nndd.on(
+      window.nndd.channels.PLAYER_NICONICO_FULLSCREEN,
+      (full: boolean) => setIsFullscreen(full)
     );
     return () => {
       document.removeEventListener('fullscreenchange', onFsChange);

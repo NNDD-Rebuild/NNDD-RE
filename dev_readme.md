@@ -104,7 +104,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - どの経路でも `{保存先}.part` に書き、できあがってから置き換える。失敗・中断しても保存済みの動画は残る。中間ファイルは `%TEMP%/nndd-video-dl/{ジョブID}`
 - ライブラリの登録は 1 動画につき 1 ファイル。映像のあるファイルを登録済みなら、音声のみの保存では置き換えない (`mediaFilePriority`)。再生回数・登録日は引き継ぐ
 
-- **再生** (`VIDEO_GET_STREAM_URL`): `getConfigStore().get('player').streamingMode` (`'native' | 'hls' | 'niconico'`、デフォルト `native`) に応じて分岐。`native`/`hls` はどちらも `ensureStreamSession()` → `WatchSession.ensure()` で HLS URL を取得し、`native` は hls.js が直接、`hls` は `StreamServer`/`HlsProxy` 経由でプロキシ再生。`niconico` は公式プレイヤーの webview 埋め込み。**いずれも yt-dlp・FFmpeg 不要**。既にキャッシュ済みファイル (`YtDlpStreamer.getCachedPath()`) があれば最優先でそれを再生
+- **再生** (`VIDEO_GET_STREAM_URL`): `getConfigStore().get('player').streamingMode` (`'native' | 'hls' | 'niconico'`、デフォルト `native`) に応じて分岐。`native`/`hls` はどちらも `ensureStreamSession()` → `WatchSession.ensure()` で HLS URL を取得し、`native` は hls.js が直接、`hls` は `StreamServer`/`HlsProxy` 経由でプロキシ再生。`niconico` は公式プレイヤーの埋め込み (`WebContentsView`)。**いずれも yt-dlp・FFmpeg 不要**。既にキャッシュ済みファイル (`YtDlpStreamer.getCachedPath()`) があれば最優先でそれを再生
 - **`BinaryInstaller.ts`** (`src/main/util/BinaryInstaller.ts`): yt-dlp/FFmpeg/ffplay のパス解決・バージョン確認・オンデマンドインストールを一元管理。`userData/bin/` に配置。yt-dlpはGitHub Releases本家、ffmpeg/ffplayは `yt-dlp/FFmpeg-Builds` から取得 (Windowsはwinget優先、macOSのffmpeg自動取得は非対応でbrew案内)。バイナリが見つからない場合、`YtDlpDownloader.findExe()` は `ytDlpPath`設定 → `userData/bin/` → PATH上の `yt-dlp` の順にフォールバックし、最終的に見つからなければDL項目が `FAIL` になるだけでアプリはクラッシュしない
 
 #### コメント
@@ -177,7 +177,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - **`PlayerManager`**: 動画プレイヤー BrowserWindow の生成・管理（既存ウィンドウがあれば再利用して新しい動画パラメータを送る。`hideWatchHistory` が切り替わったときだけ作り直す）
 - **`LocalVideoProtocol`**: `nndd-re-local://` の Electron カスタムプロトコルハンドラ (`protocol.handle()`、ローカルファイル再生)。`registerScheme()` で権限を宣言する。`standard` を外すと、このスキームの動画を開いた画面のプロセスが落ちる (Electron 43 で確認)。統計の SDK も同じ API を呼び、後の呼び出しだけが有効になるため、`initTelemetry()` より後に呼ぶ。実装されているカスタムプロトコルはこれのみ
 - **`StreamServer`**: 通常の Node `http` サーバー (`/hls/proxy` 等)。HLSプロキシ再生 (`streamingMode: 'hls'`) 用
-- **`HlsProxy`**: `StreamServer` 上で master/variant m3u8 とセグメントをプロキシするロジック
+- **`HlsProxy`**: `StreamServer` 上で master/variant m3u8 とセグメントをプロキシするロジック。Cookie を付けて送るので、宛先は https の nicovideo.jp ドメインだけ (`nicoHost.ts`)
 - **`HlsSessionInterceptor`**: HLSセッション関連のリクエストインターセプト。ログイン扱い / ゲスト扱い (履歴を残さない) は webContents ごとに持つ (メインウィンドウのプレビューとプレイヤーが同じセッションを使うため)
 - **プレイヤーの起動パラメータ**: `PlayerManager` は、画面から `PLAYER_READY` が届くまで `nndd:player:init` を送らずに持っておく。準備中に別の動画を開いたら新しい方で置き換える
 - **動画の切り替え (`PlayerApp.tsx`)**: 読み込みの前に `resetVideoState` で前の動画の情報を消す。URL の差し替えは `showSource` で行い、映像に載っている動画の ID (`getLoadedVideoId`) を一緒に更新する。`playInfoRef` は次の動画を開いた時点で変わるので、再生位置の保存には使わない
@@ -483,7 +483,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 
 ## Preload（src/preload/index.ts）
 
-`window.nndd` 経由で IPC API 公開：
+`window.nndd` 経由で IPC API 公開 (`IpcChannel` にあるチャンネルだけを通す。preload はサンドボックスで動くので、Node のモジュールは使えない)：
 
 ```typescript
 // レンダラー側での使用

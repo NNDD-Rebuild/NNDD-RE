@@ -159,7 +159,7 @@ export class LivePlayerManager {
       show: false,
       webPreferences: {
         preload: path.join(__dirname, '../preload/index.js'),
-        sandbox: false,
+        sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
         partition: `nndd-live-${Date.now()}-${this.seq++}`
