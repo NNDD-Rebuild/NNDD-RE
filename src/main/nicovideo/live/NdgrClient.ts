@@ -26,6 +26,8 @@ const FETCH_RETRIES = 5;
 const IDLE_TIMEOUT_MS = 90_000;
 /** 過去コメント 1 ページの取得の制限時間 */
 const PACKED_TIMEOUT_MS = 30_000;
+/** 状態スナップショットが途切れたとき、あきらめて新しいコメントの受信へ進むまでの時間 */
+const SNAPSHOT_IDLE_MS = 10_000;
 
 class NdgrHttpError extends Error {
   constructor(
@@ -43,6 +45,7 @@ function isPermanent(e: unknown): boolean {
 
 /** 受信の続きから始めるための状態 */
 export interface NdgrResumeState {
+  /** unix 秒。まだ位置が分からなければ now */
   at: string;
   seenIds: ReadonlySet<string>;
 }
@@ -90,15 +93,15 @@ export class NdgrClient {
     private readonly options: NdgrOptions = {}
   ) {
     const { resume } = options;
-    if (resume && Number(resume.at) * 1000 > Date.now() - MAX_OUTAGE_MS) {
-      this.at = resume.at;
-      this.seenIds = new Set(resume.seenIds);
-    }
+    if (!resume) return;
+    // 今の位置から始める場合も直前の区間を読むので、受信済みのものを二重に出さないよう ID は必ず引き継ぐ
+    this.seenIds = new Set(resume.seenIds);
+    if (Number(resume.at) * 1000 > Date.now() - MAX_OUTAGE_MS) this.at = resume.at;
   }
 
-  /** ここまで受信した位置。まだ受信していなければ null */
-  resumeState(): NdgrResumeState | null {
-    return this.at === 'now' ? null : { at: this.at, seenIds: this.seenIds };
+  /** ここまで受信した位置と、受信済みのメッセージ */
+  resumeState(): NdgrResumeState {
+    return { at: this.at, seenIds: this.seenIds };
   }
 
   start(): void {
@@ -274,7 +277,7 @@ export class NdgrClient {
   /** 状態スナップショット (ChunkedMessage の連続) を読み切る。失敗しても segment の購読は続ける */
   private async readSnapshotMessages(uri: string): Promise<void> {
     try {
-      for await (const msg of this.streamProto(uri, ChunkedMessageSchema)) {
+      for await (const msg of this.streamProto(uri, ChunkedMessageSchema, SNAPSHOT_IDLE_MS)) {
         if (this.rememberId(msg)) this.handlers.onMessage(msg, true);
       }
     } catch (e) {
@@ -318,11 +321,12 @@ export class NdgrClient {
 
   private async *streamProto<Desc extends DescMessage>(
     url: string,
-    schema: Desc
+    schema: Desc,
+    idleMs = IDLE_TIMEOUT_MS
   ): AsyncGenerator<MessageShape<Desc>> {
     const idle = new AbortController();
     const onIdle = (): void => idle.abort(new Error('NDGR: 受信が途切れました'));
-    let timer = setTimeout(onIdle, IDLE_TIMEOUT_MS);
+    let timer = setTimeout(onIdle, idleMs);
     try {
       const res = await fetch(url, {
         headers: { 'User-Agent': NicoHeaders.USER_AGENT },
@@ -333,7 +337,7 @@ export class NdgrClient {
       const watched = async function* (): AsyncGenerator<Uint8Array> {
         for await (const chunk of body) {
           clearTimeout(timer);
-          timer = setTimeout(onIdle, IDLE_TIMEOUT_MS);
+          timer = setTimeout(onIdle, idleMs);
           yield chunk;
         }
       };

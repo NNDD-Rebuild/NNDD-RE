@@ -35,6 +35,7 @@ import {
   TrialPanel_Mode,
   TrialPanel_Panel
 } from './gen/dwango/nicolive/chat/data/atoms_pb';
+import type { NicoliveState } from './gen/dwango/nicolive/chat/data/state_pb';
 import { ForwardedChat_ForwardingMode } from './gen/dwango/nicolive/chat/data/atoms/forwarded_pb';
 import type { ForwardedChat } from './gen/dwango/nicolive/chat/data/atoms/forwarded_pb';
 import {
@@ -522,10 +523,10 @@ export class LiveSession {
           const resume = this.ndgr?.resumeState();
           this.ndgr?.stop();
           this.ndgr = new NdgrClient(String(d.viewUri), {
-            onMessage: (m) => this.onNdgrMessage(m),
+            onMessage: (m, fromSnapshot) => (fromSnapshot ? this.onNdgrSnapshot(m) : this.onNdgrMessage(m)),
             onError: () =>
               this.emit({ type: 'notice', notice: { kind: 'notification', text: 'コメントサーバーとの接続に失敗しました', at: Date.now() } })
-          }, { resume });
+          }, { resume, readSnapshot: true });
           this.ndgr.start();
           this.startFlushTimer();
         }
@@ -710,6 +711,28 @@ export class LiveSession {
     }, COMMENT_FLUSH_MS);
   }
 
+  /**
+   * 接続した時点の状態 (表示中の運営コメント・アンケート・投稿制限など) を反映する。
+   * 過去の出来事なので、お知らせの一覧への追加・番組の移動・終了の処理はしない
+   */
+  private onNdgrSnapshot(msg: ChunkedMessage): void {
+    if (msg.payload.case !== 'state') return;
+    const s = msg.payload.value;
+    const atMs = msg.meta?.at ? Number(msg.meta.at.seconds) * 1000 : 0;
+    if (s.trialPanel) this.emitTrialPanel(s.trialPanel, atMs);
+    if (s.marquee) {
+      const d = s.marquee.display;
+      const durationMs = d?.duration ? Number(d.duration.seconds) * 1000 : 0;
+      const expired = atMs > 0 && durationMs > 0 && atMs + durationMs < Date.now();
+      const op = expired ? undefined : d?.operatorComment;
+      this.emit({
+        type: 'operatorComment',
+        notice: op ? { kind: 'operator', text: op.content, link: op.link, at: atMs || Date.now() } : null
+      });
+    }
+    this.applyState(s);
+  }
+
   private onNdgrMessage(msg: ChunkedMessage): void {
     const atMs = msg.meta?.at ? Number(msg.meta.at.seconds) * 1000 + Math.floor(msg.meta.at.nanos / 1e6) : Date.now();
     const p = msg.payload;
@@ -758,17 +781,7 @@ export class LiveSession {
     } else if (p.case === 'state') {
       const s = p.value;
       if (s.trialPanel) this.emitTrialPanel(s.trialPanel, atMs);
-      if (s.statistics) {
-        // 届いた項目だけ更新する (state は変更があった項目しか含まない)
-        const st = s.statistics;
-        const patch: Partial<LiveStatistics> = {};
-        if (st.viewers !== undefined) patch.viewers = Number(st.viewers);
-        if (st.comments !== undefined) patch.comments = Number(st.comments);
-        if (st.adPoints !== undefined) patch.adPoints = Number(st.adPoints);
-        if (st.giftPoints !== undefined) patch.giftPoints = Number(st.giftPoints);
-        if (st.timeshiftReservations !== undefined) patch.timeshiftReservations = Number(st.timeshiftReservations);
-        this.updateStatistics(patch);
-      }
+      this.applyState(s);
       if (s.marquee) {
         const op = s.marquee.display?.operatorComment;
         const notice: LiveNotice | null = op
@@ -779,51 +792,11 @@ export class LiveSession {
       }
       if (s.enquete) {
         const e = s.enquete;
-        // Closed で消す。Poll = 投票中、Result = 結果 (得票率つき)
-        this.emit({
-          type: 'enquete',
-          enquete:
-            e.status === Enquete_Status.Closed
-              ? null
-              : {
-                  question: e.question,
-                  choices: e.choices.map((c) => ({ description: c.description, perMille: c.perMille })),
-                  status: e.status === Enquete_Status.Result ? 'result' : 'poll'
-                }
-        });
         if (e.status === Enquete_Status.Poll) this.notice('notification', `アンケート: ${e.question}`, atMs);
         else if (e.status === Enquete_Status.Result) {
           const lines = e.choices.map((c, i) => `${i + 1}. ${c.description} ${((c.perMille ?? 0) / 10).toFixed(1)}%`);
           this.notice('notification', `アンケート結果: ${e.question} / ${lines.join(' / ')}`, atMs);
         }
-      }
-      if (s.commentMode) {
-        const layout = s.commentMode.layout;
-        this.emit({
-          type: 'commentLayout',
-          layout:
-            layout === CommentMode_Layout.SplitTop
-              ? 'splitTop'
-              : layout === CommentMode_Layout.Background
-                ? 'background'
-                : 'normal'
-        });
-      }
-      if (s.commentLock) {
-        const l = s.commentLock;
-        const dur = l.followRestriction?.minimumFollowDuration;
-        this.emit({
-          type: 'commentLock',
-          lock: {
-            status:
-              l.status === CommentLock_Status.Locked
-                ? 'locked'
-                : l.status === CommentLock_Status.Restricted
-                  ? 'restricted'
-                  : 'unrestricted',
-            minimumFollowSec: dur ? Number(dur.seconds) : undefined
-          }
-        });
       }
       if (s.moveOrder) {
         const to = s.moveOrder.to;
@@ -841,29 +814,87 @@ export class LiveSession {
           });
         }
       }
-      if (s.creatorSupportGoalStatus) {
-        const c = s.creatorSupportGoalStatus;
-        const g = c.goalStatus;
-        this.emit({
-          type: 'creatorSupport',
-          support:
-            c.display && g
-              ? {
-                  rewardName: g.rewardName,
-                  rewardDisplayName: g.rewardDisplayName,
-                  progressRatio: g.progressRatio,
-                  currentPoint: Number(g.currentPoint),
-                  lowerPoint: Number(g.lowerPoint),
-                  upperPoint: Number(g.upperPoint),
-                  isAchieved: g.isAchieved
-                }
-              : null
-        });
-      }
       if (s.programStatus?.state === ProgramStatus_State.Ended) {
         this.ended = true;
         this.emit({ type: 'state', state: 'ended', message: '番組が終了しました。' });
       }
+    }
+  }
+
+  /** 番組の状態のうち、最新の値を表示に反映するだけのもの */
+  private applyState(s: NicoliveState): void {
+    if (s.statistics) {
+      // 届いた項目だけ更新する (state は変更があった項目しか含まない)
+      const st = s.statistics;
+      const patch: Partial<LiveStatistics> = {};
+      if (st.viewers !== undefined) patch.viewers = Number(st.viewers);
+      if (st.comments !== undefined) patch.comments = Number(st.comments);
+      if (st.adPoints !== undefined) patch.adPoints = Number(st.adPoints);
+      if (st.giftPoints !== undefined) patch.giftPoints = Number(st.giftPoints);
+      if (st.timeshiftReservations !== undefined) patch.timeshiftReservations = Number(st.timeshiftReservations);
+      this.updateStatistics(patch);
+    }
+    if (s.enquete) {
+      const e = s.enquete;
+      // Closed で消す。Poll = 投票中、Result = 結果 (得票率つき)
+      this.emit({
+        type: 'enquete',
+        enquete:
+          e.status === Enquete_Status.Closed
+            ? null
+            : {
+                question: e.question,
+                choices: e.choices.map((c) => ({ description: c.description, perMille: c.perMille })),
+                status: e.status === Enquete_Status.Result ? 'result' : 'poll'
+              }
+      });
+    }
+    if (s.commentMode) {
+      const layout = s.commentMode.layout;
+      this.emit({
+        type: 'commentLayout',
+        layout:
+          layout === CommentMode_Layout.SplitTop
+            ? 'splitTop'
+            : layout === CommentMode_Layout.Background
+              ? 'background'
+              : 'normal'
+      });
+    }
+    if (s.commentLock) {
+      const l = s.commentLock;
+      const dur = l.followRestriction?.minimumFollowDuration;
+      this.emit({
+        type: 'commentLock',
+        lock: {
+          status:
+            l.status === CommentLock_Status.Locked
+              ? 'locked'
+              : l.status === CommentLock_Status.Restricted
+                ? 'restricted'
+                : 'unrestricted',
+          minimumFollowSec: dur ? Number(dur.seconds) : undefined
+        }
+      });
+    }
+    if (s.creatorSupportGoalStatus) {
+      const c = s.creatorSupportGoalStatus;
+      const g = c.goalStatus;
+      this.emit({
+        type: 'creatorSupport',
+        support:
+          c.display && g
+            ? {
+                rewardName: g.rewardName,
+                rewardDisplayName: g.rewardDisplayName,
+                progressRatio: g.progressRatio,
+                currentPoint: Number(g.currentPoint),
+                lowerPoint: Number(g.lowerPoint),
+                upperPoint: Number(g.upperPoint),
+                isAchieved: g.isAchieved
+              }
+            : null
+      });
     }
   }
 
