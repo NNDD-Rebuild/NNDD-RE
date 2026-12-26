@@ -316,7 +316,7 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
 
   ipcMain.handle(IpcChannel.FOLLOW_USERS, async () => {
     const { FollowFeedClient } = await import('../../nicovideo/follow/FollowFeedClient');
-    return FollowFeedClient.fetchUsers(100);
+    return FollowFeedClient.fetchUsers();
   });
 
   // ユーザー情報取得 (nvapi /v1/users/{userId})。

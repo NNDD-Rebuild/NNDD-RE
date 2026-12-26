@@ -43,51 +43,36 @@ export async function getMyUserId(): Promise<string> {
   return String(id);
 }
 
-/** フォローしているユーザー一覧を取得 (id + nickname + iconUrl) */
-async function getFollowingUsers(maxCount = 30): Promise<FollowingUser[]> {
+/** フォローしているユーザー一覧を取得 (id + nickname + iconUrl)。途中で失敗したら、一部だけを返さず例外にする */
+async function getFollowingUsers(maxCount: number): Promise<FollowingUser[]> {
   const myUserId = await getMyUserId();
   const http = NicoContext.get().http;
   const users: FollowingUser[] = [];
 
   let cursor: string | undefined;
   while (users.length < maxCount) {
-    const need = Math.min(50, maxCount - users.length);
-    const params = new URLSearchParams({ pageSize: String(need) });
+    const params = new URLSearchParams({ pageSize: String(Math.min(50, maxCount - users.length)) });
     if (cursor) params.set('cursor', cursor);
 
-    const url = NicoEndpoint.followingUsers(myUserId, params);
-    try {
-      const res = await http.fetch(url, { timeoutMs: 10000 });
-      if (!res.ok) {
-        log.verbose(`following users: ${url} → ${res.status}`);
-        break;
-      }
-      const json = await res.json() as NicoNvapiFollowingResponse;
-      const items = json.data?.items ?? [];
-      for (const item of items) {
-        if (!item.id) continue;
-        users.push({
-          id: String(item.id),
-          nickname: item.nickname ?? String(item.id),
-          iconUrl: item.icons?.small ?? '',
-        });
-        if (users.length >= maxCount) break;
-      }
-      log.verbose(`following users: ${users.length}件取得`);
-
-      const summary = json.data?.summary;
-      if (!summary?.hasNext || !summary.cursor || users.length >= maxCount) break;
-      cursor = summary.cursor;
-    } catch (e) {
-      log.verbose(`following users error ${url}:`, e);
-      break;
+    const res = await http.fetch(NicoEndpoint.followingUsers(myUserId, params), { timeoutMs: 10000 });
+    if (!res.ok) throw new Error(`フォロー中のユーザーを取得できませんでした (HTTP ${res.status})`);
+    const json = await res.json() as NicoNvapiFollowingResponse;
+    const items = json.data?.items ?? [];
+    for (const item of items) {
+      if (!item.id) continue;
+      users.push({
+        id: String(item.id),
+        nickname: item.nickname ?? String(item.id),
+        iconUrl: item.icons?.small ?? '',
+      });
     }
+    log.verbose(`following users: ${users.length}件取得`);
+
+    const summary = json.data?.summary;
+    if (items.length === 0 || !summary?.hasNext || !summary.cursor || summary.cursor === cursor) break;
+    cursor = summary.cursor;
   }
 
-  if (users.length === 0) {
-    log.warn('フォローユーザー一覧取得失敗。');
-    return users;
-  }
   if (ImageCache.isEnabled()) {
     const http = NicoContext.get().http;
     const iconUrls = ImageCache.cacheUrlList(users.map(u => u.iconUrl), http);
@@ -101,7 +86,7 @@ interface UserVideosResult {
   totalCount: number;
 }
 
-/** 指定ユーザーの最近の動画を取得 (page=1始まり, pageSize ベース) */
+/** 指定ユーザーの最近の動画を取得 (page=1始まり, pageSize ベース)。取得できなければ例外にする (0 件と区別するため) */
 async function getUserRecentVideos(
   user: FollowingUser,
   pageSize = 10,
@@ -129,7 +114,7 @@ async function getUserRecentVideos(
         await new Promise((r) => setTimeout(r, 500));
         return getUserRecentVideos(user, pageSize, page, true);
       }
-      return { videos: [], totalCount: 0 };
+      throw new Error(`投稿動画を取得できませんでした (HTTP ${res.status})`);
     }
     const json = await res.json() as NicoNvapiVideosResponse;
     const totalCount = json.data?.totalCount ?? 0;
@@ -169,11 +154,11 @@ async function getUserRecentVideos(
       await new Promise((r) => setTimeout(r, 500));
       return getUserRecentVideos(user, pageSize, page, true);
     }
-    return { videos: [], totalCount: 0 };
+    throw e;
   }
 }
 
-/** 並列数を制限してバッチ実行 */
+/** 並列数を制限してバッチ実行。失敗した分は除く */
 async function batchAsync<T, R>(
   items: T[],
   batchSize: number,
@@ -243,7 +228,7 @@ async function buildFeedFromFollowings(
 ): Promise<FeedResult> {
   const followingUsers = await getFollowingUsers(30);
   if (followingUsers.length === 0) {
-    throw new Error('フォローしているユーザーが見つかりません（フォロー中ユーザー取得APIが利用できないか、フォローなし）');
+    throw new Error('フォローしているユーザーがいません');
   }
 
   log.info(`フォローユーザー ${followingUsers.length} 人から動画を収集中…`);
@@ -255,6 +240,7 @@ async function buildFeedFromFollowings(
   const resultLists = await batchAsync(followingUsers, 10, (user) =>
     getUserRecentVideos(user, perUser)
   );
+  if (resultLists.length === 0) throw new Error('フォロー中のユーザーの動画を取得できませんでした');
 
   const allVideos: SearchResultItem[] = [];
   for (const list of resultLists) {
@@ -295,9 +281,12 @@ async function buildFeedFromFollowings(
 /** フォールバック実装のカーソル (日時) の印。feed API のカーソルは中身が不明な文字列なので、形では見分けない */
 const DATE_CURSOR_PREFIX = 'date:';
 
+/** フォロー中ユーザーの一覧で取る人数の上限 (ページ送りが終わらないときの歯止め) */
+const MAX_FOLLOWING_USERS = 2000;
+
 export class FollowFeedClient {
 
-  static async fetchUsers(maxCount = 100): Promise<FollowingUser[]> {
+  static async fetchUsers(maxCount = MAX_FOLLOWING_USERS): Promise<FollowingUser[]> {
     return getFollowingUsers(maxCount);
   }
 
