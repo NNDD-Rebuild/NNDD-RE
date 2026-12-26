@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import { ipcMain, dialog, shell, app, screen, BrowserWindow } from 'electron';
 import { IpcChannel, type LogExportOptions, type LogExportRange } from '@shared/types';
@@ -99,7 +100,7 @@ export function registerSystemHandlers(ctx: IpcHandlerContext): void {
 
   // --- 内蔵ブラウザウィンドウで開く ---
   ipcMain.handle(IpcChannel.SYS_OPEN_IN_BROWSER, (_e, url: string) => {
-    if (url.startsWith('file://') || url.startsWith('/') || /^[A-Za-z]:[/\\]/.test(url)) {
+    if (url.startsWith('file://') || path.isAbsolute(url)) {
       // ローカルファイルは Cookie 共有不要
       const browserWin = new BrowserWindow({
         width: 960,
@@ -108,7 +109,8 @@ export function registerSystemHandlers(ctx: IpcHandlerContext): void {
         autoHideMenuBar: true,
         webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
       });
-      void browserWin.loadURL(`file:///${url.replace(/\\/g, '/').replace(/^\/+/, '')}`);
+      // 「#」「%」を含む名前や NAS (\\server\share) のパスも開けるように変換する
+      void browserWin.loadURL(url.startsWith('file://') ? url : pathToFileURL(url).href);
       browserWin.show();
       return true;
     }
