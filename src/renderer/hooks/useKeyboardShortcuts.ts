@@ -29,6 +29,8 @@ function usesKeyInput(el: HTMLElement | null): boolean {
  *  - ← → : -5/+5秒
  *  - Shift + ← → : -10/+10秒
  *  - ↑ ↓: 音量+/-
+ *
+ * Ctrl / Alt / Command との組み合わせでは動かない
  */
 export function useKeyboardShortcuts(
   handlers: KeyboardShortcutHandlers,
@@ -38,6 +40,12 @@ export function useKeyboardShortcuts(
     if (!enabled) return;
     const onKey = (e: KeyboardEvent): void => {
       if (usesKeyInput(e.target as HTMLElement | null)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // 押し続けたときに繰り返すのは、シークと音量だけ
+      if (e.repeat && !e.code.startsWith('Arrow')) {
+        if (e.code === 'Space' || e.code === 'F11') e.preventDefault();
+        return;
+      }
 
       switch (e.code) {
         case 'Space':

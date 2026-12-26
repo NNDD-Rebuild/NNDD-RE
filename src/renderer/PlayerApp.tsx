@@ -1006,7 +1006,7 @@ export default function PlayerApp(): JSX.Element {
     },
     skipNext: skipToNext,
     skipPrev: skipToPrev,
-  });
+  }, !pendingJump && !showHistoryBlockedDialog);
 
   const progressPct = streamProgress
     ? Math.floor(streamProgress.progress * 100)
