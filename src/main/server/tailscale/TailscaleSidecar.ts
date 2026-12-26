@@ -107,7 +107,14 @@ export class TailscaleSidecar implements Exposure {
 
     this.status = { state: 'starting', urls: [] };
     this.stderrTail = [];
-    const child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    } catch (e) {
+      // セキュリティソフトなどに実行を拒まれると、error イベントではなく例外になることがある
+      this.fail(`Tailscale サイドカーを起動できません: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
     this.child = child;
 
     // 秘密情報 (共有シークレット・Auth key) は引数・環境変数ではなく標準入力で渡す

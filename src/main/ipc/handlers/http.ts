@@ -10,6 +10,7 @@ import { SidecarInstaller } from '../../server/tailscale/SidecarInstaller';
 import { createLogger } from '../../util/Logger';
 import { isHeadless } from '../../util/headless';
 import { startHeadlessDashboard } from '../../server/headlessDashboard';
+import type { LibraryManager } from '../../db/LibraryManager';
 import type { IpcHandlerContext } from './context';
 
 const log = createLogger('IPC');
@@ -22,6 +23,38 @@ const log = createLogger('IPC');
 let runtimeHttpServer: NnddHttpServer | null = null;
 /** 直近の起動に失敗した理由 (設定画面に出す)。起動に成功したら消す */
 let startError: string | null = null;
+/** 起動と停止を 1 つずつ順に行うための列 (起動の途中や、停止を待つ間の操作が重ならないように) */
+let queue: Promise<unknown> = Promise.resolve();
+
+function serialize<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn);
+  queue = run.catch(() => {});
+  return run;
+}
+
+function startServer(library: LibraryManager): Promise<NnddHttpServer> {
+  return serialize(async () => {
+    if (runtimeHttpServer) return runtimeHttpServer;
+    // start() が失敗 (ポート使用中など) したときに停止済みのインスタンスを残さない
+    const server = new NnddHttpServer(library);
+    try {
+      await server.start();
+    } catch (e) {
+      startError = describeStartError(e, server.getPort());
+      throw e;
+    }
+    startError = null;
+    runtimeHttpServer = server;
+    return server;
+  });
+}
+
+function stopServer(): Promise<void> {
+  return serialize(async () => {
+    await runtimeHttpServer?.stop();
+    runtimeHttpServer = null;
+  });
+}
 
 function describeStartError(e: unknown, port: number): string {
   const code = (e as NodeJS.ErrnoException | null)?.code;
@@ -37,9 +70,7 @@ function describeStartError(e: unknown, port: number): string {
  * 止めないと tailscale serve の設定が残り、次回起動で「別の用途で使用中」と誤判定されうる。
  */
 export async function shutdownHttpServer(): Promise<void> {
-  const server = runtimeHttpServer;
-  runtimeHttpServer = null;
-  if (server) await server.stop();
+  await stopServer();
 }
 
 export function registerHttpHandlers(ctx: IpcHandlerContext): void {
@@ -49,39 +80,25 @@ export function registerHttpHandlers(ctx: IpcHandlerContext): void {
 
   // 自動起動 (ヘッドレス時は設定を書き換えず enabled を強制 true 扱い)
   if (isHeadless || getConfigStore().get('httpServer').enabled) {
-    runtimeHttpServer = new NnddHttpServer(library);
-    const server = runtimeHttpServer;
-    server.start().then(({ port }) => {
-      log.info('HTTP server auto-started on port', port);
-      if (isHeadless) startHeadlessDashboard(server);
-    }).catch((e) => {
-      log.warn('HTTP server auto-start failed:', e);
-      startError = describeStartError(e, server.getPort());
-      runtimeHttpServer = null;
-    });
+    startServer(library)
+      .then((server) => {
+        log.info('HTTP server auto-started on port', server.getPort());
+        if (isHeadless) startHeadlessDashboard(server);
+      })
+      .catch((e) => log.warn('HTTP server auto-start failed:', e));
   }
 
   ipcMain.handle(IpcChannel.HTTPD_START, async () => {
-    if (runtimeHttpServer) return { port: runtimeHttpServer.getPort(), running: true };
-    // start() が失敗 (ポート使用中など) したときに停止済みのインスタンスを残さない
-    const server = new NnddHttpServer(library);
-    let port: number;
     try {
-      ({ port } = await server.start());
+      const server = await startServer(library);
+      return { port: server.getPort(), running: true };
     } catch (e) {
       log.warn('HTTP server start failed:', e);
-      startError = describeStartError(e, server.getPort());
-      throw new Error(startError);
+      throw new Error(startError ?? String(e));
     }
-    startError = null;
-    runtimeHttpServer = server;
-    return { port, running: true };
   });
   ipcMain.handle(IpcChannel.HTTPD_STOP, async () => {
-    if (runtimeHttpServer) {
-      await runtimeHttpServer.stop();
-      runtimeHttpServer = null;
-    }
+    await stopServer();
     return { running: false };
   });
   ipcMain.handle(IpcChannel.HTTPD_STATUS, () => {
