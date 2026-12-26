@@ -8,6 +8,7 @@ import {
   type ConfigKey,
   type ConfigTopLevelKey
 } from '../../config/ConfigStore';
+import { isValidConfigValue } from '../../config/configValue';
 import { autoConfigureAllowedRoots } from '../../player/LocalVideoProtocol';
 import { getDiscordRpcManager } from '../../discord/DiscordRpcManager';
 import { createLogger, setLogLevel } from '../../util/Logger';
@@ -62,6 +63,10 @@ export function registerConfigHandlers(ctx: IpcHandlerContext): void {
     if (key === 'telemetry' || key.startsWith('telemetry.')) {
       log.warn('CONFIG_SET: telemetry.* は TELEMETRY_SET_CONSENT で変更してください:', key);
       return false;
+    }
+    if (!isValidConfigValue(key, value)) {
+      log.warn('CONFIG_SET: 値の型が違うため保存しません:', key, typeof value);
+      throw new Error(`設定の値が正しくありません: ${key}`);
     }
     // 保存先は、フォルダを使えることを確かめてから保存する (使えない場所を保存すると、次回以降の起動に影響する)
     const newVideoDir =

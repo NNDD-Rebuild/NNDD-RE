@@ -407,7 +407,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 | `AUTH_LOGIN_FORM` / `AUTH_LOGIN_MFA` / `AUTH_LOGIN_WITH_SAVED` | フォームログイン / 二要素認証 / 保存パスワードでのログイン |
 | `AUTH_LOGOUT` | ログアウト |
 | `AUTH_STATUS` | ログイン状態取得 |
-| `CONFIG_GET` / `CONFIG_SET` / `CONFIG_GET_ALL` | 設定取得・保存・全件取得 |
+| `CONFIG_GET` / `CONFIG_SET` / `CONFIG_GET_ALL` | 設定取得・保存・全件取得 (保存は、既定値と型が違う値を拒否する) |
 
 ### ダウンロード
 
