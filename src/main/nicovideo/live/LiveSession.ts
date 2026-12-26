@@ -71,6 +71,11 @@ interface WsMessage {
 const MAX_RECONNECTS = 5;
 /** 再接続の間隔の上限 */
 const RECONNECT_MAX_DELAY_MS = 30_000;
+/**
+ * 切れていた時間がこれを超えたら、続き (reconnect: true) ではなく新しい視聴として接続する。
+ * reconnect: true では stream / messageServer が送られてこず、切れる前の URL を使い続けることになるため
+ */
+const FRESH_CONNECT_AFTER_MS = 60_000;
 
 /** タイムシフト視聴時は視聴WebSocketの URL が .../watch/{id}/timeshift になる */
 function isTimeshiftUrl(wsUrl: string): boolean {
@@ -86,9 +91,14 @@ const LIVE_POST_ERROR_MESSAGES: Record<string, string> = {
 };
 /** これを超えるコメント数の番組は全件取得せず、再生位置の周辺だけ取得する */
 const FULL_ARCHIVE_LIMIT = 10_000;
-/** 周辺取得の範囲: 指定位置の何秒後から、何秒前まで遡るか */
-const AROUND_AHEAD_SEC = 300;
+/** 周辺取得の範囲: 指定位置の何秒前から何秒後までを必ず取るか (renderer が必要とする範囲より少し広い) */
 const AROUND_BEHIND_SEC = 60;
+const AROUND_AHEAD_SEC = 90;
+/** 上の範囲を取るときのページ数の上限 (1 ページは数百件) */
+const AROUND_MAX_PAGES = 40;
+/** コメントが少なければ、続けてここまで先読みする。先読みするのは、必ず取る範囲がこのページ数以内で済んだとき */
+const AROUND_PREFETCH_SEC = 300;
+const AROUND_PREFETCH_PAGES = 8;
 /** コメントを renderer へまとめて送る間隔 (受信毎に IPC すると多コメ時に重い) */
 const COMMENT_FLUSH_MS = 200;
 
@@ -156,6 +166,8 @@ export class LiveSession {
   private stopped = false;
   private ended = false;
   private reconnects = 0;
+  /** 視聴 WebSocket が切れた時刻。つながっている間は 0 */
+  private disconnectedAt = 0;
   private quality = 'abr';
   private program: LiveProgramInfo | null = null;
   private isTimeshift = false;
@@ -198,6 +210,7 @@ export class LiveSession {
   /** watchページを解析して WebSocket 接続を始める */
   async start(): Promise<LiveStartResult> {
     const page = await fetchLiveWatchPage(this.programId);
+    if (this.stopped) throw new Error('視聴の開始を中止しました');
     this.program = page.program;
     this.akashicInfo = page.akashic;
     if (!page.webSocketUrl) throw unavailableError(page);
@@ -239,6 +252,7 @@ export class LiveSession {
     this.aroundNdgr?.stop();
     this.aroundNdgr = null;
     this.cleanupConnection();
+    this.stopMessageClients();
     if (this.flushTimer) clearInterval(this.flushTimer);
     this.flushTimer = null;
   }
@@ -354,14 +368,18 @@ export class LiveSession {
       if (this.ws !== ws) return;
       log.info(`ws close code=${ev.code} reason=${ev.reason}`);
       this.cleanupConnection();
-      if (!this.stopped && !this.ended) void this.reconnect();
+      if (this.stopped || this.ended) {
+        this.stopMessageClients();
+        return;
+      }
+      if (this.disconnectedAt === 0) this.disconnectedAt = Date.now();
+      void this.reconnect();
     });
     ws.addEventListener('error', () => {
       log.warn('ws error');
     });
   }
 
-  /** 切断時: watchページから新しいトークン付きURLを取り直して再接続する */
   /** 追っかけ再生をやめて、通常のライブ視聴で接続し直す */
   private async retryWithoutChasePlay(): Promise<void> {
     log.info(`chasePlay unavailable, retry without chasePlay (${this.programId})`);
@@ -381,8 +399,10 @@ export class LiveSession {
     }
   }
 
+  /** 切断時: watchページから新しいトークン付きURLを取り直して再接続する */
   private async reconnect(): Promise<void> {
     if (this.reconnects >= (this.options.maxReconnects ?? MAX_RECONNECTS)) {
+      this.stopMessageClients();
       this.emit({ type: 'state', state: 'error', message: 'サーバーとの接続が切れました。' });
       return;
     }
@@ -394,29 +414,39 @@ export class LiveSession {
       const page = await fetchLiveWatchPage(this.programId);
       if (!page.webSocketUrl) {
         this.ended = true;
+        this.stopMessageClients();
         this.emit({ type: 'state', state: 'ended', message: describeUnavailable(page) });
         return;
       }
       if (!this.isTimeshift && isTimeshiftUrl(page.webSocketUrl)) {
         // 切れている間に放送が終わった。放送の続きとしてタイムシフトにつながないようにする
         this.ended = true;
+        this.stopMessageClients();
         this.emit({ type: 'state', state: 'ended', message: '番組が終了しました。' });
         return;
       }
-      await this.connect(page.webSocketUrl, true);
+      await this.connect(page.webSocketUrl, Date.now() - this.disconnectedAt < FRESH_CONNECT_AFTER_MS);
     } catch (e) {
       log.warn('reconnect failed:', e);
       void this.reconnect();
     }
   }
 
-  private cleanupConnection(): void {
-    if (this.keepSeatTimer) clearInterval(this.keepSeatTimer);
-    this.keepSeatTimer = null;
+  /** コメントとゲームの受信を止める */
+  private stopMessageClients(): void {
     this.ndgr?.stop();
     this.ndgr = null;
     this.akashic?.stop();
     this.akashic = null;
+  }
+
+  /**
+   * 視聴 WebSocket を片付ける。コメントとゲームの受信は別の通信なので止めない
+   * (短い切断からの再接続では messageServer が送られてこないため、止めると再開できない)
+   */
+  private cleanupConnection(): void {
+    if (this.keepSeatTimer) clearInterval(this.keepSeatTimer);
+    this.keepSeatTimer = null;
     const ws = this.ws;
     this.ws = null;
     if (ws && ws.readyState <= WebSocket.OPEN) ws.close();
@@ -446,6 +476,7 @@ export class LiveSession {
         if (this.keepSeatTimer) clearInterval(this.keepSeatTimer);
         this.keepSeatTimer = setInterval(() => this.send({ type: 'keepSeat' }), sec * 1000);
         this.reconnects = 0;
+        this.disconnectedAt = 0;
         this.emit({ type: 'state', state: 'watching' });
         break;
       }
@@ -460,24 +491,30 @@ export class LiveSession {
         });
         break;
       case 'messageServer':
-        if (d.viewUri) this.viewUri = String(d.viewUri);
-        if (d.viewUri && this.isTimeshift) {
+        if (!d.viewUri) break;
+        if (this.ndgr && this.viewUri === String(d.viewUri)) break;
+        this.viewUri = String(d.viewUri);
+        if (this.isTimeshift) {
           if (!this.archiveNdgr && this.commentFetchMode === 'all') this.startArchive(String(d.viewUri), this.options.archiveMaxMessages);
-        } else if (d.viewUri && !this.ndgr) {
+        } else {
           // 開いた時点より前のコメントも全件取得する (コメントリストの表示と、追っかけ再生で巻き戻した位置で流す分)
           if (!this.archiveNdgr && this.commentFetchMode === 'all') this.startArchive(String(d.viewUri), this.options.archiveMaxMessages);
+          // 接続し直して URL が変わったときは、受信した位置の続きから受け取る
+          const resume = this.ndgr?.resumeState();
+          this.ndgr?.stop();
           this.ndgr = new NdgrClient(String(d.viewUri), {
             onMessage: (m) => this.onNdgrMessage(m),
             onError: () =>
               this.emit({ type: 'notice', notice: { kind: 'notification', text: 'コメントサーバーとの接続に失敗しました', at: Date.now() } })
-          });
+          }, { resume });
           this.ndgr.start();
           this.startFlushTimer();
         }
         break;
       case 'akashicMessageServer':
         // ニコ生ゲーム (クルーズの行き先投票など)。タイムシフトでは進行を再現できないので受けない
-        if (d.viewUri && this.akashicInfo.enabled && !this.isTimeshift && !this.akashic) {
+        if (d.viewUri && this.akashicInfo.enabled && !this.isTimeshift) {
+          this.akashic?.stop();
           this.akashic = new AkashicClient(
             String(d.viewUri),
             (batch) => this.emit({ type: 'akashic', batch }),
@@ -548,7 +585,12 @@ export class LiveSession {
           this.ended = true;
           this.emit({ type: 'accessRestricted', message: this.restrictedMessage() });
         }
-        this.emit({ type: 'state', state: 'error', message: `エラー: ${String(d.code ?? 'unknown')}` });
+        this.emit({
+          type: 'state',
+          state: 'error',
+          message: `エラー: ${String(d.code ?? 'unknown')}`,
+          temporary: d.code !== 'NO_PERMISSION'
+        });
         break;
       default:
         log.debug(`unhandled ws message: ${msg.type} ${JSON.stringify(d).slice(0, 300)}`);
@@ -557,7 +599,7 @@ export class LiveSession {
   }
 
   /**
-   * 指定した再生位置の周辺 (AROUND_BEHIND_SEC 前〜AROUND_AHEAD_SEC 後) のコメントを取得し、
+   * 指定した再生位置の周辺 (AROUND_BEHIND_SEC 前〜AROUND_AHEAD_SEC 後。少なければ AROUND_PREFETCH_SEC 後まで) のコメントを取得し、
    * archiveComments で送る。commentFetchMode = seek の番組で、シーク時や取得範囲の端に近づいたときに呼ばれる。
    * @returns 取得できた範囲。コメントサーバー未接続などで取得できなければ null
    */
@@ -565,16 +607,26 @@ export class LiveSession {
     const base = this.program?.vposBaseTimeMs ?? 0;
     if (!this.viewUri || !base || this.stopped) return null;
     if (!this.aroundNdgr) this.aroundNdgr = new NdgrClient(this.viewUri, { onMessage: () => {}, onError: () => {} });
-    const posSec = (base + vposMs) / 1000;
-    const atSec = Math.min(posSec + AROUND_AHEAD_SEC, Date.now() / 1000);
-    const untilSec = posSec - AROUND_BEHIND_SEC;
-    const oldest = await this.aroundNdgr.fetchBackwardAround(atSec, untilSec, (messages) => {
+    const ndgr = this.aroundNdgr;
+    const onBatch = (messages: ChunkedMessage[]): void => {
       const comments = this.toComments(messages);
       if (comments.length > 0) this.emit({ type: 'archiveComments', comments, done: false });
-    });
+    };
+    const posSec = (base + vposMs) / 1000;
+    const nowSec = Date.now() / 1000;
+    // 新しい方から遡って届くので、先読みの分まで一度に取ると、コメントの多い番組で再生位置まで届かない
+    let atSec = Math.min(posSec + AROUND_AHEAD_SEC, nowSec);
+    const untilSec = posSec - AROUND_BEHIND_SEC;
+    const { oldest, pages, reached } = await ndgr.fetchBackwardAround(atSec, untilSec, onBatch, AROUND_MAX_PAGES);
+    // コメントが 1 件も無い区間や番組の先頭まで届いたときは、そこまで取得済みとみなす
+    const fromSec = reached || oldest === null ? untilSec : Math.max(oldest, untilSec);
+    const prefetchAtSec = Math.min(posSec + AROUND_PREFETCH_SEC, nowSec);
+    if (pages <= AROUND_PREFETCH_PAGES && prefetchAtSec > atSec) {
+      const ahead = await ndgr.fetchBackwardAround(prefetchAtSec, atSec, onBatch, AROUND_PREFETCH_PAGES);
+      if (ahead.reached) atSec = prefetchAtSec;
+    }
     return {
-      // 取得できた最古の時刻が遡りたい位置より新しければ、そこまでしか埋まっていない
-      fromVposMs: (oldest === null ? atSec : Math.max(oldest, untilSec)) * 1000 - base,
+      fromVposMs: fromSec * 1000 - base,
       toVposMs: atSec * 1000 - base
     };
   }
@@ -625,7 +677,7 @@ export class LiveSession {
         if (this.stopped) return;
         log.warn('archive fetch failed:', e);
         this.emit({ type: 'notice', notice: { kind: 'notification', text: '過去コメントの取得に失敗しました', at: Date.now() } });
-        this.emit({ type: 'archiveComments', comments: [], done: true });
+        this.emit({ type: 'archiveComments', comments: [], done: true, incomplete: true });
       });
   }
 

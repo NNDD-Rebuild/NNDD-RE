@@ -37,6 +37,13 @@ export interface VideoDownloadOptions {
   onMergeProgress?: (currentMs: number, totalMs: number | null) => void;
 }
 
+/** 取得した映像の情報 (プレイリストから) */
+export interface DownloadedVideoInfo {
+  durationSec: number;
+  /** 映像の先頭の実時刻 (unix ms)。プレイリストに PROGRAM-DATE-TIME が無ければ undefined */
+  startTimeMs?: number;
+}
+
 export type VideoDownloadPhase =
   | 'session'
   | 'master_playlist'
@@ -181,14 +188,14 @@ export class VideoDownloader {
   }
 
   /** master playlist が手元にある場合の映像+音声DL・結合 (生放送のタイムシフト用) */
-  static downloadFromMaster(master: MasterPlaylist, opts: VideoDownloadOptions): Promise<void> {
+  static downloadFromMaster(master: MasterPlaylist, opts: VideoDownloadOptions): Promise<DownloadedVideoInfo> {
     return this.downloadWithVideo(master, opts);
   }
 
   private static async downloadWithVideo(
     master: MasterPlaylist,
     opts: VideoDownloadOptions
-  ): Promise<void> {
+  ): Promise<DownloadedVideoInfo> {
     const fetcher = opts.fetcher ?? nicoHlsFetcher;
     if (master.streams.length === 0) {
       throw new Error('master playlistから映像ストリームが見つかりません');
@@ -340,6 +347,10 @@ export class VideoDownloader {
       } else {
         await FFmpegManager.merge(mergeOpts);
       }
+      return {
+        durationSec: videoVariant.segments.reduce((sum, s) => sum + s.duration, 0),
+        startTimeMs: videoVariant.segments[0]?.programDateTimeMs
+      };
   }
 
   private static parseIv(ivHex: string): Buffer {

@@ -176,12 +176,13 @@ export interface LiveAkashicApiResponse {
 }
 
 export type LiveEvent =
-  | { type: 'state'; state: LiveConnectionState; message?: string }
+  /** temporary: サーバーがエラーを通知しただけで、視聴の接続は続いている */
+  | { type: 'state'; state: LiveConnectionState; message?: string; temporary?: boolean }
   /** chasePlay: この stream が追っかけ再生 (通常 HLS) か低遅延 (LL-HLS) か */
   | { type: 'stream'; uri: string; quality: string; chasePlay: boolean; availableQualities: string[] }
   | { type: 'comments'; comments: NNDDREComment[] }
-  /** タイムシフト: 過去コメントの取得分 (新しい区間から順に届く)。done=true で全件取得完了 */
-  | { type: 'archiveComments'; comments: NNDDREComment[]; done: boolean }
+  /** タイムシフト: 過去コメントの取得分 (新しい区間から順に届く)。done=true で全件取得完了。incomplete は途中で失敗して全件ではないとき */
+  | { type: 'archiveComments'; comments: NNDDREComment[]; done: boolean; incomplete?: boolean }
   | { type: 'notice'; notice: LiveNotice }
   | { type: 'statistics'; statistics: LiveStatistics }
   /** 追っかけ再生を使えなかったため通常のライブ視聴に切り替えた */

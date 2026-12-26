@@ -74,8 +74,12 @@ function toSupplier(s: NicoLiveSupplierNode | null | undefined): LiveSupplier | 
 /** 秒 (unix) → ms。値が無ければ 0 */
 const secToMs = (v: unknown): number => (typeof v === 'number' ? v * 1000 : 0);
 
+/** 番組ページの取得の制限時間。応答が止まったときに、録画の開始や再接続が進まなくならないようにする */
+const WATCH_PAGE_TIMEOUT_MS = 20_000;
+
 async function getWatchHtml(id: string): Promise<string> {
   return NicoContext.get().http.getText(`${LIVE_ORIGIN}/watch/${id}`, {
+    signal: AbortSignal.timeout(WATCH_PAGE_TIMEOUT_MS),
     headers: { Referer: `${LIVE_ORIGIN}/` }
   });
 }

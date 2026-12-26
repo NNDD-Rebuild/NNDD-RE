@@ -14,12 +14,43 @@ const log = createLogger('NdgrClient');
 
 /** 同一メッセージの重複配信を弾くため覚えておく meta.id の上限 */
 const SEEN_ID_LIMIT = 5000;
-/** 連続失敗がこの回数を超えたら onError を通知する */
+/** 連続失敗がこの回数を超えたら onError を通知する (その後も再試行は続ける) */
 const MAX_FAILURES = 5;
+/** 再試行の間隔の上限 */
+const RETRY_MAX_DELAY_MS = 30_000;
+/** 失敗がこれだけ続いたら、再試行をやめる。中断した位置から受信を再開するのも、この時間以内のときだけ */
+const MAX_OUTAGE_MS = 35 * 60_000;
+/** 過去コメントの取得に失敗したときの再試行の回数 */
+const FETCH_RETRIES = 5;
+/** 受信中に何も届かない状態がこれだけ続いたら、切れたものとみなす (区間は十数秒ごとに切り替わる) */
+const IDLE_TIMEOUT_MS = 90_000;
+/** 過去コメント 1 ページの取得の制限時間 */
+const PACKED_TIMEOUT_MS = 30_000;
+
+class NdgrHttpError extends Error {
+  constructor(
+    readonly status: number,
+    what: string
+  ) {
+    super(`NDGR ${what}HTTP ${status}`);
+  }
+}
+
+/** もう一度試しても結果が変わらないエラーか (URL の期限切れなど) */
+function isPermanent(e: unknown): boolean {
+  return e instanceof NdgrHttpError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+}
+
+/** 受信の続きから始めるための状態 */
+export interface NdgrResumeState {
+  at: string;
+  seenIds: ReadonlySet<string>;
+}
 
 export interface NdgrHandlers {
   /** fromSnapshot: 接続時点の状態スナップショットから読んだメッセージか (readSnapshot 指定時のみ true になりうる) */
   onMessage: (msg: ChunkedMessage, fromSnapshot?: boolean) => void;
+  /** 失敗が続いている。1 回の障害につき 1 度だけ呼ぶ */
   onError: (err: unknown) => void;
 }
 
@@ -30,6 +61,8 @@ export interface NdgrOptions {
    * スナップショットを読み終えてから segment を開くので、onMessage にはスナップショット → segment の順で届く
    */
   readSnapshot?: boolean;
+  /** 前の接続で受信した位置。渡すと、切れていた間のコメントも受け取る */
+  resume?: NdgrResumeState | null;
 }
 
 /**
@@ -46,14 +79,27 @@ export interface NdgrOptions {
 export class NdgrClient {
   private readonly ac = new AbortController();
   private readonly openedSegments = new Set<string>();
-  private readonly seenIds = new Set<string>();
+  private readonly seenIds: Set<string> = new Set();
   private snapshotRead = false;
+  /** 次に view API へ渡す位置 (unix 秒)。まだ受信していなければ now */
+  private at = 'now';
 
   constructor(
     private readonly viewUri: string,
     private readonly handlers: NdgrHandlers,
     private readonly options: NdgrOptions = {}
-  ) {}
+  ) {
+    const { resume } = options;
+    if (resume && Number(resume.at) * 1000 > Date.now() - MAX_OUTAGE_MS) {
+      this.at = resume.at;
+      this.seenIds = new Set(resume.seenIds);
+    }
+  }
+
+  /** ここまで受信した位置。まだ受信していなければ null */
+  resumeState(): NdgrResumeState | null {
+    return this.at === 'now' ? null : { at: this.at, seenIds: this.seenIds };
+  }
 
   start(): void {
     void this.viewLoop();
@@ -73,18 +119,19 @@ export class NdgrClient {
    * view API の backward (BackwardSegment.segment.uri) から Backward API を取得すると
    * PackedSegment (ChunkedMessage の配列、長さプレフィックス無しの単体メッセージ) が返る。
    * PackedSegment.next.uri を辿ると更に古い区間が取れる。
-   * 1ページ毎に onBatch を呼ぶ (新しい区間 → 古い区間の順)。
+   * 1ページ毎に onBatch を呼ぶ (新しい区間 → 古い区間の順)。取得に失敗したページは再試行し、それでも駄目なら例外にする。
    * @param maxMessages この件数以上取得したら古い方へ遡るのをやめる (省略時は全件)
    */
   async fetchArchive(
     onBatch: (messages: ChunkedMessage[]) => void,
     maxMessages = Infinity
   ): Promise<void> {
-    let uri = await this.findBackwardUri('now');
+    let uri: string | undefined = await this.retry(() => this.findBackwardUri('now'));
     if (!uri) throw new Error('NDGR: 過去コメントの取得先が見つかりませんでした');
     let count = 0;
     while (uri && !this.stopped && count < maxMessages) {
-      const packed = await this.fetchPacked(uri);
+      const pageUri: string = uri;
+      const packed: PackedSegment = await this.retry(() => this.fetchPacked(pageUri));
       onBatch(packed.messages);
       count += packed.messages.length;
       uri = packed.next?.uri;
@@ -95,27 +142,30 @@ export class NdgrClient {
    * 指定時刻より前のコメントを、untilSec に届くまで (最大 maxPages ページ) 取得する。
    * view API に過去の時刻を at で渡すと、その時点から遡る backward が返る
    * (コメント数が多い番組で、シーク位置の周辺だけ取得するのに使う)。
-   * @returns 取得できた最も古いコメントの時刻 (unix 秒)。1件も無ければ null
+   * @returns oldest: 取得できた最も古いコメントの時刻 (unix 秒)。1件も無ければ null / pages: 取得したページ数 /
+   *   reached: untilSec か番組の先頭まで届いたか
    */
   async fetchBackwardAround(
     atSec: number,
     untilSec: number,
     onBatch: (messages: ChunkedMessage[]) => void,
-    maxPages = 4
-  ): Promise<number | null> {
+    maxPages: number
+  ): Promise<{ oldest: number | null; pages: number; reached: boolean }> {
     let uri = await this.findBackwardUri(String(Math.floor(atSec)));
     let oldest: number | null = null;
-    for (let page = 0; uri && page < maxPages && !this.stopped; page++) {
+    let pages = 0;
+    while (uri && pages < maxPages && !this.stopped) {
       const packed = await this.fetchPacked(uri);
+      pages++;
       onBatch(packed.messages);
       for (const m of packed.messages) {
         const t = m.meta?.at ? Number(m.meta.at.seconds) : null;
         if (t !== null && (oldest === null || t < oldest)) oldest = t;
       }
-      if (oldest !== null && oldest <= untilSec) break;
+      if (oldest !== null && oldest <= untilSec) return { oldest, pages, reached: true };
       uri = packed.next?.uri;
     }
-    return oldest;
+    return { oldest, pages, reached: !uri };
   }
 
   /** view API を at から辿り、backward (過去コメントの起点 URI) を探す */
@@ -142,17 +192,34 @@ export class NdgrClient {
   private async fetchPacked(uri: string): Promise<PackedSegment> {
     const res = await fetch(uri, {
       headers: { 'User-Agent': NicoHeaders.USER_AGENT },
-      signal: this.ac.signal
+      signal: AbortSignal.any([this.ac.signal, AbortSignal.timeout(PACKED_TIMEOUT_MS)])
     });
-    if (!res.ok) throw new Error(`NDGR backward HTTP ${res.status}`);
+    if (!res.ok) throw new NdgrHttpError(res.status, 'backward ');
     return fromBinary(PackedSegmentSchema, new Uint8Array(await res.arrayBuffer()));
   }
 
+  /** 一時的なエラーなら、間隔を空けて再試行する。回数か、失敗が続いた時間が上限に達したら例外にする */
+  private async retry<T>(fn: () => Promise<T>, maxRetries = FETCH_RETRIES): Promise<T> {
+    const startedAt = Date.now();
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await fn();
+      } catch (e) {
+        if (this.stopped || attempt > maxRetries || isPermanent(e) || Date.now() - startedAt > MAX_OUTAGE_MS) throw e;
+        log.warn(`fetch failed (${attempt}), retrying:`, e);
+        await this.sleep(Math.min(RETRY_MAX_DELAY_MS, 1000 * 2 ** (attempt - 1)));
+        if (this.stopped) throw e;
+      }
+    }
+  }
+
   private async viewLoop(): Promise<void> {
-    let at = 'now';
-    let firstRound = true;
+    /** 直前の区間も読むか (接続直後と、受信が途切れたあと) */
+    let readPrevious = true;
     let failures = 0;
+    let failingSince = 0;
     while (!this.stopped) {
+      const at = this.at;
       try {
         let next: string | null = null;
         // スナップショットを先に流したいときだけ、それが読み終わるまで segment の購読を遅らせる
@@ -166,8 +233,8 @@ export class NdgrClient {
           const e = entry.entry;
           if (e.case === 'segment') {
             openOrDefer(e.value.uri);
-          } else if (e.case === 'previous' && firstRound && at !== 'now') {
-            // 接続直後だけ直前区間も読み、コメントリストを空で始めないようにする
+          } else if (e.case === 'previous' && readPrevious && at !== 'now') {
+            // コメントリストを空で始めないよう、また途切れた間のコメントを取りこぼさないよう、直前区間も読む
             openOrDefer(e.value.uri);
           } else if (e.case === 'backward' && this.options.readSnapshot && !this.snapshotRead) {
             const uri = e.value.snapshot?.uri;
@@ -186,18 +253,20 @@ export class NdgrClient {
         // スナップショットを待つのは接続直後の 1 往復だけ (以降の往復で segment の購読を遅らせない)
         if (at !== 'now') this.snapshotRead = true;
         if (!next) throw new Error('NDGR view: next.at が返りませんでした');
-        if (at !== 'now') firstRound = false;
-        at = next;
+        if (at !== 'now') readPrevious = false;
+        this.at = next;
         failures = 0;
       } catch (e) {
         if (this.stopped) return;
         failures++;
+        if (failures === 1) failingSince = Date.now();
         log.warn(`view failed (${failures}):`, e);
-        if (failures > MAX_FAILURES) {
-          this.handlers.onError(e);
-          return;
-        }
-        await this.sleep(Math.min(30_000, 1000 * 2 ** failures));
+        if (failures === MAX_FAILURES + 1) this.handlers.onError(e);
+        if (Date.now() - failingSince > MAX_OUTAGE_MS) return;
+        readPrevious = true;
+        // 位置が古すぎるなどで断られたら、今の位置から受信し直す
+        if (isPermanent(e)) this.at = 'now';
+        await this.sleep(Math.min(RETRY_MAX_DELAY_MS, 1000 * 2 ** failures));
       }
     }
   }
@@ -232,9 +301,12 @@ export class NdgrClient {
     this.openedSegments.add(uri);
     void (async () => {
       try {
-        for await (const msg of this.streamProto(uri, ChunkedMessageSchema)) {
-          if (this.rememberId(msg)) this.handlers.onMessage(msg);
-        }
+        // 途中で切れたら、区間の先頭から読み直す (受信済みの分は rememberId で除かれる)
+        await this.retry(async () => {
+          for await (const msg of this.streamProto(uri, ChunkedMessageSchema)) {
+            if (this.rememberId(msg)) this.handlers.onMessage(msg);
+          }
+        }, Infinity);
       } catch (e) {
         if (!this.stopped) log.warn('segment failed:', e);
       } finally {
@@ -248,21 +320,38 @@ export class NdgrClient {
     url: string,
     schema: Desc
   ): AsyncGenerator<MessageShape<Desc>> {
-    const res = await fetch(url, {
-      headers: { 'User-Agent': NicoHeaders.USER_AGENT },
-      signal: this.ac.signal
-    });
-    if (!res.ok || !res.body) throw new Error(`NDGR HTTP ${res.status}: ${url}`);
-    yield* sizeDelimitedDecodeStream(schema, res.body as unknown as AsyncIterable<Uint8Array>);
+    const idle = new AbortController();
+    const onIdle = (): void => idle.abort(new Error('NDGR: 受信が途切れました'));
+    let timer = setTimeout(onIdle, IDLE_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': NicoHeaders.USER_AGENT },
+        signal: AbortSignal.any([this.ac.signal, idle.signal])
+      });
+      if (!res.ok || !res.body) throw new NdgrHttpError(res.status, '');
+      const body = res.body as unknown as AsyncIterable<Uint8Array>;
+      const watched = async function* (): AsyncGenerator<Uint8Array> {
+        for await (const chunk of body) {
+          clearTimeout(timer);
+          timer = setTimeout(onIdle, IDLE_TIMEOUT_MS);
+          yield chunk;
+        }
+      };
+      yield* sizeDelimitedDecodeStream(schema, watched());
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => {
-      const t = setTimeout(resolve, ms);
-      this.ac.signal.addEventListener('abort', () => {
+      const done = (): void => {
         clearTimeout(t);
+        this.ac.signal.removeEventListener('abort', done);
         resolve();
-      });
+      };
+      const t = setTimeout(done, ms);
+      this.ac.signal.addEventListener('abort', done);
     });
   }
 }

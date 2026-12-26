@@ -959,15 +959,19 @@ export class DownloadManager extends EventEmitter {
       };
       this.library.videoDao.insertOrUpdate(video, this.library.videoDao.ensureFileDir(item.saveDir));
       item.hasUnsavedRecording = false;
-      if (result.interruptedReason && !stop.signal.aborted) {
-        item.warning = `途中までの録画です (${result.interruptedReason})`;
+      const warnings: string[] = [];
+      if (result.interruptedReason && !stop.signal.aborted) warnings.push(`途中までの録画です (${result.interruptedReason})`);
+      if (result.commentsIncomplete) warnings.push('コメントを一部しか取得できませんでした');
+      if (warnings.length > 0) {
+        item.warning = warnings.join('。');
         item.message = item.warning;
       }
     } catch (e) {
-      // 放送の開始前に停止した場合は、録画していないのでキャンセル扱いにする (失敗としてリトライさせない)
-      if (record && stop.signal.aborted && (phase === 'waiting' || phase === 'connect')) ac.abort();
+      const recoverable = record && isRecoverable(tempDir);
+      // 何も録れていないうちに停止した場合は、キャンセル扱いにする (失敗としてリトライすると録画が始まり直す)
+      if (record && stop.signal.aborted && !recoverable) ac.abort();
       // 録画できた分が残っているなら、中間ファイルを消さずに保存し直せるようにする
-      keepTemp = record && !signal.aborted && isRecoverable(tempDir);
+      keepTemp = recoverable && !signal.aborted;
       item.hasUnsavedRecording = keepTemp;
       throw e;
     } finally {

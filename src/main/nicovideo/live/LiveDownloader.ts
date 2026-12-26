@@ -35,8 +35,10 @@ const log = createLogger('LiveDownloader');
 
 /** 視聴WebSocketの stream メッセージが届くまで待つ上限 */
 const STREAM_WAIT_MS = 30_000;
-/** 映像の取得後、過去コメントの取得完了を待つ上限 (コメントが多い番組は時間がかかる) */
-const COMMENT_WAIT_MS = 10 * 60_000;
+/** 映像の取得後に過去コメントの取得完了を待つとき、この間 1 件も増えなければあきらめる (コメントが多い番組は時間がかかる) */
+const COMMENT_STALL_MS = 3 * 60_000;
+/** 動画の先頭よりこれ以内だけ前のコメントは、先頭に寄せて残す */
+const COMMENT_LEAD_MS = 5000;
 /** 録画の終了後、最後のコメントが届くのを待つ時間 */
 const COMMENT_TAIL_MS = 2000;
 /** 放送開始待ちで番組ページを確認する間隔 */
@@ -120,6 +122,8 @@ export interface LiveDownloadResult {
   commentCount: number;
   /** 保存した動画の長さ (秒) */
   durationSec: number;
+  /** 過去コメントを最後まで取得できなかった */
+  commentsIncomplete?: boolean;
   /** 放送の終わりまで録画できなかったときの理由 */
   interruptedReason?: string;
 }
@@ -201,7 +205,7 @@ export class LiveDownloader {
     const record = opts.mode === 'record';
     opts.onPhaseChange?.('connect');
 
-    const comments = new Map<number, NNDDREComment>();
+    const comments = new Map<string, NNDDREComment>();
     let cookies: LiveStreamCookie[] = [];
     // クロージャ内で差し替えるため、型の絞り込みが効くローカル変数ではなくオブジェクトに持つ
     const live: { session: LiveSession | null; streamUri: string } = { session: null, streamUri: '' };
@@ -209,13 +213,13 @@ export class LiveDownloader {
 
     let onStream: (uri: string) => void = () => {};
     let onFatal: (e: Error) => void = () => {};
-    let onArchiveDone: () => void = () => {};
+    let onArchiveDone: (complete: boolean) => void = () => {};
     let onEnded: (reason: string) => void = () => {};
     const streamPromise = new Promise<string>((resolve, reject) => {
       onStream = resolve;
       onFatal = reject;
     });
-    const archivePromise = new Promise<void>((resolve) => {
+    const archivePromise = new Promise<boolean>((resolve) => {
       onArchiveDone = resolve;
     });
     const endedPromise = new Promise<string>((resolve) => {
@@ -229,7 +233,10 @@ export class LiveDownloader {
     let sessionError: string | undefined;
     const addComments = (list: NNDDREComment[]): void => {
       for (const c of list) {
-        if (!comments.has(c.no)) comments.set(c.no, c);
+        // 転送コメントは保存しない。番号が転送元の番組のもので、この番組のコメントと重なる
+        if (c.forwarded) continue;
+        const key = c.no > 0 ? String(c.no) : `${c.date}/${c.vposMs}/${c.userId}/${c.text}`;
+        if (!comments.has(key)) comments.set(key, c);
       }
     };
     const handleEvent = (ev: LiveEvent): void => {
@@ -249,7 +256,7 @@ export class LiveDownloader {
           break;
         case 'archiveComments':
           addComments(ev.comments);
-          if (ev.done) onArchiveDone();
+          if (ev.done) onArchiveDone(!ev.incomplete);
           break;
         case 'comments':
           addComments(ev.comments);
@@ -260,11 +267,13 @@ export class LiveDownloader {
           break;
         case 'state':
           if (ev.state === 'error' || ev.state === 'ended') {
-            if (gotStream) {
+            if (gotStream && ev.temporary) {
+              // 視聴の接続は続いている。本当に映像が途切れたときは、取得の失敗が続くことで分かる
+              log.warn(`server error while downloading (continuing): ${ev.message}`);
+            } else if (gotStream) {
               if (ev.state === 'error') sessionError ??= ev.message || '視聴セッションが切れました';
               onEnded(ev.message || ev.state);
-            }
-            else onFatal(new Error(ev.message || '視聴セッションを開始できませんでした'));
+            } else onFatal(new Error(ev.message || '視聴セッションを開始できませんでした'));
           }
           break;
         default:
@@ -324,7 +333,9 @@ export class LiveDownloader {
       opts.onProgram?.(program);
       log.info(`start ${opts.mode} ${programId}: ${program.title}`);
 
-      const streamUri = await this.waitFor(streamPromise, STREAM_WAIT_MS, signal, 'ストリームの取得がタイムアウトしました');
+      // 録画の停止が押されたら、接続の途中でも待たずに終わる
+      const waitSignal = record && opts.stopSignal ? AbortSignal.any([signal, opts.stopSignal]) : signal;
+      const streamUri = await this.waitFor(streamPromise, STREAM_WAIT_MS, waitSignal, 'ストリームの取得がタイムアウトしました');
       const fetcher = this.createFetcher(() => cookies, record ? RECORD_SEGMENT_TIMEOUT_MS : SEGMENT_TIMEOUT_MS);
       // 保存先を使えないときは、録画・取得を始める前に失敗させる
       fs.mkdirSync(opts.saveDir, { recursive: true });
@@ -345,6 +356,7 @@ export class LiveDownloader {
           comments
         });
         const stoppedAt = Date.now();
+        let commentsComplete = true;
         const result = await this.saveRecording({
           opts,
           saveDir: opts.saveDir,
@@ -355,12 +367,13 @@ export class LiveDownloader {
           startTimeMs: rec.startTimeMs,
           durationSec: rec.durationSec,
           loadComments: async () => {
-            await this.waitForLastComments(opts, stoppedAt, archivePromise, comments);
+            commentsComplete = await this.waitForLastComments(opts, stoppedAt, archivePromise, comments);
             live.session?.stop();
             live.session = null;
             return [...comments.values()];
           }
         });
+        result.commentsIncomplete = !commentsComplete;
         if (rec.stopReason === 'error') result.interruptedReason = '通信エラーが続いたため';
         else if (rec.stopReason === 'program-ended') result.interruptedReason = sessionError;
         return result;
@@ -374,7 +387,7 @@ export class LiveDownloader {
         throw new Error('ストリームの形式が想定と異なります (master playlist ではありません)');
       }
       return await this.withNewFile(programId, program, opts.saveDir, opts.isFileIdTaken, async (file) => {
-        await VideoDownloader.downloadFromMaster(master, {
+        const info = await VideoDownloader.downloadFromMaster(master, {
           outputPath: file.videoPath,
           tempDir: opts.tempDir,
           signal,
@@ -383,19 +396,23 @@ export class LiveDownloader {
           onProgress: opts.onProgress,
           onMergeProgress: opts.onMergeProgress
         });
+        // 予定の時刻は実際の映像の長さと合わないことがある (公式番組など) ので、映像の長さを使う
         const durationSec =
-          program.endTimeMs > program.beginTimeMs ? Math.round((program.endTimeMs - program.beginTimeMs) / 1000) : 0;
+          Math.round(info.durationSec) ||
+          (program.endTimeMs > program.beginTimeMs ? Math.round((program.endTimeMs - program.beginTimeMs) / 1000) : 0);
 
         // 過去コメント (視聴セッションが取得を進めている)
         opts.onPhaseChange?.('comment');
-        await this.waitFor(archivePromise, COMMENT_WAIT_MS, signal, '').catch((e) => {
-          if (signal.aborted) throw e;
-          log.warn(`comment archive wait ended without completion (${comments.size} comments):`, e);
-        });
+        const commentsComplete = await this.waitForArchive(archivePromise, comments, signal);
         live.session?.stop();
         live.session = null;
-        const commentList = [...comments.values()].filter((c) => !c.forwarded);
-        return this.saveSideFiles({ opts, file, programId, program, thumbnailUrl, commentList, durationSec });
+        // コメントの位置は番組の基準時刻からなので、映像の先頭の時刻が分かれば、そこからの位置に引き直す
+        // (公式番組は、基準時刻が映像の先頭より前のことがある)
+        const commentList = info.startTimeMs
+          ? this.toRecordedComments([...comments.values()], program, info.startTimeMs)
+          : [...comments.values()];
+        const result = await this.saveSideFiles({ opts, file, programId, program, thumbnailUrl, commentList, durationSec });
+        return { ...result, commentsIncomplete: !commentsComplete };
       });
     } finally {
       live.session?.stop();
@@ -628,7 +645,7 @@ export class LiveDownloader {
     live: { session: LiveSession | null; streamUri: string };
     streamChangeListeners: Array<() => void>;
     endedPromise: Promise<string>;
-    comments: Map<number, NNDDREComment>;
+    comments: Map<string, NNDDREComment>;
   }): Promise<RecordResult> {
     const { opts, fetcher, live, comments } = args;
     const stopSignal = opts.stopSignal ?? new AbortController().signal;
@@ -689,25 +706,47 @@ export class LiveDownloader {
     return rec;
   }
 
-  /** 録画の停止後、最後のコメントが届くのを待つ (結合している間に過ぎた分は差し引く) */
+  /**
+   * 過去コメントの取得が終わるのを待つ。コメントが増えている間は待ち続け、止まったらあきらめる
+   * @returns 全件取得できたか
+   */
+  private static async waitForArchive(
+    archivePromise: Promise<boolean>,
+    comments: ReadonlyMap<string, NNDDREComment>,
+    signal: AbortSignal
+  ): Promise<boolean> {
+    while (true) {
+      const before = comments.size;
+      try {
+        return await this.waitFor(archivePromise, COMMENT_STALL_MS, signal, '');
+      } catch (e) {
+        if (signal.aborted) throw e;
+        if (comments.size > before) continue;
+        log.warn(`comment archive wait ended without completion (${comments.size} comments):`, e);
+        return false;
+      }
+    }
+  }
+
+  /**
+   * 録画の停止後、最後のコメントが届くのを待つ (結合している間に過ぎた分は差し引く)
+   * @returns 必要な過去コメントを取得できたか
+   */
   private static async waitForLastComments(
     opts: LiveDownloadOptions,
     stoppedAt: number,
-    archivePromise: Promise<void>,
-    comments: Map<number, NNDDREComment>
-  ): Promise<void> {
+    archivePromise: Promise<boolean>,
+    comments: Map<string, NNDDREComment>
+  ): Promise<boolean> {
     const tailMs = COMMENT_TAIL_MS - (Date.now() - stoppedAt);
     if (tailMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, tailMs));
-    if (!opts.fromStart) return;
+    if (!opts.fromStart) return true;
     // 最初から録画したときは、録画の開始以降の過去コメントを取り切るまで待つ
     opts.onPhaseChange?.('comment');
-    await this.waitFor(archivePromise, COMMENT_WAIT_MS, opts.signal, '').catch((e) => {
-      if (opts.signal.aborted) throw e;
-      log.warn(`comment archive wait ended without completion (${comments.size} comments):`, e);
-    });
+    return this.waitForArchive(archivePromise, comments, opts.signal);
   }
 
-  /** 録画したコメントを、録画の先頭を 0 とする位置に引き直す。転送コメントと録画開始より前のコメントは除く */
+  /** コメントを、動画の先頭を 0 とする位置に引き直す。転送コメントと、動画の先頭より前のコメントは除く */
   private static toRecordedComments(
     comments: NNDDREComment[],
     program: LiveProgramInfo,
@@ -720,8 +759,8 @@ export class LiveDownloader {
       // vpos は番組の基準時刻からの位置。基準時刻が不明なら投稿時刻で代用する
       const absMs = base > 0 ? base + c.vposMs : c.date * 1000;
       const rel = absMs - startTimeMs;
-      if (rel < 0) continue;
-      out.push({ ...c, vposMs: rel });
+      if (rel < -COMMENT_LEAD_MS) continue;
+      out.push({ ...c, vposMs: Math.max(0, rel) });
     }
     return out;
   }

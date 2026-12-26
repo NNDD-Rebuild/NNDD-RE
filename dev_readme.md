@@ -212,11 +212,13 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
   → コメント: NDGR (protobuf over HTTP) から受信 → niconicomments で描画
 ```
 
+`reconnect: true` で接続し直すと、`stream` と `messageServer` は送られてこない (2026-12-26 に実際の番組で確認)。そのため、視聴 WebSocket が切れても `NdgrClient` は止めずに使い続ける。1 分を超えて切れていたときは `reconnect: false` で接続し、両方を受け取り直す
+
 主なファイル:
 
 - **`LiveWatchPage.ts`**: watchページの解析 (`fetchLiveWatchPage`)、視聴できない理由の判定、タイムシフトの予約→視聴開始 (`activateTimeshift`、視聴期限のカウントが始まるので必ずユーザー確認後に呼ぶ)
 - **`LiveSession.ts`**: 1番組分の視聴セッション。WebSocket の維持・再接続・画質変更、NDGR の起動、受信内容を `LiveEvent` として renderer へ送る。タイムシフトかどうかは webSocketUrl が `/timeshift` で終わるかで判定
-- **`NdgrClient.ts`**: コメントサーバー (NDGR) のクライアント。放送中の受信 (`start`)、過去コメントの全件取得 (`fetchArchive`)、指定時刻の周辺だけの取得 (`fetchBackwardAround`)
+- **`NdgrClient.ts`**: コメントサーバー (NDGR) のクライアント。放送中の受信 (`start`)、過去コメントの全件取得 (`fetchArchive`)、指定時刻の周辺だけの取得 (`fetchBackwardAround`)。通信エラーは最長 35 分まで再試行し、受信していた位置 (`resumeState`) の続きから受け取る
 - **`LiveChatConverter.ts`**: NDGR の Chat → `NNDDREComment` (位置・サイズ・色・フォント・184 をコマンド文字列に変換)
 - **`LiveListClient.ts`**: 番組一覧 (フォロー中・番組検索・ランキング・カテゴリ別・タイムシフト予約)
 - **`LiveDownloader.ts`** / **`LiveRecorder.ts`**: タイムシフトの保存と放送中の録画。同じ番組を保存済みなら上書きせず、`[lv123-2]` のように枝番を付ける。保存した生放送のIDの判定は `isSavedLiveId`、番組IDへの変換は `toLiveProgramId` (`src/shared/utils/liveId.ts`)。録画中の通信断は最長30分まで再試行して続け、それでも戻らなければ途中までを保存して `DownloadQueueItem.warning` に残す。録画・ダウンロード中の番組は、視聴セッションが奪い合いになるため `LivePlayerManager` が視聴開始を断る

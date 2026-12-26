@@ -189,26 +189,31 @@ export class LivePlayerManager {
   async startSession(sender: WebContents, programId: string): Promise<LiveStartResult> {
     this.stopSession(sender.id);
     const ses = sender.session;
-    const session = new LiveSession(
+    const id = sender.id;
+    const session: LiveSession = new LiveSession(
       programId,
       (ev: LiveEvent) => {
-        if (!sender.isDestroyed()) sender.send(IpcChannel.LIVE_EVENT, ev);
+        // 別の番組に切り替わったあとに届いた、前の番組の分は送らない
+        if (this.sessions.get(id) === session && !sender.isDestroyed()) sender.send(IpcChannel.LIVE_EVENT, ev);
       },
-      (cookies) => this.streamCookies.set(ses, cookies),
+      (cookies) => {
+        if (this.sessions.get(id) === session) this.streamCookies.set(ses, cookies);
+      },
       {
-        beforeConnect: (id) => {
+        beforeConnect: (resolvedId) => {
           // 同じアカウントで視聴を始めると、録画・ダウンロード側の視聴セッションが切断される
-          if (LiveDownloader.isActive(id)) {
+          if (LiveDownloader.isActive(resolvedId)) {
             throw new Error('この番組は録画・ダウンロード中です。視聴すると録画が途中で止まるため、開けません。');
           }
         }
       }
     );
-    this.sessions.set(sender.id, session);
-    const id = sender.id;
-    sender.once('destroyed', () => this.stopSession(id));
+    this.sessions.set(id, session);
+    const onDestroyed = (): void => this.stopSession(id);
+    sender.once('destroyed', onDestroyed);
     try {
       const result = await session.start();
+      if (this.sessions.get(id) !== session) throw new Error('別の番組に切り替わりました');
       // co/ch で開いた場合も、解決後の lv ID で同一番組判定できるよう記録する
       const win = BrowserWindow.fromWebContents(sender);
       const entry = win ? this.windows.get(win) : undefined;
@@ -222,7 +227,9 @@ export class LivePlayerManager {
       }
       return { ...result, ncvLaunched };
     } catch (e) {
-      this.stopSession(id);
+      // 待っている間に別の番組へ切り替わっていたら、新しい方のセッションは止めない
+      session.stop();
+      if (this.sessions.get(id) === session) this.sessions.delete(id);
       throw e;
     }
   }
