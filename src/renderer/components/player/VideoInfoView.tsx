@@ -20,6 +20,8 @@ interface Props {
   video?: HTMLVideoElement | null;
   /** 動画ID (コメント再取得・NG保存に使用) */
   videoId?: string;
+  /** 動画を読み込み直すたびに増える番号。過去コメントを空に戻す合図に使う */
+  videoSeq?: number;
   /** ローカル再生時 true → 再取得ボタンを表示 */
   isLocal?: boolean;
   /** ローカルコメントXMLパス (過去コメントのローカルフィルタに使用) */
@@ -69,6 +71,7 @@ export function VideoInfoView({
   comments = [],
   video,
   videoId,
+  videoSeq = 0,
   isLocal = false,
   localCommentXmlPath,
   ichibaHtmlPath,
@@ -109,6 +112,19 @@ export function VideoInfoView({
   // ストリーミング時の過去コメント取得件数上限
   const [pastFetchMaxCount, setPastFetchMaxCount] = useState(10_000);
   const [pastProgressMsg, setPastProgressMsg] = useState<string | null>(null);
+
+  /** 過去コメントの取得ごとに増える番号。動画の切り替えや取り直しのあとに届いた、前の結果を捨てる */
+  const pastSeqRef = useRef(0);
+
+  // 動画が変わったら、前の動画の過去コメントを消す
+  useEffect(() => {
+    pastSeqRef.current++;
+    setPastComments((prev) => (prev.length === 0 ? prev : []));
+    setPastLoading(false);
+    setPastError(null);
+    setPastProgressMsg(null);
+    setTab((t) => (t === 'pastComments' ? 'comments' : t));
+  }, [videoSeq]);
 
   // 過去コメント取得 (ストリーミング時) の進捗通知を購読
   useEffect(() => {
@@ -244,7 +260,7 @@ export function VideoInfoView({
   /**
    * 取得済みコメントを CHUNK_SIZE ずつ非同期で state に積み込む (大量データの表示用)。
    */
-  const loadPastCommentsChunked = useCallback((cs: NNDDREComment[]): void => {
+  const loadPastCommentsChunked = useCallback((cs: NNDDREComment[], seq: number): void => {
     const resolved = cs.map(ensureCommandResolved);
 
     if (resolved.length <= CHUNK_SIZE) {
@@ -255,6 +271,7 @@ export function VideoInfoView({
       setPastComments(resolved.slice(0, CHUNK_SIZE));
       let offset = CHUNK_SIZE;
       const loadNext = (): void => {
+        if (seq !== pastSeqRef.current) return;
         offset += CHUNK_SIZE;
         const chunk = resolved.slice(offset - CHUNK_SIZE, offset);
         setPastComments((prev) => [...prev, ...chunk]);
@@ -274,6 +291,7 @@ export function VideoInfoView({
   const handleFilterFromLocal = useCallback(async (): Promise<void> => {
     const xmlPath = localCommentXmlPath;
     if (!xmlPath) return;
+    const seq = ++pastSeqRef.current;
     setPastLoading(true);
     setPastError(null);
     setPastComments([]);
@@ -285,11 +303,11 @@ export function VideoInfoView({
         whenSec,
         getFromUnixSec()
       );
-      loadPastCommentsChunked(cs);
+      if (seq === pastSeqRef.current) loadPastCommentsChunked(cs, seq);
     } catch (e) {
-      setPastError(e instanceof Error ? e.message : String(e));
+      if (seq === pastSeqRef.current) setPastError(e instanceof Error ? e.message : String(e));
     } finally {
-      setPastLoading(false);
+      if (seq === pastSeqRef.current) setPastLoading(false);
     }
   }, [localCommentXmlPath, getWhenUnixSec, getFromUnixSec, loadPastCommentsChunked]);
 
@@ -299,6 +317,7 @@ export function VideoInfoView({
    */
   const handleFetchPastCommentsFromNico = useCallback(async (): Promise<void> => {
     if (!videoId) return;
+    const seq = ++pastSeqRef.current;
     setPastLoading(true);
     setPastError(null);
     setPastComments([]);
@@ -313,12 +332,12 @@ export function VideoInfoView({
       );
       const fromSec = getFromUnixSec();
       const filtered = fromSec ? cs.filter((c) => c.date >= fromSec) : cs;
-      loadPastCommentsChunked(filtered);
+      if (seq === pastSeqRef.current) loadPastCommentsChunked(filtered, seq);
     } catch (e) {
-      setPastError(e instanceof Error ? e.message : String(e));
+      if (seq === pastSeqRef.current) setPastError(e instanceof Error ? e.message : String(e));
     } finally {
-      setPastLoading(false);
-      setPastProgressMsg(null);
+      if (seq === pastSeqRef.current) setPastLoading(false);
+      if (seq === pastSeqRef.current) setPastProgressMsg(null);
     }
   }, [videoId, getWhenUnixSec, getFromUnixSec, pastFetchMaxCount, loadPastCommentsChunked]);
 

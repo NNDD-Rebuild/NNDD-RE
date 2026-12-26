@@ -90,6 +90,8 @@ export default function PlayerApp(): JSX.Element {
   const [watch, setWatch] = useState<WatchPageInfo | null>(null);
   const watchRef = useRef<WatchPageInfo | null>(null);
   const [comments, setComments] = useState<NNDDREComment[]>([]);
+  /** 動画を読み込み直すたびに増える番号。動画ごとの表示 (過去コメント等) を空に戻す合図に使う */
+  const [videoSeq, setVideoSeq] = useState(0);
   /** ローカル再生中の動画に付いているユーザーニコ割SWF */
   const [nicowariFiles, setNicowariFiles] = useState<string[]>([]);
   /** 表示中のユーザーニコ割 */
@@ -125,6 +127,8 @@ export default function PlayerApp(): JSX.Element {
   const inheritAudioOnlyRef = useRef(false);
   const [availableQualities, setAvailableQualities] = useState<DomandStreamCandidate[]>([]);
   const [selectedQualityId, setSelectedQualityId] = useState<string | null>(null);
+  const selectedQualityIdRef = useRef<string | null>(null);
+  selectedQualityIdRef.current = selectedQualityId;
   const consecutiveSkipRef = useRef(0);
   const preloadRef = useRef<PreloadEntry | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -134,6 +138,11 @@ export default function PlayerApp(): JSX.Element {
   /** src切替後に再生位置を復元するためのRef (nndd-stream→nndd-re-local自動切替時、および画質変更時に使用) */
   const pendingSeekRef = useRef(0);
   const srcRef = useRef('');
+  /**
+   * src に設定した動画の ID。playInfoRef は次の動画を開いた時点で変わるが、URL が取れるまでは
+   * 前の動画が再生され続けるため、再生位置の保存ではこちらを使う
+   */
+  const srcOwnerRef = useRef<{ src: string; videoId: string } | null>(null);
   const playInfoRef = useRef<PlayInfo | null>(null);
 
   const currentVideoId = watch?.videoId ?? playInfoRef.current?.videoId;
@@ -226,6 +235,48 @@ export default function PlayerApp(): JSX.Element {
    * 遅れて届いた前の動画の結果で上書きしないよう、待ったあとに番号が変わっていないか確かめる
    */
   const initSeqRef = useRef(0);
+
+  /** 映像の URL を差し替える。videoId はその URL の動画 */
+  const showSource = (url: string, hls: boolean, videoId: string): void => {
+    srcOwnerRef.current = { src: url, videoId };
+    setSrc(url);
+    setIsHls(hls);
+  };
+
+  /** 今 video 要素に載っている動画の ID (切り替えの途中なら前の動画。載っていなければ null) */
+  const getLoadedVideoId = (): string | null => {
+    const owner = srcOwnerRef.current;
+    return owner && owner.src !== '' && owner.src === srcRef.current ? owner.videoId : null;
+  };
+
+  /** 前の動画の情報とコメントを消す。どの再生方法でも、新しい動画を読み込む前に呼ぶ */
+  const resetVideoState = (local: boolean): void => {
+    setVideoSeq((n) => n + 1);
+    setIsLocal(local);
+    isLocalRef.current = local;
+    setWatch(null);
+    watchRef.current = null;
+    setLocalPostWatch(null);
+    setComments((prev) => (prev.length === 0 ? prev : []));
+    setPastComments((prev) => (prev.length === 0 ? prev : []));
+    setShowPastComments(false);
+    setLocalCommentXmlPath(undefined);
+    setLocalIchibaHtmlPath(undefined);
+    updateFolderVideos([]);
+    setAvailableQualities([]);
+    setSelectedQualityId(null);
+  };
+
+  /** 再生できないとき: 連続再生中なら次へスキップ、そうでなければエラー表示 */
+  const giveUpPlayback = (vid: string, msg: string): void => {
+    if (isAutoPlayActive() && consecutiveSkipRef.current < MAX_CONSECUTIVE_SKIPS) {
+      consecutiveSkipRef.current++;
+      console.warn(`[AutoPlay] スキップ (${consecutiveSkipRef.current}/${MAX_CONSECUTIVE_SKIPS}):`, vid, msg);
+      if (!advanceToNextVideo()) failPlayback(msg);
+    } else {
+      failPlayback(msg);
+    }
+  };
 
   /** 動画を開けなかったとき、前の動画を止めてエラーを表示する (映像が残っているとエラーが見えない) */
   const failPlayback = (msg: string): void => {
@@ -333,21 +384,10 @@ export default function PlayerApp(): JSX.Element {
     const vid = playInfoRef.current?.videoId;
     if (!vid) return;
 
-    // 再生できないとき: 連続再生中なら次へスキップ、そうでなければエラー表示
-    const giveUp = (vid: string, msg: string): void => {
-      if (isAutoPlayActive() && consecutiveSkipRef.current < MAX_CONSECUTIVE_SKIPS) {
-        consecutiveSkipRef.current++;
-        console.warn(`[AutoPlay] スキップ (${consecutiveSkipRef.current}/${MAX_CONSECUTIVE_SKIPS}):`, vid, msg);
-        if (!advanceToNextVideo()) failPlayback(msg);
-      } else {
-        failPlayback(msg);
-      }
-    };
-
     // ファイル名に動画ID ([sm12345]) が無いローカルファイルは、ストリーミングで代替できない
     // (playInfo の videoId にファイルパスが入っており、動画APIに問い合わせても必ず失敗する)
     if (!isVideoId(vid)) {
-      giveUp(vid, 'このファイルを再生できません。ファイルが壊れているか、非対応の形式です。');
+      giveUpPlayback(vid, 'このファイルを再生できません。ファイルが壊れているか、非対応の形式です。');
       return;
     }
 
@@ -360,7 +400,7 @@ export default function PlayerApp(): JSX.Element {
       await initStreaming(vid, audioOnlyRef.current);
     } catch (e) {
       if (seq !== initSeqRef.current) return;
-      giveUp(vid, toUserFriendlyErrorMessage(e));
+      giveUpPlayback(vid, toUserFriendlyErrorMessage(e));
     }
   };
 
@@ -404,16 +444,8 @@ export default function PlayerApp(): JSX.Element {
     const cached = preloadRef.current?.videoId === videoId ? preloadRef.current : null;
     preloadRef.current = null;
 
-    setIsLocal(false);
-    setWatch(null);
-    watchRef.current = null;
+    resetVideoState(false);
     playInfoRef.current = { videoId, title: videoId, thumbnailUrl: '', isLocal: false, isNiconicoVideo: true };
-    setLocalCommentXmlPath(undefined);
-    setPastComments([]);
-    setShowPastComments(false);
-    updateFolderVideos([]);
-    setAvailableQualities([]);
-    setSelectedQualityId(null);
     // 1. WatchPageInfo を取得（プリロードキャッシュ優先）
     const w = cached?.watchInfo
       ?? await window.nndd.invoke<WatchPageInfo>(window.nndd.channels.VIDEO_GET_WATCH_INFO, videoId, forceAllowHistory);
@@ -428,7 +460,6 @@ export default function PlayerApp(): JSX.Element {
       }
       throw new Error(msg);
     }
-    resumeFinishedRef.current = false;
     playInfoRef.current = {
       videoId,
       title: w?.title ?? videoId,
@@ -468,6 +499,7 @@ export default function PlayerApp(): JSX.Element {
     }
 
     consecutiveSkipRef.current = 0;
+    resumeFinishedRef.current = false;
     pendingSeekRef.current = resumeSec && resumeSec > 0 ? resumeSec : 0;
     if (stream.niconico) {
       setNiconicoVideoId(videoId);
@@ -475,8 +507,7 @@ export default function PlayerApp(): JSX.Element {
       setIsHls(false);
     } else {
       setNiconicoVideoId(null);
-      setSrc(stream.contentUrl ?? '');
-      setIsHls(stream.isHls ?? false);
+      showSource(stream.contentUrl ?? '', stream.isHls ?? false, videoId);
     }
 
     // コメントが届き次第セット（動画再生開始後に非同期でポップイン）
@@ -497,22 +528,17 @@ export default function PlayerApp(): JSX.Element {
     const stream = await window.nndd.invoke<StreamUrlResult>(
       window.nndd.channels.VIDEO_GET_STREAM_URL, vid, w, audioOnlyRef.current, qualityId
     );
-    if (seq !== initSeqRef.current) return;
+    // 待っている間に、別の動画や別の画質が選ばれた
+    if (seq !== initSeqRef.current || selectedQualityIdRef.current !== qualityId) return;
     if (!stream.error && stream.contentUrl) {
-      setSrc(stream.contentUrl);
-      setIsHls(stream.isHls ?? false);
+      showSource(stream.contentUrl, stream.isHls ?? false, vid);
     }
   };
 
   const initStreamUrl = (url: string): void => {
     setNiconicoVideoId(null);
-    setIsLocal(false);
-    setLocalCommentXmlPath(undefined);
-    setPastComments([]);
-    setShowPastComments(false);
+    resetVideoState(false);
     consecutiveSkipRef.current = 0;
-    setSrc(url);
-    setIsHls(false);
     resumeFinishedRef.current = false;
     pendingSeekRef.current = 0;
     const m = url.match(/\/((?:sm|nm|so|ax|sd|ca|cd|cw|zb|ze|yo)\d+)\/?$/);
@@ -522,6 +548,7 @@ export default function PlayerApp(): JSX.Element {
       thumbnailUrl: '',
       isLocal: false
     };
+    showSource(url, false, playInfoRef.current.videoId);
   };
 
   const initLocal = async (
@@ -533,19 +560,14 @@ export default function PlayerApp(): JSX.Element {
   ): Promise<void> => {
     const seq = initSeqRef.current;
     setNiconicoVideoId(null);
-    setIsLocal(true);
-    setWatch(null);
-    setLocalPostWatch(null);
-    setPastComments([]);
-    setShowPastComments(false);
+    resetVideoState(true);
     setLocalCommentXmlPath(files?.commentXml);
     setLocalIchibaHtmlPath(files?.ichibaHtml);
     setNicowariFiles(files?.nicowari ?? []);
     currentLocalPathRef.current = localPath;
     // ライブラリからソート済みリストが渡された場合はそれを優先、なければファイルシステムから取得
     if (noFolderPlaylist) {
-      // ライブラリ以外から開いた場合はフォルダ内の前後移動も出さない
-      updateFolderVideos([]);
+      // ライブラリ以外から開いた場合はフォルダ内の前後移動も出さない (一覧は空のまま)
     } else if (folderPlaylist && folderPlaylist.length > 0) {
       updateFolderVideos(folderPlaylist);
     } else {
@@ -562,8 +584,6 @@ export default function PlayerApp(): JSX.Element {
       .invoke<string>(window.nndd.channels.VIDEO_BUILD_LOCAL_URL, localPath)
       .catch(() => buildLocalUrl(localPath));
     if (seq !== initSeqRef.current) return;
-    setSrc(mediaUrl);
-    setIsHls(false);
     resumeFinishedRef.current = false;
     // ローカルの場合 videoId はファイル名から推測 (例: [sm12345]タイトル.mp4)
     const extractedId = extractVideoIdFromPath(localPath);
@@ -580,8 +600,9 @@ export default function PlayerApp(): JSX.Element {
       isLocal: true,
       isNiconicoVideo: extractedId !== null
     };
+    showSource(mediaUrl, false, guessId);
 
-    // コメントXML と ThumbInfo XML を並列ロード (setSrc 後なので再生を塞がない)
+    // コメントXML と ThumbInfo XML を並列ロード (showSource 後なので再生を塞がない)
     const loadComments = async (): Promise<void> => {
       const cs = await readLocalComments(files, extractedId !== null && isSavedLiveId(extractedId));
       if (cs && seq === initSeqRef.current) setComments(cs);
@@ -806,7 +827,8 @@ export default function PlayerApp(): JSX.Element {
     resumeFinishedRef,
     preloadRef,
     defaultQualityRef,
-    getNextVideoId
+    getNextVideoId,
+    getLoadedVideoId
   });
   const openCommentWindow = useCommentWindow({
     comments,
@@ -1116,6 +1138,7 @@ export default function PlayerApp(): JSX.Element {
             comments={comments}
             video={video}
             videoId={playInfoRef.current?.videoId}
+            videoSeq={videoSeq}
             isLocal={isLocal}
             localCommentXmlPath={localCommentXmlPath}
             ichibaHtmlPath={localIchibaHtmlPath}

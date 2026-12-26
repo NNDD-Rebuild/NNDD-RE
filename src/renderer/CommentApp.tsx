@@ -48,6 +48,11 @@ export default function CommentApp(): JSX.Element {
   const [pastFetchMaxCount, setPastFetchMaxCount] = useState(10_000);
   const [pastProgressMsg, setPastProgressMsg] = useState<string | null>(null);
 
+  /** 動画が変わるたびに増える番号 */
+  const videoSeqRef = useRef(0);
+  /** 過去コメントの取得ごとに増える番号。動画の切り替えや取り直しのあとに届いた、前の結果を捨てる */
+  const pastSeqRef = useRef(0);
+
   // テーマ適用
   useEffect(() => {
     window.nndd.invoke<'dark' | 'light'>(window.nndd.channels.CONFIG_GET, 'ui.theme')
@@ -67,6 +72,8 @@ export default function CommentApp(): JSX.Element {
     const off = window.nndd.on(
       IpcChannel.COMMENT_WINDOW_INIT,
       (data: InitData) => {
+        videoSeqRef.current++;
+        pastSeqRef.current++;
         setVideoId(data.videoId);
         setTitle(data.title);
         setComments(data.comments.map(ensureCommandResolved));
@@ -75,6 +82,8 @@ export default function CommentApp(): JSX.Element {
         setCurrentTimeSec(0);
         setPastComments([]);
         setPastError(null);
+        setPastLoading(false);
+        setPastProgressMsg(null);
         setTab('comments');
         document.title = `コメント一覧 — ${data.title}`;
         window.nndd.send(IpcChannel.COMMENT_WINDOW_PAST_PUSH, null);
@@ -163,38 +172,35 @@ export default function CommentApp(): JSX.Element {
 
   /**
    * 取得済みコメントを CHUNK_SIZE ずつ非同期で state に積み込む (大量データの表示用)。
-   * 過去コメントタブが開いている間はプレイヤー側にも描画用にプッシュする。
+   * プレイヤー側への描画用のプッシュは、タブと pastComments を見る上の effect が行う。
    */
-  const loadPastCommentsChunked = useCallback((cs: NNDDREComment[]): void => {
+  const loadPastCommentsChunked = useCallback((cs: NNDDREComment[], seq: number): void => {
     const resolved = cs.map(ensureCommandResolved);
 
     if (resolved.length <= CHUNK_SIZE) {
       setPastComments(resolved);
-      if (tab === 'pastComments') {
-        window.nndd.send(IpcChannel.COMMENT_WINDOW_PAST_PUSH, resolved);
-      }
     } else {
       setPastComments(resolved.slice(0, CHUNK_SIZE));
       let offset = CHUNK_SIZE;
       const loadNext = (): void => {
+        if (seq !== pastSeqRef.current) return;
         offset += CHUNK_SIZE;
         const chunk = resolved.slice(offset - CHUNK_SIZE, offset);
         setPastComments((prev) => [...prev, ...chunk]);
         if (offset < resolved.length) {
           setTimeout(loadNext, 16);
-        } else if (tab === 'pastComments') {
-          window.nndd.send(IpcChannel.COMMENT_WINDOW_PAST_PUSH, resolved);
         }
       };
       setTimeout(loadNext, 16);
     }
-  }, [tab]);
+  }, []);
 
   /**
    * ローカルXMLを日時フィルタして過去コメント取得。
    */
   const handleFilterFromLocal = useCallback(async (): Promise<void> => {
     if (!localXmlPath) return;
+    const seq = ++pastSeqRef.current;
     setPastLoading(true);
     setPastError(null);
     setPastComments([]);
@@ -205,13 +211,13 @@ export default function CommentApp(): JSX.Element {
         getWhenUnixSec(),
         getFromUnixSec()
       );
-      loadPastCommentsChunked(cs);
+      if (seq === pastSeqRef.current) loadPastCommentsChunked(cs, seq);
     } catch (e) {
-      setPastError(e instanceof Error ? e.message : String(e));
+      if (seq === pastSeqRef.current) setPastError(e instanceof Error ? e.message : String(e));
     } finally {
-      setPastLoading(false);
+      if (seq === pastSeqRef.current) setPastLoading(false);
     }
-  }, [localXmlPath, getWhenUnixSec, loadPastCommentsChunked]);
+  }, [localXmlPath, getWhenUnixSec, getFromUnixSec, loadPastCommentsChunked]);
 
   /**
    * ストリーミング再生時、ニコニコから直接過去コメントを取得。
@@ -220,6 +226,7 @@ export default function CommentApp(): JSX.Element {
    */
   const handleFetchPastCommentsFromNico = useCallback(async (): Promise<void> => {
     if (!videoId) return;
+    const seq = ++pastSeqRef.current;
     setPastLoading(true);
     setPastError(null);
     setPastComments([]);
@@ -234,12 +241,12 @@ export default function CommentApp(): JSX.Element {
       );
       const fromSec = getFromUnixSec();
       const filtered = fromSec ? cs.filter((c) => c.date >= fromSec) : cs;
-      loadPastCommentsChunked(filtered);
+      if (seq === pastSeqRef.current) loadPastCommentsChunked(filtered, seq);
     } catch (e) {
-      setPastError(e instanceof Error ? e.message : String(e));
+      if (seq === pastSeqRef.current) setPastError(e instanceof Error ? e.message : String(e));
     } finally {
-      setPastLoading(false);
-      setPastProgressMsg(null);
+      if (seq === pastSeqRef.current) setPastLoading(false);
+      if (seq === pastSeqRef.current) setPastProgressMsg(null);
     }
   }, [videoId, getWhenUnixSec, getFromUnixSec, pastFetchMaxCount, loadPastCommentsChunked]);
 

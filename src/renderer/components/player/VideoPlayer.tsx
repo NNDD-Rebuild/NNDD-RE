@@ -343,20 +343,21 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
       }
       // Safari 等 hls.js 非対応ブラウザは native HLS にフォールバック
       if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        const listeners = new AbortController();
         video.src = src;
         if (resumeAt > 0) {
           video.addEventListener('loadedmetadata', () => {
             video.currentTime = resumeAt;
-          }, { once: true });
+          }, { once: true, signal: listeners.signal });
         }
         video.addEventListener('error', () => {
           const code = video.error?.code ?? 0;
           const msg = video.error?.message ?? 'unknown error';
           setError(`再生エラー (code=${code}): ${msg}`);
           onVideoError?.(code, msg);
-        }, { once: true });
+        }, { once: true, signal: listeners.signal });
         video.play().catch(() => {});
-        return;
+        return () => listeners.abort();
       }
       setError('HLS は非対応ブラウザです');
     } else if (/\.flv(\?|$)/i.test(src) && mpegts.isSupported()) {
@@ -382,6 +383,8 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
       };
     } else {
       // ローカル / 通常MP4
+      // video 要素は動画をまたいで使い回すので、次の動画に反応しないよう切り替え時に外す
+      const listeners = new AbortController();
       video.src = src;
       video.addEventListener('error', (e) => {
         const code = video.error?.code ?? 0;
@@ -389,14 +392,15 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
         console.error('[VideoPlayer] video error: code=' + code + ' msg=' + msg, e);
         setError(`再生エラー (code=${code}): ${msg}`);
         onVideoError?.(code, msg);
-      }, { once: true });
+      }, { once: true, signal: listeners.signal });
       if (pendingSeekRef && pendingSeekRef.current > 0) {
         const seekTo = pendingSeekRef.current;
         video.addEventListener('loadedmetadata', () => {
           video.currentTime = seekTo;
-        }, { once: true });
+        }, { once: true, signal: listeners.signal });
       }
       video.play().catch(() => {});
+      return () => listeners.abort();
     }
   }, [src, isHls]);
 

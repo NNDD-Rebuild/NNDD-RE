@@ -26,7 +26,8 @@ export function usePlaybackTicker({
   resumeFinishedRef,
   preloadRef,
   defaultQualityRef,
-  getNextVideoId
+  getNextVideoId,
+  getLoadedVideoId
 }: {
   videoElementRef: MutableRefObject<HTMLVideoElement | null>;
   audioOnlyRef: MutableRefObject<boolean>;
@@ -37,6 +38,8 @@ export function usePlaybackTicker({
   preloadRef: MutableRefObject<PreloadEntry | null>;
   defaultQualityRef: MutableRefObject<'highest' | number>;
   getNextVideoId: () => string | null;
+  /** 今 video 要素に載っている動画の ID (切り替えの途中なら前の動画) */
+  getLoadedVideoId: () => string | null;
 }): void {
   /** レジューム位置保存の間引きタイマー */
   const lastResumeSaveAtRef = useRef(0);
@@ -45,24 +48,24 @@ export function usePlaybackTicker({
     const id = window.setInterval(() => {
       const v = videoElementRef.current;
       const t = v?.currentTime ?? 0;
+      const loadedId = getLoadedVideoId();
       window.nndd.send(IpcChannel.COMMENT_WINDOW_TIME, t);
 
       if (v && v.duration > 0 && !audioOnlyRef.current) {
         const now = Date.now();
         if (now - lastResumeSaveAtRef.current >= RESUME_SAVE_INTERVAL_MS) {
           lastResumeSaveAtRef.current = now;
-          const info = playInfoRef.current;
           const remaining = v.duration - t;
-          if (info?.videoId && t >= RESUME_MIN_WATCH_SEC) {
+          if (loadedId && t >= RESUME_MIN_WATCH_SEC) {
             if (remaining <= RESUME_SKIP_END_SEC) {
               if (!resumeFinishedRef.current) {
                 resumeFinishedRef.current = true;
-                window.nndd.invoke(IpcChannel.RESUME_CLEAR, info.videoId).catch(() => {});
+                window.nndd.invoke(IpcChannel.RESUME_CLEAR, loadedId).catch(() => {});
               }
             } else {
               window.nndd
                 .invoke(IpcChannel.RESUME_SAVE, {
-                  videoKey: info.videoId,
+                  videoKey: loadedId,
                   positionSec: t,
                   durationSec: v.duration
                 })
