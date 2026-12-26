@@ -40,7 +40,7 @@ export default function LiveCommentApp(): JSX.Element {
   const { ngList, addNg: handleAddNg, removeNg: handleRemoveNg } = useNgList();
   const [ssngList, setSsngList] = useState<NgListItem[]>([]);
   const [tab, setTab] = useState<Tab>('comments');
-  const [onTop, , onTopLoading] = useConfig<boolean>('live.commentWindowOnTop', true);
+  const [onTop, , onTopLoading] = useConfig<boolean>('live.commentWindowOnTop', true, { initialOnly: true });
   const [onTopState, setOnTopState] = useState(true);
 
   useApplyTheme();

@@ -140,7 +140,9 @@ export function VideoController({
   const pipSupported =
     !!onTogglePip || (typeof document !== 'undefined' && document.pictureInPictureEnabled);
   const [volumeNormalize] = useConfig<boolean>('player.volumeNormalize', false);
-  const [defaultVolume, , defaultVolumeLoading] = useConfig<number>('player.volume', 1);
+  const [defaultVolume, , defaultVolumeLoading] = useConfig<number>('player.volume', 1, {
+    initialOnly: true
+  });
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
   const compressorRef = useRef<DynamicsCompressorNode | null>(null);

@@ -115,7 +115,7 @@ export default function PlayerApp(): JSX.Element {
   const [showPastComments, setShowPastComments] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showCommentsConfig] = useConfig<boolean>('player.showComments', true);
+  const [showCommentsConfig] = useConfig<boolean>('player.showComments', true, { initialOnly: true });
   const [showComments, setShowComments] = useState(true);
   // 設定は開いたときの初期値。操作バーでの切り替えは保存しない
   useEffect(() => { setShowComments(showCommentsConfig); }, [showCommentsConfig]);
@@ -223,10 +223,12 @@ export default function PlayerApp(): JSX.Element {
 
   const [defaultQuality] = useConfig<'highest' | number>('player.defaultQuality', 'highest');
   const [controlsAlwaysVisible] = useConfig<boolean>('player.controlsAlwaysVisible', true);
-  const [showPostBar, setShowPostBar] = useConfig<boolean>('player.showCommentPostBar', true);
+  const [showPostBar, setShowPostBar] = useConfig<boolean>('player.showCommentPostBar', true, {
+    initialOnly: true
+  });
   /** ライブラリ以外 (ランキング等) から開いた DL 済み動画で、投稿に使うオンライン側の動画情報 */
   const [localPostWatch, setLocalPostWatch] = useState<WatchPageInfo | null>(null);
-  const [repeat, setRepeat] = useConfig<boolean>('player.repeat', false);
+  const [repeat, setRepeat] = useConfig<boolean>('player.repeat', false, { initialOnly: true });
   const repeatRef = useRef(repeat);
   repeatRef.current = repeat;
   const defaultQualityRef = useRef(defaultQuality);
@@ -243,7 +245,8 @@ export default function PlayerApp(): JSX.Element {
   });
   const [commentListDisplay] = useConfig<'tab' | 'window'>(
     'player.commentListDisplay',
-    'tab'
+    'tab',
+    { initialOnly: true }
   );
   /** ブラウザ版は別ウィンドウを開けないため、window設定でも常にタブ表示にフォールバックする */
   const isWebPlayer = (globalThis as { __NNDD_WEB__?: boolean }).__NNDD_WEB__ === true;

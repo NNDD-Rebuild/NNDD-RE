@@ -37,6 +37,12 @@ function isTopLevelKey(key: ConfigKey): key is ConfigTopLevelKey {
   return !key.includes('.');
 }
 
+function broadcast(channel: string, ...args: unknown[]): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(channel, ...args);
+  }
+}
+
 /** 設定 (CONFIG_*)。CONFIG_SET は一部キーの変更を各機能へ即時反映する */
 export function registerConfigHandlers(ctx: IpcHandlerContext): void {
   const { library, liveFollowNotifier } = ctx;
@@ -80,20 +86,17 @@ export function registerConfigHandlers(ctx: IpcHandlerContext): void {
       }
     }
     getConfigStore().set(key, value);
+    broadcast(IpcChannel.CONFIG_CHANGED, key);
     if (key === 'ui.theme') {
       const bgColor = value === 'light' ? '#f0f0f0' : '#1e1e1e';
       BrowserWindow.fromWebContents(e.sender)?.setBackgroundColor(bgColor);
       nativeTheme.themeSource = value === 'light' ? 'light' : 'dark';
       // 開いているプレイヤーやコメントウィンドウにも、すぐ反映する
-      for (const win of BrowserWindow.getAllWindows()) {
-        if (!win.isDestroyed()) win.webContents.send(IpcChannel.THEME_CHANGED, value);
-      }
+      broadcast(IpcChannel.THEME_CHANGED, value);
     }
     if (key === 'player.permitOnly') {
       // 「許可IDのみ表示」: 開いている全ウィンドウのコメント表示へ即時反映する
-      for (const win of BrowserWindow.getAllWindows()) {
-        if (!win.isDestroyed()) win.webContents.send(IpcChannel.NG_COMMENT_CHANGED);
-      }
+      broadcast(IpcChannel.NG_COMMENT_CHANGED);
     }
     if (key === 'logLevel') {
       setLogLevel(value as 'standard' | 'verbose');

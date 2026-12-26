@@ -179,7 +179,8 @@ export default function LivePlayerApp(): JSX.Element {
   /** コメントリストの表示方式 (side: タブ表示 / window: 浮動ウィンドウ)。初期値は設定から */
   const [defaultCommentDisplay, , commentDisplayLoading] = useConfig<'side' | 'window'>(
     'live.commentListDisplay',
-    'side'
+    'side',
+    { initialOnly: true }
   );
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);

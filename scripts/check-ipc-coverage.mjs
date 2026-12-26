@@ -94,7 +94,7 @@ function scanMain() {
       }
     }
 
-    const sendRe = /\.send\s*\(\s*IpcChannel\s*\.\s*([A-Z][A-Z0-9_]*)/g;
+    const sendRe = /(?:\.send|\bbroadcast)\s*\(\s*IpcChannel\s*\.\s*([A-Z][A-Z0-9_]*)/g;
     while ((m = sendRe.exec(src))) sent.add(m[1]);
   }
   return { registrations, unresolved, sent };

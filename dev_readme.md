@@ -408,6 +408,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 | `AUTH_LOGOUT` | ログアウト |
 | `AUTH_STATUS` | ログイン状態取得 |
 | `CONFIG_GET` / `CONFIG_SET` / `CONFIG_GET_ALL` | 設定取得・保存・全件取得 (保存は、既定値と型が違う値を拒否する) |
+| `CONFIG_CHANGED` | 設定の変更通知 (main → 全ウィンドウ)。変更されたキーを渡す |
 
 ### ダウンロード
 
@@ -604,7 +605,7 @@ window.nndd.on(
 
 ### Hooks
 
-- **`useConfig.ts`**: `ConfigStore` キャッシュ + setter
+- **`useConfig.ts`**: 設定値の読み書き。`CONFIG_CHANGED` を受けて、他の画面・ウィンドウでの変更を反映する。「開いたときの初期値」として使い、ウィンドウごとに切り替えられる設定には `{ initialOnly: true }` を指定する
 - **`useKeyboardShortcuts.ts`**: プレイヤーのキーバインド管理
 - `hooks/library/` / `hooks/live/` / `hooks/mylist/` / `hooks/player/`: 画面ごとの個別フック (例: `useLanLibrary.ts`、`useLiveHls.ts`)
 

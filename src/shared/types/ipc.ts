@@ -209,6 +209,8 @@ export const IpcChannel = {
   CONFIG_GET_ALL: 'nndd:config:getAll',
   /** テーマの変更通知 (main → 全ウィンドウ): 'dark' | 'light' */
   THEME_CHANGED: 'nndd:config:themeChanged',
+  /** 設定の変更通知 (main → 全ウィンドウ): 変更されたキー (ドット区切り) */
+  CONFIG_CHANGED: 'nndd:config:changed',
 
   // システム
   /** URL、またはアプリが使うフォルダの中のフォルダ・文書 (HTML・ログなど) を OS の既定アプリで開く → エラーの文 (成功なら空) */
