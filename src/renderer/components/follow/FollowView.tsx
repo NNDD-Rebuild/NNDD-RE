@@ -327,32 +327,31 @@ export function FollowView(): JSX.Element {
     void fetchAll(null);
   }, [fetchAll]);
 
-  // --- フォローユーザー取得 (isLoggedIn確定前に空取得で終わった場合、確定後に再取得) ---
-  useEffect(() => {
-    if (followUsers.length > 0 || usersLoading) return;
-    setUsersLoading(true);
-    setUsersError(null);
-    window.nndd.invoke<FollowingUser[]>(IpcChannel.FOLLOW_USERS)
-      .then((users) => setFollowUsers(users))
-      .catch((e: unknown) => setUsersError(toUserFriendlyErrorMessage(e)))
-      .finally(() => setUsersLoading(false));
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- 一覧・読込中フラグの変化では発火させず、ログイン状態の変化時だけ取得する
-  }, [isLoggedIn]);
-
-  // --- アカウントを切り替えたら、前のアカウントのフォローユーザーと選択を捨てて取り直す ---
+  // --- フォローユーザー取得 ---
+  // ログイン状態かアカウントが変わるたびに取り直し、最後に投げた取得の結果だけを反映する。
+  // アカウントが変わったときは、前のアカウントのフォローユーザーと選択を先に捨てる
+  const usersSeqRef = useRef(0);
   const accountRef = useRef(activeAccountId);
   useEffect(() => {
-    if (accountRef.current === activeAccountId) return;
-    accountRef.current = activeAccountId;
-    setFollowUsers([]);
-    setSelectedUserId(null);
+    if (accountRef.current !== activeAccountId) {
+      accountRef.current = activeAccountId;
+      setFollowUsers([]);
+      setSelectedUserId(null);
+    }
+    const seq = ++usersSeqRef.current;
     setUsersLoading(true);
     setUsersError(null);
     window.nndd.invoke<FollowingUser[]>(IpcChannel.FOLLOW_USERS)
-      .then((users) => setFollowUsers(users))
-      .catch((e: unknown) => setUsersError(toUserFriendlyErrorMessage(e)))
-      .finally(() => setUsersLoading(false));
-  }, [activeAccountId]);
+      .then((users) => {
+        if (seq === usersSeqRef.current) setFollowUsers(users);
+      })
+      .catch((e: unknown) => {
+        if (seq === usersSeqRef.current) setUsersError(toUserFriendlyErrorMessage(e));
+      })
+      .finally(() => {
+        if (seq === usersSeqRef.current) setUsersLoading(false);
+      });
+  }, [isLoggedIn, activeAccountId]);
 
   // --- ユーザーを最新投稿順にソート ---
   const sortedFollowUsers = useMemo((): FollowingUser[] => {
