@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { DownloadQueueItem, MyListItem } from '@shared/types';
+import type { DownloadQueueItem, IpcChannelValue, MyListItem } from '@shared/types';
 import { DownloadStatusType, IpcChannel, RssType } from '@shared/types';
 import { extractLiveIdFromInput } from '@shared/utils/liveId';
 import { extractVideoIdFromInput } from '@shared/utils/videoId';
@@ -7,6 +7,9 @@ import { useAppStore } from '@renderer/store/useAppStore';
 import { enqueueLiveDownload, enqueueMany } from '@renderer/util/enqueueDownload';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useFreeSpace } from '@renderer/hooks/useFreeSpace';
+
+/** 進捗の通知を受けてから、一覧を読み直すまでの時間 (ms) */
+const PROGRESS_RELOAD_MS = 250;
 
 /**
  * DLリストタブ。
@@ -17,6 +20,8 @@ import { useFreeSpace } from '@renderer/hooks/useFreeSpace';
  */
 export function DownloadView(): JSX.Element {
   const [items, setItems] = useState<DownloadQueueItem[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const showToast = useAppStore((s) => s.showToast);
   const [videoId, setVideoId] = useState('');
   const [mylistAdding, setMylistAdding] = useState(false);
   const [mylistError, setMylistError] = useState<string | null>(null);
@@ -35,16 +40,35 @@ export function DownloadView(): JSX.Element {
   const reload = (): void => {
     window.nndd
       .invoke<DownloadQueueItem[]>(window.nndd.channels.DOWNLOAD_LIST)
-      .then(setItems);
+      .then((list) => {
+        setItems(list);
+        setLoadError(null);
+      })
+      .catch((e: unknown) => setLoadError(toUserFriendlyErrorMessage(e)));
+  };
+
+  /** キューを操作し、結果を読み直す */
+  const operate = (channel: IpcChannelValue, id?: string): void => {
+    window.nndd
+      .invoke(channel, id)
+      .catch((e: unknown) => showToast(`操作できませんでした: ${toUserFriendlyErrorMessage(e)}`))
+      .then(reload);
   };
 
   useEffect(() => {
     reload();
-    const off = window.nndd.on(
-      window.nndd.channels.DOWNLOAD_PROGRESS_EVENT,
-      () => reload()
-    );
-    return off;
+    // 進捗は細かく届くので、一覧の読み直しはまとめる
+    let timer: number | null = null;
+    const off = window.nndd.on(window.nndd.channels.DOWNLOAD_PROGRESS_EVENT, () => {
+      timer ??= window.setTimeout(() => {
+        timer = null;
+        reload();
+      }, PROGRESS_RELOAD_MS);
+    });
+    return () => {
+      off();
+      if (timer !== null) window.clearTimeout(timer);
+    };
   }, []);
 
   /** URL・ID 1件分の追加。マイリスト・シリーズ・投稿者のURLなら、その中の動画をすべて追加する */
@@ -147,29 +171,19 @@ export function DownloadView(): JSX.Element {
   }, [activeTab]);
 
   const handleCancel = (id: string): void => {
-    window.nndd
-      .invoke(window.nndd.channels.DOWNLOAD_CANCEL, id)
-      .then(reload);
+    operate(IpcChannel.DOWNLOAD_CANCEL, id);
   };
   const handlePause = (id: string): void => {
-    window.nndd
-      .invoke(window.nndd.channels.DOWNLOAD_PAUSE, id)
-      .then(reload);
+    operate(IpcChannel.DOWNLOAD_PAUSE, id);
   };
   const handleResume = (id: string): void => {
-    window.nndd
-      .invoke(window.nndd.channels.DOWNLOAD_RESUME, id)
-      .then(reload);
+    operate(IpcChannel.DOWNLOAD_RESUME, id);
   };
   const handlePauseAll = (): void => {
-    window.nndd
-      .invoke(window.nndd.channels.DOWNLOAD_PAUSE_ALL)
-      .then(reload);
+    operate(IpcChannel.DOWNLOAD_PAUSE_ALL);
   };
   const handleResumeAll = (): void => {
-    window.nndd
-      .invoke(window.nndd.channels.DOWNLOAD_RESUME_ALL)
-      .then(reload);
+    operate(IpcChannel.DOWNLOAD_RESUME_ALL);
   };
   const handleRemove = (id: string): void => {
     if (
@@ -178,25 +192,17 @@ export function DownloadView(): JSX.Element {
     ) {
       return;
     }
-    window.nndd
-      .invoke(window.nndd.channels.DOWNLOAD_REMOVE, id)
-      .then(reload);
+    operate(IpcChannel.DOWNLOAD_REMOVE, id);
   };
   const handleRetry = (id: string): void => {
-    window.nndd
-      .invoke(window.nndd.channels.DOWNLOAD_RETRY, id)
-      .then(reload);
+    operate(IpcChannel.DOWNLOAD_RETRY, id);
   };
   const handleClearCompleted = (): void => {
-    window.nndd
-      .invoke(window.nndd.channels.DOWNLOAD_CLEAR_COMPLETED)
-      .then(reload);
+    operate(IpcChannel.DOWNLOAD_CLEAR_COMPLETED);
   };
   const handleCancelAll = (): void => {
     if (!window.confirm('キュー内の全ダウンロードをキャンセルしますか?')) return;
-    window.nndd
-      .invoke(window.nndd.channels.DOWNLOAD_CANCEL_ALL)
-      .then(reload);
+    operate(IpcChannel.DOWNLOAD_CANCEL_ALL);
   };
   const hasPausedItems = items.some((it) => it.status === DownloadStatusType.PAUSED);
   // 下部の状態表示 (本家と同じ: DL済み N 項目, 未DL N 項目, X GB 空き)。完了数が変わったら空き容量を取り直す
@@ -276,7 +282,7 @@ export function DownloadView(): JSX.Element {
       <div className="flex-1 overflow-auto">
         {items.length === 0 ? (
           <div className="p-4 text-nndd-subtext">
-            キューに項目はありません。動画IDを入力して追加してください。
+            {loadError ? `DLリストを読み込めませんでした: ${loadError}` : 'キューに項目はありません。動画IDを入力して追加してください。'}
           </div>
         ) : (
           <table className="nndd-datagrid">
