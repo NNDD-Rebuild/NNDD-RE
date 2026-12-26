@@ -212,6 +212,7 @@ export const IpcChannel = {
   THEME_CHANGED: 'nndd:config:themeChanged',
 
   // システム
+  /** URL、またはアプリが使うフォルダの中のフォルダ・文書 (HTML・ログなど) を OS の既定アプリで開く → エラーの文 (成功なら空) */
   SYS_OPEN_PATH: 'nndd:sys:openPath',
   SYS_CHOOSE_DIRECTORY: 'nndd:sys:chooseDirectory',
   /** ファイル選択ダイアログ (filters?: Electron.FileFilter[]) → string | null */

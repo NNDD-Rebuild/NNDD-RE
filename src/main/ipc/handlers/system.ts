@@ -13,6 +13,8 @@ import { listLogUploads } from '../../util/LogExportHistory';
 import { ConnectionDiag } from '../../nicovideo';
 import { NicoContext } from '../../nicovideo/NicoContext';
 import { openLink, openInAppBrowser } from '../../util/ExternalLinkOpener';
+import { isPathAllowed } from '../../player/LocalVideoProtocol';
+import { isSameOrInsideDir } from '../../util/pathInside';
 import { MaintenanceMonitor } from '../../nicovideo/MaintenanceMonitor';
 import { YtDlpStreamer } from '../../nicovideo/video/YtDlpStreamer';
 import { BinaryInstaller } from '../../util/BinaryInstaller';
@@ -27,6 +29,20 @@ import {
 import type { IpcHandlerContext } from './context';
 
 const log = createLogger('IPC');
+
+/** OS の既定アプリで開いてよいファイル (画面から開くのは、ログとニコニコ市場の HTML)。プログラムは実行させない */
+const OPENABLE_EXTS = new Set(['.html', '.htm', '.log', '.txt', '.xml', '.json']);
+
+/** 画面からの要求で開いてよい場所か。アプリが使うフォルダ (保存先・ライブラリの動画のフォルダ・設定やログ) の中に限る */
+async function isOpenableLocalPath(p: string): Promise<boolean> {
+  if (!path.isAbsolute(p)) return false;
+  const dumpDir = getConfigStore().get('developer').apiDumpPath;
+  // 許可フォルダそのものも開けるように、その中のファイルとして判定する
+  if (!isPathAllowed(path.join(p, '_')) && !(dumpDir && isSameOrInsideDir(dumpDir, p))) return false;
+  const stat = await fs.promises.stat(p).catch(() => null);
+  // 無い・未接続のものは openPath がエラーの文を返す
+  return !stat || (stat.isDirectory() ? !/\.app$/i.test(p) : OPENABLE_EXTS.has(path.extname(p).toLowerCase()));
+}
 
 /**
  * システム (SYS_*)・接続診断 (DIAG_*)・ログ (LOG_*)・自動更新 (UPDATE_*)・
@@ -95,12 +111,20 @@ export function registerSystemHandlers(ctx: IpcHandlerContext): void {
       await openLink(p);
       return '';
     }
+    if (!(await isOpenableLocalPath(p))) {
+      log.warn('open path denied:', p);
+      return '開けない場所です';
+    }
     return shell.openPath(p);
   });
 
   // --- 内蔵ブラウザウィンドウで開く ---
-  ipcMain.handle(IpcChannel.SYS_OPEN_IN_BROWSER, (_e, url: string) => {
-    if (url.startsWith('file://') || path.isAbsolute(url)) {
+  ipcMain.handle(IpcChannel.SYS_OPEN_IN_BROWSER, async (_e, url: string) => {
+    if (path.isAbsolute(url)) {
+      if (!(await isOpenableLocalPath(url))) {
+        log.warn('open in browser denied:', url);
+        return false;
+      }
       // ローカルファイルは Cookie 共有不要
       const browserWin = new BrowserWindow({
         width: 960,
@@ -110,7 +134,7 @@ export function registerSystemHandlers(ctx: IpcHandlerContext): void {
         webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
       });
       // 「#」「%」を含む名前や NAS (\\server\share) のパスも開けるように変換する
-      void browserWin.loadURL(url.startsWith('file://') ? url : pathToFileURL(url).href);
+      void browserWin.loadURL(pathToFileURL(url).href);
       browserWin.show();
       return true;
     }
