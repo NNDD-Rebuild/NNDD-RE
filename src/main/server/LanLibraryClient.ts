@@ -1,3 +1,4 @@
+import { decodeXmlEntities } from '@shared/utils/xmlEntities';
 import { createLogger } from '../util/Logger';
 
 const log = createLogger('LanLibraryClient');
@@ -26,7 +27,7 @@ function parseAttrs(attrStr: string): Record<string, string> {
   const re = /(\w+)="([^"]*)"/g;
   let m;
   while ((m = re.exec(attrStr)) !== null) {
-    result[m[1]] = m[2];
+    result[m[1]] = decodeXmlEntities(m[2]);
   }
   return result;
 }
@@ -75,7 +76,7 @@ export class LanLibraryClient {
         if (attrs['id']) {
           results.push({
             videoId: attrs['id'],
-            filename: m[2].trim(),
+            filename: decodeXmlEntities(m[2].trim()),
             isEconomy: attrs['isEconomy'] === 'true'
           });
         }
@@ -106,7 +107,7 @@ export class LanLibraryClient {
         videoId: attrs['id'],
         videoUrl: attrs['videoUrl'],
         extension: attrs['extension'] ?? 'mp4',
-        filename: m[2].trim()
+        filename: decodeXmlEntities(m[2].trim())
       };
     } catch (e) {
       log.warn('getVideoById failed:', videoId, e);
@@ -125,7 +126,7 @@ export class LanLibraryClient {
       if (!resp.ok) return [];
       const text = await resp.text();
       const results: LanMyList[] = [];
-      const re = /<rss\s+([^/]+)\/>/g;
+      const re = /<rss\s+((?:"[^"]*"|[^">])+)>/g;
       let m;
       while ((m = re.exec(text)) !== null) {
         const attrs = parseAttrs(m[1]);
