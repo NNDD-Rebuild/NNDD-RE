@@ -103,7 +103,7 @@ class DiscordRpcManagerImpl {
         startTimestamp: info.startedAtMs,
         endTimestamp,
         largeImageKey: cfg.showThumbnail ? info.thumbnailUrl : undefined,
-        largeImageText: cfg.showThumbnail ? info.title.slice(0, 128) : undefined,
+        largeImageText: cfg.showThumbnail && cfg.showTitle ? info.title.slice(0, 128) : undefined,
         buttons: buttons.length > 0 ? buttons : undefined,
         instance: false
       });
