@@ -286,6 +286,11 @@ export class HonkeImporter {
       ([, p]) => p && p !== 'skip'
     );
     const backupDir = active.length > 0 ? await this.backupBeforeApply() : null;
+    if (!backupDir && active.some(([, p]) => p === 'replace')) {
+      throw new Error(
+        '取り込み前のバックアップを作れなかったため、中止しました (何も変更していません)。空き容量を確認するか、「置換」以外を選んでください'
+      );
+    }
     const results: HonkeImportCategoryResult[] = [];
 
     for (const [category, policy] of active) {
@@ -339,7 +344,7 @@ export class HonkeImporter {
     }
   }
 
-  /** DB と設定を userData/import-backup/<日時>/ に退避。失敗しても取り込みは止めず null を返す */
+  /** DB と設定を userData/import-backup/<日時>/ に退避。失敗したら null */
   private async backupBeforeApply(): Promise<string | null> {
     try {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');

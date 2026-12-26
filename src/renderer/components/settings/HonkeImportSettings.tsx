@@ -154,7 +154,7 @@ export function HonkeImportSettings(): JSX.Element {
       }
       setStates(next);
     } catch (e) {
-      setSourceError(e instanceof Error ? e.message : String(e));
+      setSourceError(toUserFriendlyErrorMessage(e));
     } finally {
       setPreviewing(false);
     }
@@ -220,7 +220,7 @@ export function HonkeImportSettings(): JSX.Element {
         }
       }
     } catch (e) {
-      setSourceError(e instanceof Error ? e.message : String(e));
+      setSourceError(toUserFriendlyErrorMessage(e));
     } finally {
       setApplying(false);
       setProgress(null);
