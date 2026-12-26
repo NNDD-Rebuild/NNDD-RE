@@ -69,13 +69,18 @@ function ensureInit(): void {
   }
 }
 
-/** .{maxFiles-1} → .{maxFiles}, ..., .1 → .2, 本体 → .1 の順に世代をずらす */
+/**
+ * 本体 → .1 → .2 ... の順に世代をずらす。
+ * 空いている世代があればそこまでしかずらさない。本体を rename できない状態 (ほかのアプリが開いているなど) で
+ * 書き込みのたびに呼ばれても、.1 が空いた後は何も動かさないので、古い世代が次々に消えることはない
+ */
 function rotateLogFile(filePath: string, maxFiles: number): void {
-  const oldest = `${filePath}.${maxFiles}`;
+  let vacant = 1;
+  while (vacant < maxFiles && fs.existsSync(`${filePath}.${vacant}`)) vacant++;
+  const oldest = `${filePath}.${vacant}`;
   if (fs.existsSync(oldest)) fs.unlinkSync(oldest);
-  for (let i = maxFiles - 1; i >= 1; i--) {
-    const src = `${filePath}.${i}`;
-    if (fs.existsSync(src)) fs.renameSync(src, `${filePath}.${i + 1}`);
+  for (let i = vacant - 1; i >= 1; i--) {
+    fs.renameSync(`${filePath}.${i}`, `${filePath}.${i + 1}`);
   }
   fs.renameSync(filePath, `${filePath}.1`);
 }
@@ -102,7 +107,11 @@ function writeToFile(level: string, tag: string, message: string): void {
       const stat = fs.statSync(logFilePath);
       const rotation = getConfigStore().get('logRotation') ?? { maxSizeMb: 1, maxFiles: 3 };
       if (stat.size > rotation.maxSizeMb * 1_000_000) {
-        rotateLogFile(logFilePath, Math.max(1, rotation.maxFiles));
+        try {
+          rotateLogFile(logFilePath, Math.max(1, rotation.maxFiles));
+        } catch {
+          // 世代をずらせなくても、今回の行は本体に書く
+        }
       }
     }
     const line = `${formatLocalTimestamp(new Date())} [${level}][${tag}] ${message}\n`;
@@ -172,8 +181,21 @@ export function getLogFilePath(): string | null {
   return logFilePath;
 }
 
+/** ログを消す。ローテートした過去の世代も消す */
 export function clearLog(): void {
   ensureInit();
+  if (logFilePath) {
+    const dir = path.dirname(logFilePath);
+    const prefix = `${path.basename(logFilePath)}.`;
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.startsWith(prefix) || !/^\d+$/.test(name.slice(prefix.length))) continue;
+      try {
+        fs.unlinkSync(path.join(dir, name));
+      } catch (e) {
+        console.warn('[Logger] 過去のログを消せませんでした:', name, e);
+      }
+    }
+  }
   if (logFilePath && fs.existsSync(logFilePath)) {
     fs.writeFileSync(logFilePath, '', 'utf-8');
     // 現在の起動の目印を失わないよう書き直す
