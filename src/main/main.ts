@@ -44,9 +44,19 @@ const log = createLogger('Main');
 // 実データには触れない。初回起動の挙動 (統計同意・本家移行の案内など) の確認用。設定を読む前に切り替える
 if (!app.isPackaged && process.argv.includes('--fresh')) {
   const freshRoot = path.join(os.tmpdir(), 'nndd-re-fresh');
-  fs.rmSync(freshRoot, { recursive: true, force: true });
-  app.setPath('userData', path.join(freshRoot, 'userData'));
-  app.setPath('documents', path.join(freshRoot, 'Documents'));
+  const userData = path.join(freshRoot, 'userData');
+  const documents = path.join(freshRoot, 'Documents');
+  fs.mkdirSync(userData, { recursive: true });
+  app.setPath('userData', userData);
+  // 起動中のものがあれば、そのデータを消さない。多重起動の判定に使うファイルも残す
+  if (app.requestSingleInstanceLock()) {
+    fs.rmSync(documents, { recursive: true, force: true });
+    for (const name of fs.readdirSync(userData)) {
+      if (!/^(Singleton|lockfile)/i.test(name)) fs.rmSync(path.join(userData, name), { recursive: true, force: true });
+    }
+  }
+  fs.mkdirSync(documents, { recursive: true });
+  app.setPath('documents', documents);
   log.info(`--fresh: data isolated in ${freshRoot}`);
 }
 
@@ -95,7 +105,11 @@ if (process.defaultApp) {
 
 // 多重起動防止: 2つ目のインスタンスは既存ウィンドウを復元して終了
 const gotTheLock = app.requestSingleInstanceLock();
+/** 起動処理が終わる前に、2つ目のインスタンスから届いたコマンド */
+const pendingCmdUrls: string[] = [];
 if (!gotTheLock) {
+  // 何も始めていないので、終了処理 (保存・アップロードなど) は行わない
+  quitCleanupStarted = true;
   app.quit();
 } else {
   markSessionStart();
@@ -107,9 +121,8 @@ if (!gotTheLock) {
     // 起動処理が終わる前 (cmdApi が無い間) は、これからウィンドウが出るので何もしない
     const win = !cmdUrl && cmdApi ? ensureMainWindow() : null;
     if (win) revealWindow(win);
-    if (cmdUrl && cmdApi) {
-      handleCmdUrl(cmdUrl, cmdApi);
-    }
+    if (cmdUrl && cmdApi) handleCmdUrl(cmdUrl, cmdApi);
+    else if (cmdUrl) pendingCmdUrls.push(cmdUrl);
   });
 }
 
@@ -223,6 +236,8 @@ function createMainWindow(): BrowserWindow {
 }
 
 app.whenReady().then(async () => {
+  // 2つ目のインスタンスでは、終了するまでの間も DB や Cookie に触れない
+  if (!gotTheLock) return;
   electronApp.setAppUserModelId('org.mineap.nndd-re');
 
   app.on('browser-window-created', (_, w) => {
@@ -348,6 +363,7 @@ app.whenReady().then(async () => {
   if (initialCmdUrl) {
     handleCmdUrl(initialCmdUrl, cmdApi);
   }
+  for (const url of pendingCmdUrls.splice(0)) handleCmdUrl(url, cmdApi);
 
   // 起動時自動アップロード: バックグラウンド実行、起動処理(ウィンドウ表示等)をブロックしない
   void backupManager.autoUploadActiveProfile();
