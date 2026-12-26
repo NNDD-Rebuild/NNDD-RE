@@ -110,6 +110,7 @@ export function startSessionCheck(ctx: IpcHandlerContext): void {
     void (async (): Promise<void> => {
       if (AuthManager.isLoggedOut) return;
       try {
+        const account = AccountManager.key;
         const state = await AuthManager.checkLoginState();
         // 通信不能 (オフライン等) ではセッション状態が不明。期限切れ扱いで再ログインや通知を出さない
         if (state === 'unreachable') return;
@@ -126,6 +127,8 @@ export function startSessionCheck(ctx: IpcHandlerContext): void {
           return;
         }
         if (result.noCredentials) return;
+        // 確認中にアカウントが切り替わったら、前のアカウントの期限切れを知らせない
+        if (AccountManager.key !== account) return;
         const mainWin = mainWindowGetter?.();
         if (mainWin && !mainWin.isDestroyed()) {
           mainWin.webContents.send(IpcChannel.AUTH_SESSION_EXPIRED, {

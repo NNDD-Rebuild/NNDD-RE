@@ -8,8 +8,12 @@ import { CookieStore } from './CookieStore';
 import { tempLoginCookiePath } from './accountPaths';
 import { getConfigStore } from '../../config/ConfigStore';
 import { createLogger } from '../../util/Logger';
+import { runExclusive } from '../../util/KeyedMutex';
 
 const log = createLogger('AuthManager');
+
+/** ログインウィンドウは全員が同じ partition を使うため、同時に 1 つだけ動かす */
+const LOGIN_WINDOW_LOCK = 'login-window';
 
 /**
  * ID/Pass ログインの結果。
@@ -42,7 +46,8 @@ export class AuthManager {
 
   private static mfaNotifier: ((payload: { error?: string }) => void) | null = null;
   private static pendingMfa: ((code: string | null) => void) | null = null;
-  private static autoReloginInFlight: Promise<AutoReloginResult> | null = null;
+  /** 実行中の自動再ログイン (アカウントごと) */
+  private static readonly autoReloginInFlight = new Map<string, Promise<AutoReloginResult>>();
 
   /** renderer への2FAコード要求通知先を登録 (メインウィンドウ生成後に呼ぶ) */
   static setMfaNotifier(fn: (payload: { error?: string }) => void): void {
@@ -111,26 +116,37 @@ export class AuthManager {
    * ここでは復元しない (ID/Pass ログインは LoginWindow 側でアカウント別に復元する)。
    */
   static async login(parent?: BrowserWindow, ssoProvider?: SsoProvider): Promise<boolean> {
-    await session.fromPartition('persist:nndd-login').clearStorageData();
-    return this.captureAndAdopt({ parent, ssoProvider });
+    return runExclusive(LOGIN_WINDOW_LOCK, async () => {
+      await session.fromPartition('persist:nndd-login').clearStorageData();
+      return this.captureAndAdopt({ parent, ssoProvider });
+    });
   }
 
   /**
    * ログインウィンドウで取得した Cookie を、現在のアカウントを壊さないよう一時 CookieStore に受け、
    * ユーザーID確定後にアカウントとして登録・アクティブ化する (別アカウントの追加ログインも同じ経路)。
+   * LOGIN_WINDOW_LOCK を取った状態で呼ぶこと。
+   *
+   * @param onlyIfActive 自動再ログイン用。終わったときにこのアカウントが選ばれたままのときだけアクティブにする
+   *   (途中で別のアカウントへ切り替えたユーザーを、元のアカウントへ戻さない)
    */
-  private static async captureAndAdopt(opts: LoginWindowOptions): Promise<boolean> {
+  private static async captureAndAdopt(opts: LoginWindowOptions, onlyIfActive?: string): Promise<boolean> {
     const temp = await CookieStore.load(tempLoginCookiePath());
     const ok = await LoginWindow.openAndCaptureCookie(temp, opts);
     if (!ok) {
       await temp.clear();
       return false;
     }
-    const adopted = await AccountManager.adopt(temp);
+    if (onlyIfActive !== undefined && this._loggedOut) {
+      await temp.clear();
+      return false;
+    }
+    const adopted = await AccountManager.adopt(temp, onlyIfActive);
     if (!adopted) {
       await temp.clear();
       return false;
     }
+    if (adopted === 'saved') return false;
     this._loggedOut = false;
     return true;
   }
@@ -208,13 +224,13 @@ export class AuthManager {
       requestMfaCode?: (error?: string) => Promise<string | null>;
     }
   ): Promise<boolean> {
-    return this.captureAndAdopt({
+    return runExclusive(LOGIN_WINDOW_LOCK, () => this.captureAndAdopt({
       credentials,
       show: opts.show,
       parent: opts.parent,
       timeoutMs: opts.show ? undefined : SILENT_RELOGIN_TIMEOUT_MS,
       requestMfaCode: opts.requestMfaCode
-    });
+    }));
   }
 
   /**
@@ -272,18 +288,22 @@ export class AuthManager {
    * MFAが必要な場合は { mfaRequired: true, mfaSubmitUrl } を返す (renderer側でMFA入力要求)。
    */
   static autoRelogin(): Promise<AutoReloginResult> {
-    // 起動時などに複数経路から同時に呼ばれると、同じ partition を奪い合い (消去/復元が競合) 、
-    // 2段階認証や端末登録も重複するため、実行中の1本に相乗りさせる
-    if (!this.autoReloginInFlight) {
-      this.autoReloginInFlight = this.doAutoRelogin().finally(() => {
-        this.autoReloginInFlight = null;
-      });
+    // 起動時などに複数経路から同時に呼ばれると、2段階認証や端末登録が重複するため、
+    // 同じアカウントの実行中の1本に相乗りさせる
+    const account = AccountManager.key;
+    let running = this.autoReloginInFlight.get(account);
+    if (!running) {
+      running = this.doAutoRelogin(account).finally(() => this.autoReloginInFlight.delete(account));
+      this.autoReloginInFlight.set(account, running);
     }
-    return this.autoReloginInFlight;
+    return running;
   }
 
-  private static async doAutoRelogin(): Promise<AutoReloginResult> {
+  private static async doAutoRelogin(account: string): Promise<AutoReloginResult> {
+    const switched = (): boolean => AccountManager.key !== account;
+    const switchedResult: AutoReloginResult = { ok: false, error: 'アカウントが切り替わったため、自動ログインを中止しました' };
     const state = await this.checkLoginState();
+    if (switched()) return switchedResult;
     if (state === 'ok') return { ok: true };
     if (state === 'unreachable') {
       return { ok: false, error: 'ニコニコに接続できません。ネットワークを確認してください' };
@@ -306,7 +326,16 @@ export class AuthManager {
     try {
       // 起動時は無音優先: 隠しウィンドウのみ。表示ウィンドウは起動時に勝手に出さない
       // (失敗時は期限切れ通知経由でユーザーが手動ログインに進む)。
-      const hiddenOk = await this.tryLoginWindow({ email, password }, { show: false });
+      const hiddenOk = await runExclusive(LOGIN_WINDOW_LOCK, async () => {
+        // 手動のログインが終わるのを待っていた場合は、もう必要ないことがある
+        if (switched() || this._loggedOut) return false;
+        if ((await this.checkLoginState()) === 'ok') return true;
+        return this.captureAndAdopt(
+          { credentials: { email, password }, show: false, timeoutMs: SILENT_RELOGIN_TIMEOUT_MS },
+          account
+        );
+      });
+      if (switched()) return switchedResult;
       if (hiddenOk) return { ok: true };
 
       // サイレント失敗は ID/Pass 誤りと断定できない (Turnstile/2FA 要求の可能性) ため
@@ -344,10 +373,12 @@ export class AuthManager {
    */
   static async logout(): Promise<void> {
     const ctx = NicoContext.get();
+    const account = AccountManager.key;
     try {
       // サーバー側にも通知 (失敗してもCookie破棄は続行)
       const res = await ctx.http.fetch(NicoApi.LOGOUT, {
         method: 'DELETE',
+        timeoutMs: LOGIN_CHECK_TIMEOUT_MS,
         headers: {
           Origin: NicoApi.ACCOUNT_BASE,
           Referer: `${NicoApi.ACCOUNT_BASE}/`,
@@ -359,6 +390,8 @@ export class AuthManager {
     } catch (e) {
       log.warn('Server logout failed (ignored):', e);
     }
+    // 応答を待つ間に別のアカウントへ切り替わっていたら、そちらの Cookie を消さない
+    if (AccountManager.key !== account) return;
     await ctx.cookieStore.clear();
     this._loggedOut = true;
     // アカウントの選択も外す。ログアウト中にそのアカウントのマイリスト・NG・スケジュールなどを

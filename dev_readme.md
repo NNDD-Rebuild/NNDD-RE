@@ -72,7 +72,9 @@ npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生�
 
 - **`AuthManager`**: Cookie 取得 → `NicoContext` へ登録
 - **`LoginWindow`**: ブラウザウィンドウでログイン・Cookie 抽出
-- **`CookieStore`**: tough-cookie で Cookie 永続化
+- **`CookieStore`**: tough-cookie で Cookie 永続化。応答の Cookie は、送信時のアカウントの Jar へ保存する (`current()` で控え、`receive()` で戻す)
+- **`NicoHttp` のタイムアウト**: 既定は API 30 秒・`getBinary` 120 秒で、本文の受信が終わるまで有効。変えるときは `timeoutMs`、呼び出し側の `signal` で管理するときは `timeoutMs: 0`
+- **自動再ログイン**: ログインウィンドウは `runExclusive('login-window')` で同時に 1 つだけ動かす。終わったときに別のアカウントが選ばれていたら、Cookie の保存だけ行いアクティブにはしない
 
 #### 動画取得・DL
 

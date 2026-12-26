@@ -137,17 +137,24 @@ export class AccountManager {
    * ログイン直後の一時 CookieStore を取り込む。
    * ユーザーID確定 → Cookie をアカウント別ファイルへ移す → アクティブ化。
    * ログイン済みの同一アカウントなら Cookie だけ更新する。
+   *
+   * @param onlyIfActive 指定すると、このアカウントが選ばれたままのときだけアクティブ化する
+   * @returns 'active' = アクティブ化した / 'saved' = Cookie の保存だけ行った / null = 取り込めなかった
    */
-  static async adopt(temp: CookieStore): Promise<boolean> {
+  static async adopt(temp: CookieStore, onlyIfActive?: string): Promise<'active' | 'saved' | null> {
     const profile = await this.fetchProfile(temp);
     if (!profile) {
       log.warn('adopt: could not resolve user profile');
-      return false;
+      return null;
     }
+    const background = onlyIfActive !== undefined;
+    // 待っている間に削除されたアカウントを、自動再ログインで登録し直さない
+    if (background && onlyIfActive !== '' && !this.list().some((a) => a.id === profile.id)) return null;
     await temp.relocate(accountCookiePath(profile.id));
     this.upsert(profile);
+    if (background && this.key !== onlyIfActive) return 'saved';
     await this.activate(profile.id);
-    return true;
+    return 'active';
   }
 
   private static upsert(profile: Profile): void {
