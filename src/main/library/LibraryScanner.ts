@@ -443,13 +443,14 @@ export class LibraryScanner {
 
     // 同じ動画IDのファイルが複数ある場合 (本家NNDD時代の .flv と .swf の併存等)、
     // DBには1件しか持てないため、優先度の低いファイルで既存レコードを上書きしない。
+    // 優先度が同じなら登録済みの方を使い続ける (スキャンのたびに入れ替わらないように)
     if (
       existing &&
-      existing.uri !== filePath &&
+      path.relative(existing.uri, filePath) !== '' &&
       fs.existsSync(existing.uri) &&
-      mediaFilePriority(filePath) < mediaFilePriority(existing.uri)
+      mediaFilePriority(filePath) <= mediaFilePriority(existing.uri)
     ) {
-      log.verbose('skip (同じ動画IDの優先ファイルあり):', filePath, '<', existing.uri);
+      log.verbose('skip (同じ動画IDの優先ファイルあり):', filePath, '<=', existing.uri);
       return 'skipped';
     }
 
