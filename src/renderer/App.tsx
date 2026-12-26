@@ -18,6 +18,7 @@ import { OpenVideoDialog } from './components/common/OpenVideoDialog';
 import { HonkeMigrationPromptDialog } from './components/import/HonkeMigrationPromptDialog';
 import { TelemetryConsentDialog } from './components/telemetry/TelemetryConsentDialog';
 import { trackRenderer } from './util/telemetry';
+import { useApplyTheme } from './hooks/useApplyTheme';
 
 /** 設定 > 起動時のタブ (ui.initialTab) の値 → タブID */
 const INITIAL_TAB_IDS: MainTab[] = ['ranking', 'search', 'mylist', 'download', 'library', 'history', 'settings'];
@@ -33,6 +34,8 @@ export default function App(): JSX.Element {
   const setContentViewMode = useAppStore((s) => s.setContentViewMode);
   const setLibraryViewMode = useAppStore((s) => s.setLibraryViewMode);
 
+  useApplyTheme();
+
   // 起動時に設定値をZustandストアに読み込む (設定変更の即時反映用)
   useEffect(() => {
     window.nndd.invoke<'grid' | 'list'>(window.nndd.channels.CONFIG_GET, 'ui.contentViewMode')
@@ -40,9 +43,6 @@ export default function App(): JSX.Element {
       .catch(() => {});
     window.nndd.invoke<'table' | 'grid'>(window.nndd.channels.CONFIG_GET, 'ui.libraryViewMode')
       .then((v) => { if (v === 'table' || v === 'grid') setLibraryViewMode(v); })
-      .catch(() => {});
-    window.nndd.invoke<'dark' | 'light'>(window.nndd.channels.CONFIG_GET, 'ui.theme')
-      .then((v) => { if (v === 'light') document.documentElement.classList.add('light'); })
       .catch(() => {});
   }, [setContentViewMode, setLibraryViewMode]);
 

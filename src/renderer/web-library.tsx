@@ -5,21 +5,20 @@ import React, { useEffect } from 'react';
 import ReactDOM from 'react-dom/client';
 import { LibraryView } from './components/library/LibraryView';
 import { useAppStore } from './store/useAppStore';
+import { useApplyTheme } from './hooks/useApplyTheme';
 import './platformClass';
 import './styles/global.css';
 
 function WebLibraryApp(): JSX.Element {
   const setLibraryViewMode = useAppStore((s) => s.setLibraryViewMode);
 
-  // App.tsx と同様に、表示モード・テーマを設定から反映する
+  useApplyTheme();
+
+  // App.tsx と同様に、表示モードを設定から反映する
   useEffect(() => {
     window.nndd
       .invoke<'table' | 'grid'>(window.nndd.channels.CONFIG_GET, 'ui.libraryViewMode')
       .then((v) => { if (v === 'table' || v === 'grid') setLibraryViewMode(v); })
-      .catch(() => {});
-    window.nndd
-      .invoke<'dark' | 'light'>(window.nndd.channels.CONFIG_GET, 'ui.theme')
-      .then((v) => { if (v === 'light') document.documentElement.classList.add('light'); })
       .catch(() => {});
   }, [setLibraryViewMode]);
 

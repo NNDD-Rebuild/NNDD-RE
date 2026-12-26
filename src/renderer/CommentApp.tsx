@@ -6,6 +6,7 @@ import { isSavedLiveId } from '@shared/utils/liveId';
 import { readLocalComments } from './hooks/player/playerUtils';
 import { ensureCommandResolved } from './util/commentCommands';
 import { useNgList } from './hooks/player/useNgList';
+import { useApplyTheme } from './hooks/useApplyTheme';
 
 interface InitData {
   videoId: string;
@@ -58,12 +59,7 @@ export default function CommentApp(): JSX.Element {
   /** 過去コメントの取得ごとに増える番号。動画の切り替えや取り直しのあとに届いた、前の結果を捨てる */
   const pastSeqRef = useRef(0);
 
-  // テーマ適用
-  useEffect(() => {
-    window.nndd.invoke<'dark' | 'light'>(window.nndd.channels.CONFIG_GET, 'ui.theme')
-      .then((v) => { if (v === 'light') document.documentElement.classList.add('light'); })
-      .catch(() => {});
-  }, []);
+  useApplyTheme();
 
   // 過去コメント取得 (ストリーミング時) の進捗通知を購読
   useEffect(() => {

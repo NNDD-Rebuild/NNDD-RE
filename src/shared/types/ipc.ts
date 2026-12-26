@@ -208,6 +208,8 @@ export const IpcChannel = {
   CONFIG_GET: 'nndd:config:get',
   CONFIG_SET: 'nndd:config:set',
   CONFIG_GET_ALL: 'nndd:config:getAll',
+  /** テーマの変更通知 (main → 全ウィンドウ): 'dark' | 'light' */
+  THEME_CHANGED: 'nndd:config:themeChanged',
 
   // システム
   SYS_OPEN_PATH: 'nndd:sys:openPath',

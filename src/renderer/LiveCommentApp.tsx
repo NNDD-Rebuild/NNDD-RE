@@ -11,6 +11,7 @@ import { IpcChannel } from '@shared/types';
 import { CommentList } from './components/player/CommentList';
 import { useConfig } from './hooks/useConfig';
 import { useNgList } from './hooks/player/useNgList';
+import { useApplyTheme } from './hooks/useApplyTheme';
 
 type Tab = 'comments' | 'notices';
 
@@ -42,15 +43,7 @@ export default function LiveCommentApp(): JSX.Element {
   const [onTop, , onTopLoading] = useConfig<boolean>('live.commentWindowOnTop', true);
   const [onTopState, setOnTopState] = useState(true);
 
-  // テーマ適用 (CommentApp と同じ)
-  useEffect(() => {
-    window.nndd
-      .invoke<'dark' | 'light'>(window.nndd.channels.CONFIG_GET, 'ui.theme')
-      .then((v) => {
-        if (v === 'light') document.documentElement.classList.add('light');
-      })
-      .catch(() => {});
-  }, []);
+  useApplyTheme();
 
   useEffect(() => {
     if (!onTopLoading) setOnTopState(onTop);
