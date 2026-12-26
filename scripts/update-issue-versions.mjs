@@ -24,7 +24,7 @@ const block = `  - type: dropdown
     id: version
     attributes:
       label: NNDD-REのバージョン
-      description: 設定 > バージョン情報 で確認できます。一覧にない場合は「それより古い / 不明」を選び、補足に書いてください。
+      description: 設定 > 情報・更新 で確認できます。一覧にない場合は「それより古い / 不明」を選び、補足に書いてください。
       options:
 ${options}
     validations:

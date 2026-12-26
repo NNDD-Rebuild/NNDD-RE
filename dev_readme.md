@@ -508,7 +508,7 @@ window.nndd.on(
 10 タブ構成（`useAppStore.ts` の `MAIN_TABS` で定義。ランキング・検索・フォロー中・生放送・マイリスト・DLリスト・ライブラリ・履歴・統計・設定）。主なもの：
 
 1. **ランキング** (`components/ranking/RankingView.tsx`)
-   - 17 ジャンル × 5 期間
+   - 24 ジャンル × 5 期間 (ジャンルは起動時に API から取得。取得できないときは `rankingGenres.ts` の一覧)
    - Zustand: `pendingMylistId` (マイリスト詳細へのナビ)
 
 2. **検索** (`components/search/SearchView.tsx`)

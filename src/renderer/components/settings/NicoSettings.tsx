@@ -47,8 +47,7 @@ export function NicoSettings(): JSX.Element {
   return (
     <SettingsPage>
       <PageTitle title="表示・検索">
-        ランキング・検索・マイリストの主要動作は実装済みです。
-        起動時動作・UI・通信に関する詳細設定を以下で調整できます。
+        動画一覧の表示形式、検索の方法と履歴、起動時のタブ、テーマを設定します。
       </PageTitle>
 
       <Section title="ランキング・検索・マイリスト 表示形式">
