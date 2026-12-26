@@ -515,6 +515,7 @@ window.nndd.on(
 3. **マイリスト** (`components/mylist/MyListView.tsx`)
    - 登録マイリスト一覧
    - マイリスト内動画
+   - 1ページの件数は `pageSizeOf` (`mylistUtils.ts`) で決める。チャンネルは動画一覧ページの HTML を読むため、サイト側の 20 件固定。投稿日や再生数を取れないので、並び替えも出さない
 
 4. **フォロー** (`components/follow/FollowView.tsx`)
    - フォローチャンネル・ユーザーの新着

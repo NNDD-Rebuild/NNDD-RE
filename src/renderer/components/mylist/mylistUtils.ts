@@ -81,6 +81,11 @@ export function typeNameJa(t: RssTypeValue): string {
   }
 }
 
+/** 一覧取得の1ページの件数。チャンネルは動画一覧ページの件数がサイト側で決まっている (20件。2026-12 に実測) */
+export function pageSizeOf(type: RssTypeValue): number {
+  return type === RssType.CHANNEL ? 20 : PAGE_SIZE;
+}
+
 /** マイリストの並び順 (default = 取得順) */
 export type MylistSortKey =
   | 'default'

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { MyList, MyListItem } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import type { VideoCardData } from '@renderer/components/common/VideoCard';
-import { PAGE_SIZE, mylistItemToCard, type Selected } from '@renderer/components/mylist/mylistUtils';
+import { mylistItemToCard, pageSizeOf, type Selected } from '@renderer/components/mylist/mylistUtils';
 
 /**
  * マイリストタブのタイトル検索 (選択中リスト内)。
@@ -53,14 +53,15 @@ export function useMylistSearch({
   const fetchAllMylistPages = async (ml: MyList): Promise<VideoCardData[] | null> => {
     const gen = loadAllGenRef.current;
     const isCancelled = (): boolean => cancelLoadAllRef.current || gen !== loadAllGenRef.current;
-    const totalPages = Math.ceil(totalItems / PAGE_SIZE);
+    const pageSize = pageSizeOf(ml.type);
+    const totalPages = Math.ceil(totalItems / pageSize);
     const merged: VideoCardData[] = [];
     for (let p = 1; p <= totalPages; p++) {
       if (isCancelled()) return null;
       const data = await window.nndd.invoke<{ items: MyListItem[]; total: number }>(
         IpcChannel.MYLIST_FETCH_PAGE,
         // 全件先読み中は画像キャッシュを保存しない (検索確定時/DL時にヒット分だけ保存する)
-        { url: ml.myListUrl, type: ml.type, page: p, pageSize: PAGE_SIZE, cacheImages: false }
+        { url: ml.myListUrl, type: ml.type, page: p, pageSize, cacheImages: false }
       );
       if (isCancelled()) return null;
       const mapped = data.items.map((d) => ({ ...d, pubDate: new Date(d.pubDate) }));

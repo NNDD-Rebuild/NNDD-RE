@@ -19,7 +19,7 @@ import { usePendingMylistNavigation } from '@renderer/hooks/mylist/usePendingMyl
 import { useMylistBulkMenu } from '@renderer/hooks/mylist/useMylistBulkMenu';
 import {
   DEFAULT_MYLIST_SORT,
-  PAGE_SIZE,
+  pageSizeOf,
   sortMylistItems,
   type MylistSort,
   mylistItemToCard,
@@ -64,11 +64,13 @@ export function MyListView(): JSX.Element {
 
   // マイリストごとの並び順 (リストのURLをキーに設定へ保存)。取得順以外は全ページを取得して並べ替える
   const [mylistSortMap, setMylistSortMap] = useConfig<Record<string, MylistSort>>('ui.mylistSort', {});
+  // チャンネルの一覧には投稿日や再生数が含まれないため、並び替えは対象外
+  const sortable = selected?.kind === 'mylist' && selected.mylist.type !== RssType.CHANNEL;
   const currentSort: MylistSort =
-    selected?.kind === 'mylist'
+    selected?.kind === 'mylist' && sortable
       ? (mylistSortMap[selected.mylist.myListUrl] ?? DEFAULT_MYLIST_SORT)
       : DEFAULT_MYLIST_SORT;
-  const sortActive = selected?.kind === 'mylist' && (currentSort.key !== 'default' || currentSort.desc);
+  const sortActive = sortable && (currentSort.key !== 'default' || currentSort.desc);
 
   // タイトル検索 (選択中リスト内) と、検索・一括DL用の全ページキャッシュ
   const {
@@ -263,7 +265,7 @@ export function MyListView(): JSX.Element {
       } else {
         const data = await window.nndd.invoke<{ items: MyListItem[]; total: number }>(
           IpcChannel.MYLIST_FETCH_PAGE,
-          { url: ml.myListUrl, type: ml.type, page, pageSize: PAGE_SIZE }
+          { url: ml.myListUrl, type: ml.type, page, pageSize: pageSizeOf(ml.type) }
         );
         if (seq !== itemsSeqRef.current) return;
         const mapped = data.items.map((d) => ({ ...d, pubDate: new Date(d.pubDate) }));
@@ -1028,15 +1030,16 @@ export function MyListView(): JSX.Element {
                 loadingAll={loadingAll}
                 loadedCount={loadedCount}
                 totalItems={totalItems}
-                sort={selected.kind === 'mylist' ? currentSort : undefined}
-                onSortChange={selected.kind === 'mylist' ? handleSortChange : undefined}
+                sort={sortable ? currentSort : undefined}
+                onSortChange={sortable ? handleSortChange : undefined}
               />
             )}
 
             {/* ページネーションバー (固定、マイリストのみ) */}
-            {selected.kind === 'mylist' && (items.length > 0 || loading) && totalItems > PAGE_SIZE && !sortActive && (
+            {selected.kind === 'mylist' && (items.length > 0 || loading) && totalItems > pageSizeOf(selected.mylist.type) && !sortActive && (
               <MyListPagination
                 totalItems={totalItems}
+                pageSize={pageSizeOf(selected.mylist.type)}
                 currentPage={currentPage}
                 loading={loading}
                 onPageChange={(page) => selected.kind === 'mylist' && void fetchItems(selected.mylist, page)}
