@@ -14,6 +14,7 @@ import {
   fetchMylistLikeName,
   type SearchOptions
 } from '../../nicovideo';
+import { NicoApiError } from '../../nicovideo/NicoHttp';
 import { NicoContext } from '../../nicovideo/NicoContext';
 import { AccountManager } from '../../nicovideo/auth/AccountManager';
 import { SeriesClient } from '../../nicovideo/series/SeriesClient';
@@ -319,13 +320,17 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
   });
 
   // ユーザー情報取得 (nvapi /v1/users/{userId})。
-  // 退会・削除済みユーザーは何度呼んでも404が返り続けるため、結果 (失敗時はnull) をプロセス内メモリにキャッシュし再フェッチを防ぐ。
+  // 結果はプロセス内メモリにキャッシュする。退会・削除済みユーザーは何度呼んでも404が返り続けるため、404 も (null として) 残す。
+  // 通信エラーなどの一時的な失敗は、しばらくしたら取り直せるよう短い間だけ残す。
+  const USER_INFO_RETRY_MS = 60_000;
   interface CachedUserInfo { nickname: string; iconUrl: string }
   const userInfoCache = new Map<string, CachedUserInfo | null>();
+  const userInfoRetryAt = new Map<string, number>();
 
   async function fetchUserInfoCached(userId: string | number): Promise<CachedUserInfo | null> {
     const key = String(userId);
     if (userInfoCache.has(key)) return userInfoCache.get(key) ?? null;
+    if (Date.now() < (userInfoRetryAt.get(key) ?? 0)) return null;
     let result: CachedUserInfo | null = null;
     try {
       const ctx = NicoContext.get();
@@ -343,9 +348,13 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
         }
         result = { nickname: user.nickname ?? '', iconUrl };
       }
-    } catch {
-      result = null;
+    } catch (e) {
+      if (!(e instanceof NicoApiError && e.httpStatus === 404)) {
+        userInfoRetryAt.set(key, Date.now() + USER_INFO_RETRY_MS);
+        return null;
+      }
     }
+    userInfoRetryAt.delete(key);
     userInfoCache.set(key, result);
     return result;
   }
