@@ -80,11 +80,12 @@ export function RankingView(): JSX.Element {
     }
   };
 
-  // ジャンルを切り替えたらサブカテゴリ選択はリセットする
-  useEffect(() => {
+  /** ジャンルを切り替える。サブカテゴリの選択は同時に戻す (別々に変えると、取得が2回走る) */
+  const changeGenre = (id: string): void => {
+    setGenre(id);
     setTag(ALL_TAG);
     setTrendTags([]);
-  }, [genre]);
+  };
 
   useEffect(() => {
     fetchRanking();
@@ -123,7 +124,7 @@ export function RankingView(): JSX.Element {
       <div className="flex items-center gap-2 p-2 border-b border-nndd-border bg-nndd-panel flex-wrap">
         <select
           value={genre}
-          onChange={(e) => setGenre(e.target.value)}
+          onChange={(e) => changeGenre(e.target.value)}
           className="bg-nndd-bg border border-nndd-border px-2 py-1 text-sm"
         >
           {genres.map((g) => (
