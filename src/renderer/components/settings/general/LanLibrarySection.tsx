@@ -26,7 +26,7 @@ export function LanLibrarySection(): JSX.Element {
         <Hint>(本家NNDDデフォルト: 12300)</Hint>
       </Row>
       <Hint>
-        同じLAN内の本家NNDDまたはNNDD-REのライブラリを「LANライブラリ」タブで閲覧・再生できます。
+        同じLAN内の本家NNDDまたはNNDD-REのライブラリを、ライブラリタブの「LANライブラリ」で閲覧・再生できます。
         本家NNDDではサーバー設定でポート12300・動画情報共有を有効にしてください。
       </Hint>
     </Section>

@@ -115,7 +115,7 @@ src/
 │   │   ├── follow/            フォロー中
 │   │   ├── mylist/            マイリスト
 │   │   ├── download/          DLリスト
-│   │   ├── library/           ライブラリ (LANライブラリタブ含む)
+│   │   ├── library/           ライブラリ (LANライブラリを含む)
 │   │   ├── history/           履歴
 │   │   ├── live/              生放送 (一覧/視聴/コメント)
 │   │   ├── stats/             統計
