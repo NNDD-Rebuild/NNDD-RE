@@ -14,6 +14,8 @@ export interface IpcHandlerContext {
   library: LibraryManager;
   trayManager: TrayManager | null | undefined;
   mainWindowGetter: (() => BrowserWindow | null) | undefined;
+  /** メインウィンドウを返す。閉じられていたら作り直す (ヘッドレス時・終了処理中は null) */
+  ensureMainWindow: () => BrowserWindow | null;
   backupManager: BackupManager;
   /** ダウンロードキュー (シングルトン) */
   dlManager: DownloadManager;

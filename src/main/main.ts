@@ -27,6 +27,7 @@ import {
   stopStreamServer
 } from './player/StreamServer';
 import { PlayerManager } from './player/PlayerManager';
+import { revealWindow, visibleBoundsOrUndefined } from './util/windowBounds';
 import { setupHlsSessionInterceptor } from './player/HlsSessionInterceptor';
 import { TrayManager } from './tray/TrayManager';
 import { BackupManager } from './githubSync/BackupManager';
@@ -104,11 +105,7 @@ if (!gotTheLock) {
     // 前面に出す必要があるコマンド (mylist 等) は handleCmdUrl 側で行う
     // 起動処理が終わる前 (cmdApi が無い間) は、これからウィンドウが出るので何もしない
     const win = !cmdUrl && cmdApi ? ensureMainWindow() : null;
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      if (!win.isVisible()) win.show();
-      win.focus();
-    }
+    if (win) revealWindow(win);
     if (cmdUrl && cmdApi) {
       handleCmdUrl(cmdUrl, cmdApi);
     }
@@ -128,12 +125,15 @@ function createMainWindow(): BrowserWindow {
   const config = getConfigStore();
   const winConfig = config.get('ui').window;
   const bgColor = config.get('ui').theme === 'light' ? '#f0f0f0' : '#1e1e1e';
+  // モニターを外したなどで画面外になる位置は使わない (大きさだけ引き継ぐ)
+  const { x, y, width, height } = winConfig;
+  const pos = x !== undefined && y !== undefined ? visibleBoundsOrUndefined({ x, y, width, height }) : undefined;
 
   const win = new BrowserWindow({
     width: winConfig.width,
     height: winConfig.height,
-    x: winConfig.x,
-    y: winConfig.y,
+    x: pos?.x,
+    y: pos?.y,
     minWidth: 960,
     minHeight: 600,
     show: false,
@@ -320,7 +320,7 @@ app.whenReady().then(async () => {
   }
 
   // IPC 登録 (トレイ参照・メインウィンドウ参照・バックアップマネージャーを渡して連携)
-  cmdApi = registerIpcHandlers(library, trayManager, () => mainWindow, backupManager);
+  cmdApi = registerIpcHandlers(library, trayManager, () => mainWindow, ensureMainWindow, backupManager);
 
   if (videoDirError && mainWindow) {
     // 閉じられるまで待たない (起動処理を止めない)

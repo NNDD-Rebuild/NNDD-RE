@@ -73,6 +73,7 @@ export function registerIpcHandlers(
   library: LibraryManager,
   trayManager: TrayManager | null | undefined,
   mainWindowGetter: (() => BrowserWindow | null) | undefined,
+  ensureMainWindow: () => BrowserWindow | null,
   backupManager: BackupManager
 ): CmdApi {
   // ブラウザ版プレイヤー用に ipcMain.handle の登録内容を記録する (以降の handle より前に呼ぶ)
@@ -126,6 +127,7 @@ export function registerIpcHandlers(
     library,
     trayManager,
     mainWindowGetter,
+    ensureMainWindow,
     backupManager,
     dlManager,
     autoDl,

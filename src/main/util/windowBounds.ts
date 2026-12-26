@@ -50,3 +50,13 @@ export function revealWindow(win: BrowserWindow): void {
   win.show();
   win.focus();
 }
+
+/** ウィンドウを前面に出して画面へ通知を送る。作り直した直後など、読み込み中なら終わってから送る */
+export function revealAndSend(win: BrowserWindow, channel: string, ...args: unknown[]): void {
+  revealWindow(win);
+  const send = (): void => {
+    if (!win.isDestroyed()) win.webContents.send(channel, ...args);
+  };
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send);
+  else send();
+}

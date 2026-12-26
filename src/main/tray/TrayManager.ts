@@ -2,6 +2,7 @@ import { Tray, Menu, BrowserWindow, nativeImage, app, Notification } from 'elect
 import path from 'node:path';
 import fs from 'node:fs';
 import { getConfigStore } from '../config/ConfigStore';
+import { revealAndSend, revealWindow } from '../util/windowBounds';
 import { createLogger } from '../util/Logger';
 
 const log = createLogger('Tray');
@@ -95,21 +96,13 @@ export class TrayManager {
 
   private openTab(tab: 'download' | 'settings'): void {
     const w = this.mainWindowGetter();
-    if (!w) return;
-    w.show();
-    const send = (): void => w.webContents.send('nndd:tray:openTab', tab);
-    // 閉じたウィンドウを作り直した直後は、画面の読み込みを待つ
-    if (w.webContents.isLoading()) w.webContents.once('did-finish-load', send);
-    else send();
+    if (w) revealAndSend(w, 'nndd:tray:openTab', tab);
   }
 
   /** メインウィンドウを最前面に表示する。 */
   showMain(): void {
     const w = this.mainWindowGetter();
-    if (!w) return;
-    if (w.isMinimized()) w.restore();
-    if (!w.isVisible()) w.show();
-    w.focus();
+    if (w) revealWindow(w);
   }
 
   /** 通知を表示 (DL完了等)。 */
