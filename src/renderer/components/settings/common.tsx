@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type {
   ButtonHTMLAttributes,
   InputHTMLAttributes,
@@ -313,8 +313,15 @@ export function Slider({
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
 
+  // ポインタを離した時と、続けてフォーカスが外れた時などに、同じ値を2回保存しない
+  const committedRef = useRef<number | null>(null);
+  useEffect(() => {
+    committedRef.current = null;
+  }, [value]);
   const commit = (): void => {
-    if (draft !== value) onCommit(draft);
+    if (draft === value || draft === committedRef.current) return;
+    committedRef.current = draft;
+    onCommit(draft);
   };
 
   return (
@@ -325,7 +332,10 @@ export function Slider({
         max={max}
         step={step}
         value={draft}
-        onChange={(e) => setDraft(Number(e.target.value))}
+        onChange={(e) => {
+          committedRef.current = null;
+          setDraft(Number(e.target.value));
+        }}
         onPointerUp={commit}
         onKeyUp={commit}
         onBlur={commit}
@@ -378,12 +388,14 @@ export function CommitInput({
 /**
  * 設定保存用の数値入力。確定 (blur / Enter) 時に min / max で丸めてから onCommit を呼ぶ。
  * 空欄・数値でない入力は破棄して元の値に戻す。
+ * step が整数 (既定は 1) なら整数に丸める。小数を受け付けるときは step に小数か "any" を指定する。
  */
 export function NumberCommitInput({
   value,
   onCommit,
   min,
   max,
+  step = 1,
   className = 'w-24',
   ...rest
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'type'> & {
@@ -401,7 +413,8 @@ export function NumberCommitInput({
       setDraft(String(value));
       return;
     }
-    const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
+    const rounded = Number.isInteger(Number(step)) ? Math.round(n) : n;
+    const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, rounded));
     setDraft(String(clamped));
     if (clamped !== value) onCommit(clamped);
   };
@@ -412,6 +425,7 @@ export function NumberCommitInput({
       type="number"
       min={min}
       max={max}
+      step={step}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}

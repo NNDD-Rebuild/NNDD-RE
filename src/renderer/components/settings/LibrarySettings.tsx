@@ -99,7 +99,7 @@ export function DownloadSettings(): JSX.Element {
           />
         </Row>
         <Row label="DL帯域制限" hint="Mbps (0=無制限。yt-dlp / ネイティブHLS どちらのDL方式にも適用)">
-          <NumberCommitInput min={0} step={1} value={rateLimitMbps} onCommit={setRateLimitMbps} />
+          <NumberCommitInput min={0} step="any" value={rateLimitMbps} onCommit={setRateLimitMbps} />
         </Row>
         <CheckRow
           checked={downloadAllComments}
