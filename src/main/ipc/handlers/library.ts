@@ -31,7 +31,7 @@ import { NICOWARI_MARK, readNicowariSwf } from '../../library/NicowariSwf';
 import { repairLibraryMp4 } from '../../library/Mp4Repair';
 import { createLogger } from '../../util/Logger';
 import { runExclusive } from '../../util/KeyedMutex';
-import { isInsideDir } from '../../util/pathInside';
+import { isInsideDir, isSameOrInsideDir } from '../../util/pathInside';
 import type { IpcHandlerContext } from './context';
 
 const log = createLogger('IPC');
@@ -70,6 +70,13 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       const targets = (
         videoId ? LibraryScanner.findRelatedFiles(dir, videoId) : [video.uri]
       ).filter((p) => !p.endsWith('[IchibaInfo].html'));
+      // 本体を先に消す。再生中などで消せなければ、コメントなども一覧の登録も残して失敗として返す
+      try {
+        if (fsmod.existsSync(video.uri)) fsmod.unlinkSync(video.uri);
+      } catch (e) {
+        log.warn('failed to delete file', video.uri, e);
+        throw new Error('動画ファイルを削除できませんでした。再生中なら閉じてから、もう一度試してください');
+      }
       for (const p of targets) {
         try {
           if (fsmod.existsSync(p)) fsmod.unlinkSync(p);
@@ -514,6 +521,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     const fsmod = await import('node:fs');
     const pmod = await import('node:path');
     const dir = pmod.join(library.videoDir, folderName);
+    if (!isInsideDir(library.videoDir, dir)) throw new Error('ライブラリの外にはフォルダを作れません');
     fsmod.mkdirSync(dir, { recursive: true });
     return dir;
   });
@@ -523,9 +531,14 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     async (_e, { videoIds, targetFolder }: { videoIds: number[]; targetFolder: string }) => {
       const fsmod = await import('node:fs');
       const pmod = await import('node:path');
+      if (!isSameOrInsideDir(library.videoDir, targetFolder)) throw new Error('ライブラリの外のフォルダへは移動できません');
+      if (!fsmod.existsSync(targetFolder)) throw new Error('移動先のフォルダが見つかりません');
+      const failed: string[] = [];
       for (const id of videoIds) {
         const video = library.videoDao.getById(id);
         if (!video) continue;
+        const newUri = pmod.join(targetFolder, pmod.basename(video.uri));
+        if (pmod.relative(video.uri, newUri) === '') continue; // もう移動先にある
         const dir = pmod.dirname(video.uri);
         const base = pmod.basename(video.uri).replace(/\.[^.]+$/, '');
         const videoId = LibraryScanner.extractVideoId(base);
@@ -533,13 +546,29 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
           ? LibraryScanner.findRelatedFiles(dir, videoId)
           : [video.uri];
 
+        if ([video.uri, ...targets].some((src) => fsmod.existsSync(pmod.join(targetFolder, pmod.basename(src))))) {
+          failed.push(`${video.videoName}: 移動先に同名のファイルがあります`);
+          continue;
+        }
+        // 本体を先に移す。移せなければ、コメントなども一覧の登録も元のままにする
+        try {
+          fsmod.renameSync(video.uri, newUri);
+        } catch (e) {
+          log.warn('move error:', video.uri, '->', newUri, e);
+          failed.push(`${video.videoName}: ファイルを移動できませんでした (再生中なら閉じてください)`);
+          continue;
+        }
+        library.videoDao.updateUri(id, newUri);
         for (const src of targets) {
+          if (pmod.relative(src, video.uri) === '') continue;
           const dest = pmod.join(targetFolder, pmod.basename(src));
           try { fsmod.renameSync(src, dest); } catch (e) { log.warn('move error:', src, '->', dest, e); }
         }
-        // DBのuriを更新
-        const newUri = pmod.join(targetFolder, pmod.basename(video.uri));
-        library.videoDao.updateUri(id, newUri);
+      }
+      if (failed.length > 0) {
+        const shown = failed.slice(0, 5).join('\n');
+        const rest = failed.length > 5 ? `\nほか ${failed.length - 5} 件` : '';
+        throw new Error(`${failed.length} 件を移動できませんでした\n${shown}${rest}`);
       }
       return true;
     }
@@ -629,20 +658,21 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
 
   ipcMain.handle(IpcChannel.LIBRARY_FOLDER_DELETE, async (_e, folderPath: string) => {
     const fsmod = await import('node:fs');
-    // DB から該当フォルダ配下 (サブフォルダ含む) の動画を削除
-    const normFolder = folderPath.replace(/[/\\]+$/, '');
-    const videos = library.videoDao.listWithTags().filter((v) => {
-      const d = v.uri.replace(/[/\\][^/\\]+$/, '');
-      return d === normFolder || d.startsWith(normFolder + '/') || d.startsWith(normFolder + '\\');
-    });
-    for (const v of videos) {
-      library.videoDao.delete(v.id);
-    }
-    // フォルダごと削除
+    if (!isInsideDir(library.videoDir, folderPath)) throw new Error('ライブラリの外のフォルダは削除できません');
+    if (!fsmod.existsSync(library.videoDir)) throw new Error('動画の保存先を開けません。ドライブの接続を確認してください');
+    let failure: unknown = null;
     try {
       fsmod.rmSync(folderPath, { recursive: true, force: true });
     } catch (e) {
       log.warn('folder delete error:', e);
+      failure = e;
+    }
+    // 途中で失敗したときは、実際に消えた動画だけを一覧から外す
+    for (const v of library.videoDao.listWithTags()) {
+      if (isInsideDir(folderPath, v.uri) && !(failure && fsmod.existsSync(v.uri))) library.videoDao.delete(v.id);
+    }
+    if (failure) {
+      throw new Error('フォルダの一部を削除できませんでした。中のファイルを開いているアプリを閉じてから、もう一度試してください');
     }
     return true;
   });

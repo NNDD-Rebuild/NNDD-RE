@@ -25,6 +25,7 @@ import { LanLibraryPane } from './LanLibraryPane';
 import { LibraryToolbar } from './LibraryToolbar';
 import { LibraryGridView } from './LibraryGridView';
 import { LibraryTableView } from './LibraryTableView';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 /** 「ライブラリが空」の更新確認を、アプリ起動中に一度だけ出すための印 (本家の askAndRenewAtBootTime 相当) */
 let emptyLibraryPrompted = false;
@@ -221,7 +222,7 @@ export function LibraryView(): JSX.Element {
         remapSelectedFolder(folderSrc, dest);
         reload();
       } catch (err) {
-        setMoveError(err instanceof Error ? err.message : String(err));
+        setMoveError(toUserFriendlyErrorMessage(err));
       }
       return;
     }
@@ -236,7 +237,8 @@ export function LibraryView(): JSX.Element {
       setSelectedVideoIds(new Set());
       reload();
     } catch (err) {
-      setMoveError(err instanceof Error ? err.message : String(err));
+      setMoveError(toUserFriendlyErrorMessage(err));
+      reload(); // 一部だけ移動できていることがある
     } finally {
       setMoving(false);
     }
@@ -259,7 +261,13 @@ export function LibraryView(): JSX.Element {
       `「${v.videoName}」を削除します。\n動画本体・サムネ・コメント・ThumbInfo.xml も削除されます。\nよろしいですか？`
     );
     if (!ok) return;
-    await window.nndd.invoke(window.nndd.channels.LIBRARY_DELETE, v.id);
+    setMoveError(null);
+    try {
+      await window.nndd.invoke(window.nndd.channels.LIBRARY_DELETE, v.id);
+    } catch (err) {
+      setMoveError(toUserFriendlyErrorMessage(err));
+      return;
+    }
     setSelected(null);
     reload();
   };
@@ -351,7 +359,7 @@ export function LibraryView(): JSX.Element {
       remapSelectedFolder(folderPath, dest);
       reload();
     } catch (err) {
-      setMoveError(err instanceof Error ? err.message : String(err));
+      setMoveError(toUserFriendlyErrorMessage(err));
     }
   };
 
@@ -361,8 +369,13 @@ export function LibraryView(): JSX.Element {
       `フォルダ「${label}」を削除します。\n配下の動画ファイルもすべて削除されます。\nよろしいですか？`
     );
     if (!ok) return;
-    await window.nndd.invoke(IpcChannel.LIBRARY_FOLDER_DELETE, folderPath);
-    if (selectedFolder === folderPath) setSelectedFolder(null);
+    setMoveError(null);
+    try {
+      await window.nndd.invoke(IpcChannel.LIBRARY_FOLDER_DELETE, folderPath);
+      if (selectedFolder === folderPath) setSelectedFolder(null);
+    } catch (err) {
+      setMoveError(toUserFriendlyErrorMessage(err));
+    }
     reload();
   };
 
