@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import type { WatchPageInfo } from '@shared/types';
+import { decodeXmlEntities } from '@shared/utils/xmlEntities';
 import { createLogger } from '../../util/Logger';
 
 const log = createLogger('ThumbInfoXmlReader');
@@ -35,22 +36,14 @@ export class ThumbInfoXmlReader {
       // `\b` 単語境界で <tags> 等の prefix 一致を防ぐ
       const get = (tag: string): string => {
         const m = xml.match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
-        return m ? m[1].trim()
-          .replace(/&amp;/g, '&')
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&quot;/g, '"') : '';
+        return m ? decodeXmlEntities(m[1].trim()) : '';
       };
       const getAll = (tag: string): string[] => {
         const re = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'gi');
         const results: string[] = [];
         let m: RegExpExecArray | null;
         while ((m = re.exec(xml)) !== null) {
-          results.push(m[1].trim()
-            .replace(/&amp;/g, '&')
-            .replace(/&lt;/g, '<')
-            .replace(/&gt;/g, '>')
-            .replace(/&quot;/g, '"'));
+          results.push(decodeXmlEntities(m[1].trim()));
         }
         return results;
       };
