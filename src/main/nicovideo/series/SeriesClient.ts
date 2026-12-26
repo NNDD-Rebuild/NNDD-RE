@@ -44,7 +44,7 @@ function toThumb(t: NicoSeriesVideo['thumbnail']): string {
 }
 
 function mapItems(items: Array<{ video: NicoSeriesVideo }>): SeriesVideoItem[] {
-  return items.map((i) => ({
+  return items.filter((i) => i.video).map((i) => ({
     videoId: i.video.id,
     title: i.video.title,
     description: '',

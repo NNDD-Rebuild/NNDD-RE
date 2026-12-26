@@ -39,7 +39,7 @@ export class NicoHistoryClient {
     }
     const rawItems = res.data?.items ?? [];
     const fetchedAt = new Date();
-    const items = rawItems.map((i) => ({
+    const items = rawItems.filter((i) => i.video).map((i) => ({
       videoId: i.video.id,
       title: i.video.title,
       thumbnailUrl: i.video.thumbnail?.url ?? '',

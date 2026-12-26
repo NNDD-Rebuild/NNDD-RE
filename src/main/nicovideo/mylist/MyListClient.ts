@@ -62,7 +62,8 @@ export class MyListClient {
     const rawItems = res.data?.mylist?.items ?? res.data?.items ?? [];
     const total = res.data?.mylist?.totalItemCount ?? rawItems.length;
     log.verbose(`mylist ${mylistId} page=${page} items=${rawItems.length} total=${total}`);
-    let items = rawItems.map((i) => ({
+    // 視聴できなくなった動画 (video 欠落) は一覧に出せないので除く
+    let items = rawItems.filter((i) => i.video).map((i) => ({
       videoId: i.video.id,
       title: i.video.title,
       description: i.description ?? '',
