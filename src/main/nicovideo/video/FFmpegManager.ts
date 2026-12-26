@@ -49,7 +49,20 @@ export class FFmpegManager {
     fs.mkdirSync(opts.tempDir, { recursive: true });
     const videoCombined = path.join(opts.tempDir, '_video.mp4');
     const audioCombined = path.join(opts.tempDir, '_audio.mp4');
+    try {
+      await this.concatAndMux(opts, videoCombined, audioCombined);
+    } finally {
+      for (const f of [videoCombined, audioCombined]) {
+        await fs.promises.rm(f, { force: true }).catch((e) => log.warn('intermediate file cleanup failed:', e));
+      }
+    }
+  }
 
+  private static async concatAndMux(
+    opts: MergeSegmentsOptions,
+    videoCombined: string,
+    audioCombined: string
+  ): Promise<void> {
     // 1. 映像セグメント結合 (init + segments のバイナリ連結)
     await concatBinary(
       [opts.videoInitPath, ...opts.videoSegmentPaths],
@@ -68,6 +81,9 @@ export class FFmpegManager {
     const args = [
       '-y',
       '-loglevel', 'error',
+      // -loglevel error では経過が出ないので、進捗だけを標準出力に出させる
+      '-nostats',
+      '-progress', 'pipe:1',
       '-i', videoCombined,
       '-i', audioCombined,
       '-c:v', 'copy',
@@ -78,14 +94,6 @@ export class FFmpegManager {
       opts.outputPath
     ];
     await this.runFfmpeg(args, opts.signal, opts.onProgress);
-
-    // 中間ファイル削除
-    try {
-      fs.unlinkSync(videoCombined);
-      fs.unlinkSync(audioCombined);
-    } catch {
-      // ignore
-    }
   }
 
   /**
@@ -105,19 +113,25 @@ export class FFmpegManager {
     onProgress?: (currentMs: number, totalMs: number | null) => void
   ): Promise<void> {
     return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(new Error('ffmpeg aborted'));
+        return;
+      }
       const ffmpegPath = BinaryInstaller.findFfmpeg();
       log.verbose('spawn ffmpeg:', ffmpegPath, args.join(' '));
       const proc = spawn(ffmpegPath, args, {
-        stdio: ['ignore', 'pipe', 'pipe']
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true
       });
 
       let stderr = '';
       proc.stderr.on('data', (chunk: Buffer) => {
-        const text = chunk.toString('utf-8');
-        stderr += text;
-        // "time=00:01:23.45" を拾う
+        stderr += chunk.toString('utf-8');
+      });
+      proc.stdout.on('data', (chunk: Buffer) => {
+        // "out_time=00:01:23.450000" を拾う
         if (onProgress) {
-          const m = text.match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/);
+          const m = chunk.toString('utf-8').match(/out_time=(\d+):(\d+):(\d+(?:\.\d+)?)/);
           if (m) {
             const ms =
               Number(m[1]) * 3_600_000 +
