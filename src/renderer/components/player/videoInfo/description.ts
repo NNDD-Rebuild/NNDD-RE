@@ -30,52 +30,103 @@ export function openDescriptionUrl(url: string, openVideoLinkInPlayer: boolean):
   }
 }
 
-const LINK_CLASS = 'style="color:#e94e1b;text-decoration:underline;cursor:pointer;pointer-events:auto"';
+const LINK_STYLE = 'color:#e94e1b;text-decoration:underline;cursor:pointer;pointer-events:auto';
 
+/** そのまま残すタグ。ここに無いタグは外し、中身だけ残す */
+const ALLOWED_TAGS = new Set([
+  'B', 'BIG', 'BLOCKQUOTE', 'BR', 'CENTER', 'DIV', 'EM', 'FONT', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'I', 'IMG',
+  'LI', 'OL', 'P', 'PRE', 'S', 'SMALL', 'SPAN', 'STRIKE', 'STRONG', 'SUB', 'SUP', 'TABLE', 'TBODY', 'TD', 'TH', 'THEAD',
+  'TR', 'U', 'UL'
+]);
+/** 中身ごと捨てるタグ */
+const DROPPED_TAGS = new Set([
+  'EMBED', 'IFRAME', 'MATH', 'NOSCRIPT', 'OBJECT', 'SCRIPT', 'SELECT', 'STYLE', 'SVG', 'TEMPLATE', 'TEXTAREA', 'TITLE'
+]);
+/** 残す属性 (全タグ共通)。URL を持つ属性と style は別に扱う */
+const ALLOWED_ATTRS = ['align', 'alt', 'color', 'colspan', 'height', 'rowspan', 'size', 'width'];
+/** 残す style。位置を指定できるもの (position 等) は、画面のほかの部分に重ねられるので残さない */
+const ALLOWED_STYLES = ['background-color', 'color', 'font-size', 'font-style', 'font-weight', 'text-align', 'text-decoration'];
+
+/** 説明文のリンク先。http(s) 以外は null。`//` や `/watch/…` の形はニコニコの URL として補う */
+function safeUrl(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url.trim(), NicoApi.WWW_BASE);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** リンク。href は付けず data-url に入れる (クリックは descriptionLinkUrl で拾う) */
+function createLink(doc: Document, url: string): HTMLElement {
+  const a = doc.createElement('a');
+  a.setAttribute('data-url', url);
+  a.setAttribute('style', LINK_STYLE);
+  return a;
+}
+
+/** 文字の中の URL・動画ID (sm/nm/so/ss)・mylist/数字 をリンクにして追加する */
+function appendLinkified(doc: Document, text: string, out: Node): void {
+  const re = /(https?:\/\/[a-zA-Z0-9\-._~:/?#[\]@!$&'()*+,;=%]+)|\b((?:sm|nm|so|ss)\d+)\b|\bmylist\/(\d+)\b/g;
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    const url = safeUrl(m[1] ?? (m[2] ? `${NicoApi.WATCH_PAGE}${m[2]}` : `${NicoApi.MYLIST_PAGE}${m[3]}`));
+    if (!url) continue;
+    out.appendChild(doc.createTextNode(text.slice(last, m.index)));
+    const a = createLink(doc, url);
+    a.textContent = m[0];
+    out.appendChild(a);
+    last = m.index + m[0].length;
+  }
+  out.appendChild(doc.createTextNode(text.slice(last)));
+}
+
+/** src の子を、許可したものだけ out へ写す */
+function copyAllowed(doc: Document, src: Node, out: Node, inLink: boolean): void {
+  for (const node of src.childNodes) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.textContent ?? '';
+      if (inLink) out.appendChild(doc.createTextNode(text));
+      else appendLinkified(doc, text, out);
+      continue;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    const el = node as HTMLElement;
+    const tag = el.tagName.toUpperCase();
+    if (DROPPED_TAGS.has(tag)) continue;
+    const url = tag === 'A' && !inLink ? safeUrl(el.getAttribute('href')) : null;
+    if (url) {
+      const a = createLink(doc, url);
+      copyAllowed(doc, el, a, true);
+      out.appendChild(a);
+      continue;
+    }
+    const imgSrc = tag === 'IMG' ? safeUrl(el.getAttribute('src')) : null;
+    if (!ALLOWED_TAGS.has(tag) || (tag === 'IMG' && !imgSrc)) {
+      copyAllowed(doc, el, out, inLink);
+      continue;
+    }
+    const copy = doc.createElement(tag);
+    if (imgSrc) copy.setAttribute('src', imgSrc);
+    for (const name of ALLOWED_ATTRS) {
+      const value = el.getAttribute(name);
+      if (value !== null) copy.setAttribute(name, value);
+    }
+    for (const name of ALLOWED_STYLES) {
+      const value = el.style.getPropertyValue(name);
+      if (value) copy.style.setProperty(name, value);
+    }
+    copyAllowed(doc, el, copy, inLink);
+    out.appendChild(copy);
+  }
+}
+
+/** 説明文の HTML を、許可したタグと属性だけに組み直す。リンクは押しても画面が移動しない形にする */
 export function sanitizeDescription(html: string): string {
-  // 1. 危険タグ除去
-  let s = html
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
-    .replace(/on\w+\s*=\s*"[^"]*"/gi, '')
-    .replace(/on\w+\s*=\s*'[^']*'/gi, '');
-
-  // 2. <a href="https://..."> → <a data-url="..."> (デフォルトナビゲーション無効化)
-  s = s.replace(
-    /<a\s([^>]*?)href="(https?:\/\/[^"]+)"([^>]*)>/gi,
-    (_m, pre, url, post) =>
-      `<a ${pre}data-url="${url}" ${post} ${LINK_CLASS}>`
-  );
-
-  // 3. 既存の <a>...</a> をプレースホルダーに退避
-  //    → アンカー内部で sm/mylist を二重リンク化しないため
-  const anchors: string[] = [];
-  s = s.replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, (match) => {
-    anchors.push(match);
-    return `\x00A${anchors.length - 1}\x00`;
-  });
-
-  // 4. プレーンテキストの https:// URL をリンク化 (ASCII文字のみ)
-  s = s.replace(
-    /(?<![="])((https?:\/\/[a-zA-Z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+))/g,
-    `<a data-url="$1" ${LINK_CLASS}>$1</a>`
-  );
-
-  // 5. sm/nm/so/ss で始まる動画 ID をリンク化
-  s = s.replace(
-    /\b((?:sm|nm|so|ss)\d+)\b/g,
-    `<a data-url="${NicoApi.WATCH_PAGE}$1" ${LINK_CLASS}>$1</a>`
-  );
-
-  // 6. mylist/数字 をマイリストリンクに変換
-  s = s.replace(
-    /\b(mylist\/(\d+))\b/g,
-    `<a data-url="${NicoApi.MYLIST_PAGE}$2" ${LINK_CLASS}>$1</a>`
-  );
-
-  // 7. プレースホルダーを元のアンカーに戻す
-  s = s.replace(/\x00A(\d+)\x00/g, (_, i) => anchors[Number(i)]);
-
-  return s;
+  // DOMParser の文書では、スクリプトも画像の読み込みも動かない
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const out = doc.createElement('div');
+  copyAllowed(doc, doc.body, out, false);
+  return out.innerHTML;
 }

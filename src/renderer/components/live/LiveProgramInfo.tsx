@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { LiveCommentLock, LiveProgramInfo as LiveProgramInfoData, LiveStatistics } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { liveWatchUrl } from '@shared/utils/nicoUrl';
@@ -27,6 +27,10 @@ export function LiveProgramInfo({
 }): JSX.Element {
   const [openVideoLinkInPlayer] = useConfig<boolean>('player.openVideoLinkInPlayer', false);
   const [ownerCtxMenu, setOwnerCtxMenu] = useState<{ x: number; y: number } | null>(null);
+
+  // 経過時間の表示で毎秒描画し直すので、説明文は変わったときだけ組み直す
+  const description = program?.description ?? '';
+  const descriptionHtml = useMemo(() => sanitizeDescription(description), [description]);
 
   if (!program) {
     return <div className="p-4 text-nndd-subtext text-sm">番組情報を読み込み中…</div>;
@@ -154,7 +158,7 @@ export function LiveProgramInfo({
           {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- 説明文内リンクのクリックを委譲で拾うためのハンドラで、リンク自体はキーボード操作可能 */}
           <div
             className="text-sm leading-relaxed break-words whitespace-pre-wrap"
-            dangerouslySetInnerHTML={{ __html: sanitizeDescription(program.description) }}
+            dangerouslySetInnerHTML={{ __html: descriptionHtml }}
             onClick={handleDescClick}
           />
         </div>

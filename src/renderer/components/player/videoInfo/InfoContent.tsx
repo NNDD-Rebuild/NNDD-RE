@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useConfig } from '@renderer/hooks/useConfig';
 import type { WatchPageInfo } from '@shared/types';
 import { IpcChannel } from '@shared/types';
@@ -16,6 +16,9 @@ interface CopyMenu {
 export function InfoContent({ watch, ichibaHtmlPath }: { watch: WatchPageInfo | null; ichibaHtmlPath?: string }): JSX.Element {
   const [openVideoLinkInPlayer] = useConfig<boolean>('player.openVideoLinkInPlayer', false);
   const [ctxMenu, setCtxMenu] = useState<CopyMenu | null>(null);
+
+  const description = watch?.description ?? '';
+  const descriptionHtml = useMemo(() => sanitizeDescription(description), [description]);
 
   if (!watch) {
     return (
@@ -160,7 +163,7 @@ export function InfoContent({ watch, ichibaHtmlPath }: { watch: WatchPageInfo | 
         <div
           className="text-sm leading-relaxed break-words whitespace-pre-wrap"
           dangerouslySetInnerHTML={{
-            __html: sanitizeDescription(watch.description)
+            __html: descriptionHtml
           }}
           onClick={handleDescClick}
           onContextMenu={(e) => {
