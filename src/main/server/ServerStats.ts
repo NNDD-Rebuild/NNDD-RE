@@ -130,7 +130,7 @@ export function detectTailscaleIps(): string[] {
  *  - lan: 各NICのIPv4 (複数NICなら仮想アダプタを後ろ、家庭内LANらしいアドレスを前。先頭が本命)
  */
 export function getAccessUrls(port: number, mode: HttpBindMode): string[] {
-  // tailscale-node は待受が 127.0.0.1。公開URLは NnddHttpServer が Exposure から取得する
+  // tailscale-node の公開URLは NnddHttpServer が Exposure から取得するので、ここではループバックだけ返す
   if (mode === 'loopback' || mode === 'tailscale-node') return [`http://127.0.0.1:${port}/library`];
   const found: { ip: string; virtual: boolean }[] = [];
   for (const [name, nets] of Object.entries(os.networkInterfaces())) {
