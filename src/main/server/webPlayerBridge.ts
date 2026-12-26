@@ -1,5 +1,4 @@
 import type { Express, Request, Response } from 'express';
-import path from 'node:path';
 import fs from 'node:fs';
 import { IpcChannel } from '@shared/types';
 import { extractVideoIdFromPath } from '@shared/utils/videoId';

@@ -12,7 +12,6 @@ import { HistoryView } from './components/history/HistoryView';
 import { StatsView } from './components/stats/StatsView';
 import { SettingsView } from './components/settings/SettingsView';
 import { LoginArea } from './components/common/LoginArea';
-import { StatusBar } from './components/common/StatusBar';
 import { MaintenanceBanner } from './components/common/MaintenanceBanner';
 import { OpenVideoDialog } from './components/common/OpenVideoDialog';
 import { HonkeMigrationPromptDialog } from './components/import/HonkeMigrationPromptDialog';
@@ -225,7 +224,6 @@ export default function App(): JSX.Element {
           </div>
         ))}
       </div>
-      <StatusBar />
       {openVideoDialog && <OpenVideoDialog onClose={() => setOpenVideoDialog(false)} />}
       {consentDialog && <TelemetryConsentDialog onDone={() => setConsentDialog(false)} />}
       {!consentDialog && honkePromptNeeded && (

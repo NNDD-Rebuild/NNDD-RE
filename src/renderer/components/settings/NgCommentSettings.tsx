@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import type { NgListItem, NgListItemTypeValue } from '@shared/types';
 import { IpcChannel, NgListItemType } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';

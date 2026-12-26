@@ -123,7 +123,7 @@ src/
 │   │   ├── lan/               (未使用の初期プロトタイプ、実運用は library/ 側)
 │   │   ├── settings/          設定 (12サブタブ、githubSync/ サブフォルダ含む)
 │   │   ├── player/            VideoPlayer / CommentOverlay / CommentRenderer / CommentList / NgListDialog
-│   │   └── common/            VideoCard / TitleBar / StatusBar / LoginArea / ContinuousPlayButton
+│   │   └── common/            VideoCard / LoginArea / ContinuousPlayButton
 │   ├── LivePlayerApp.tsx      生放送プレイヤーウィンドウ
 │   ├── LiveCommentApp.tsx     生放送コメントウィンドウ
 │   ├── hooks/                 useConfig, useKeyboardShortcuts, player/ live/ など

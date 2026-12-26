@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { measureVisibleElement, observeVisibleElementRect } from './virtualizerOptions';
 

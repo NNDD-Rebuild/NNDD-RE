@@ -553,8 +553,6 @@ window.nndd.on(
 #### common
 
 - **`VideoCard.tsx`**: 動画カード (DL済みバッジ・再生ボタン)
-- **`TitleBar.tsx`**: ウィンドウタイトルバー
-- **`StatusBar.tsx`**: 下部ステータスバー
 - **`LoginModal.tsx`**: ログイン モーダル
 - **`LoginArea.tsx`**: ログイン状態表示エリア
 - **`VirtualizedItemList.tsx`**: 仮想スクロールの一覧 (`@tanstack/react-virtual`)。タブを隠したときの 0x0 通知を無視する設定は `virtualizerOptions.ts` にあり、`useVirtualizer` を直接使うときも指定する

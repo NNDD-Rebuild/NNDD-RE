@@ -132,7 +132,6 @@ export class CommentRenderer {
   private comments: NNDDREComment[] = [];
   private config: CommentRenderConfig = { ...DEFAULT_RENDER_CONFIG };
   private rafId: number | null = null;
-  private lastVpos = -1;
   private lastW = 0;
   private lastH = 0;
   /** devicePixelRatio 適用後の実際の canvas 描画バッファサイズ (物理px) */
@@ -392,7 +391,6 @@ export class CommentRenderer {
     this.nc?.destroy();
     this.nc = null;
     this.video = null;
-    this.lastVpos = -1;
     this.clearCanvas();
     this.clearMarks();
   }
@@ -402,7 +400,6 @@ export class CommentRenderer {
     if (this.video && this.nc) {
       const vpos = this.currentVpos(this.video);
       this.nc.drawCanvas(vpos, true);
-      this.lastVpos = vpos;
       this.drawMarks(vpos);
     }
   }
@@ -439,7 +436,6 @@ export class CommentRenderer {
   private rebuildEngine(): void {
     this.nc?.destroy();
     this.nc = null;
-    this.lastVpos = -1;
 
     if (!this.config.enabled) {
       // destroy() 済みの canvas は GL コンテキストがロスト状態で白く残るため、
@@ -581,7 +577,6 @@ export class CommentRenderer {
     const t0 = performance.now();
     const vpos = this.currentVpos(this.video);
     this.nc.drawCanvas(vpos);
-    this.lastVpos = vpos;
     this.drawMarks(vpos);
     const ms = performance.now() - t0;
     this.tickStat.sumMs += ms;
