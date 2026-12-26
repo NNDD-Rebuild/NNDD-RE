@@ -673,6 +673,15 @@ export default function PlayerApp(): JSX.Element {
     }
   };
 
+  /** コメントを取り直したあと、開いたときと同じ形 (投稿者コメント・投稿者フィルター・今コメ) で読み直す */
+  const reloadLocalComments = async (files: InitParams['localFiles']): Promise<void> => {
+    const seq = initSeqRef.current;
+    const vid = playInfoRef.current?.videoId;
+    const cs = await readLocalComments(files, !!vid && isSavedLiveId(vid));
+    if (!cs || seq !== initSeqRef.current) return;
+    setComments(cs);
+  };
+
   /** コメント投稿に使う動画情報。ストリーミングは watch、ライブラリ以外から開いた DL 済み動画はオンライン側の情報 */
   const postWatch = isLocal ? localPostWatch : watch;
   const canPostComment = !!postWatch && postWatch.commentThreads.length > 0;
@@ -1159,6 +1168,7 @@ export default function PlayerApp(): JSX.Element {
             onAddNg={addNg}
             onRemoveNg={removeNg}
             onCommentsUpdated={(cs) => setComments(cs.map(ensureCommandResolved))}
+            onReloadLocalComments={reloadLocalComments}
             onPastCommentsLoaded={(cs) => setPastComments(cs)}
             onPastCommentTabActive={(active) => setShowPastComments(active)}
             autoNextSeries={autoNextSeries}

@@ -5,6 +5,7 @@ import type { NowCommentId } from '@shared/utils/nowComment';
 import { getConfigStore } from '../../config/ConfigStore';
 import { WatchInfoHandler, CommentClient, CommentXmlReader, CommentDiffUpdater, NicoContext } from '../../nicovideo';
 import { mergeNgWithServer, pullNgFromServer, pushNgAdd, pushNgRemove } from '../../nicovideo/ng/NgServerSync';
+import { PlayerManager } from '../../player/PlayerManager';
 import { CommentWindowManager } from '../../player/CommentWindowManager';
 import { AccountManager } from '../../nicovideo/auth/AccountManager';
 import { createLogger } from '../../util/Logger';
@@ -189,9 +190,11 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
     IpcChannel.PAST_COMMENT_REFETCH,
     async (_e, videoId: string, xmlPath: string) => {
       const watch = await WatchInfoHandler.fetchWatchInfoRaw(videoId, true);
-      return CommentDiffUpdater.update(watch, CommentDiffUpdater.pathsFromCommentXml(xmlPath), {
+      const result = await CommentDiffUpdater.update(watch, CommentDiffUpdater.pathsFromCommentXml(xmlPath), {
         refreshWatch: () => WatchInfoHandler.fetchWatchInfoRaw(videoId, true)
       });
+      // 取得で新しくできたファイル (投稿者コメント・今コメ一覧) も含めて、読み直しに使うファイルを返す
+      return { ...result, files: PlayerManager.get().resolveLocalFiles(xmlPath) };
     }
   );
 

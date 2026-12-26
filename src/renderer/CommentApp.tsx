@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { NNDDREComment } from '@shared/types';
+import type { NNDDREComment, PlayerLocalFiles } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { CommentList } from './components/player/CommentList';
 import { isSavedLiveId } from '@shared/utils/liveId';
+import { readLocalComments } from './hooks/player/playerUtils';
 import { ensureCommandResolved } from './util/commentCommands';
 import { useNgList } from './hooks/player/useNgList';
 
@@ -135,21 +136,16 @@ export default function CommentApp(): JSX.Element {
 
   const handleRefetch = useCallback(async (): Promise<string | undefined> => {
     if (!videoId || !localXmlPath) return;
+    const seq = videoSeqRef.current;
     // 差分取得 + 今コメ更新
-    const result = await window.nndd.invoke<{ added: number; incomplete: boolean }>(
+    const result = await window.nndd.invoke<{ added: number; incomplete: boolean; files: PlayerLocalFiles }>(
       IpcChannel.PAST_COMMENT_REFETCH,
       videoId,
       localXmlPath
     );
-    // 今ログ (最近 1000 件) を更新
-    const cs = await window.nndd.invoke<NNDDREComment[]>(
-      IpcChannel.COMMENT_READ_LOCAL,
-      localXmlPath
-    );
-    const byNo = [...cs].sort((a, b) => b.no - a.no);
-    // 生放送は全件出す
-    const recent = (isSavedLiveId(videoId) ? byNo : byNo.slice(0, 1000)).sort((a, b) => a.vposMs - b.vposMs);
-    setComments(recent.map(ensureCommandResolved));
+    // 動画を開いたときと同じ形で読み直す。取得中に別の動画へ切り替わっていたら書き換えない
+    const cs = await readLocalComments(result.files, isSavedLiveId(videoId));
+    if (cs && seq === videoSeqRef.current) setComments(cs);
     return `+${result.added} 件追加${result.incomplete ? ' (途中で切れました。もう一度実行すると続きを取得します)' : ''}`;
   }, [videoId, localXmlPath]);
 

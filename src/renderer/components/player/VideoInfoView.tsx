@@ -1,6 +1,6 @@
 ﻿import { useState, useEffect, useCallback, useRef } from 'react';
 import { useConfig } from '@renderer/hooks/useConfig';
-import type { WatchPageInfo, NNDDREComment, NgListItem, MyListItem } from '@shared/types';
+import type { WatchPageInfo, NNDDREComment, NgListItem, MyListItem, PlayerLocalFiles } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { CommentList } from './CommentList';
 import { ensureCommandResolved } from '../../util/commentCommands';
@@ -32,6 +32,8 @@ interface Props {
   showCommentTab?: boolean;
   /** コメント更新コールバック (再取得後に親の state を更新) */
   onCommentsUpdated?: (cs: NNDDREComment[]) => void;
+  /** ローカルのコメントを読み直す (再取得のあと、親が state を更新する) */
+  onReloadLocalComments?: (files: PlayerLocalFiles) => Promise<void>;
   /** 過去コメント取得完了コールバック */
   onPastCommentsLoaded?: (cs: NNDDREComment[]) => void;
   /** 過去コメントタブのアクティブ状態変更コールバック */
@@ -77,6 +79,7 @@ export function VideoInfoView({
   ichibaHtmlPath,
   showCommentTab = true,
   onCommentsUpdated,
+  onReloadLocalComments,
   onPastCommentsLoaded,
   onPastCommentTabActive,
   autoNextSeries = false,
@@ -207,25 +210,21 @@ export function VideoInfoView({
     [video]
   );
 
+  const videoSeqRef = useRef(videoSeq);
+  videoSeqRef.current = videoSeq;
+
   const handleRefetchComments = useCallback(async (): Promise<string | undefined> => {
     if (!videoId) return;
+    const seq = videoSeqRef.current;
     if (localCommentXmlPath) {
       // ローカル再生: 差分取得 + 今コメ更新 → XML 再読み込み
-      const result = await window.nndd.invoke<{ added: number; incomplete: boolean }>(
+      const result = await window.nndd.invoke<{ added: number; incomplete: boolean; files: PlayerLocalFiles }>(
         IpcChannel.PAST_COMMENT_REFETCH,
         videoId,
         localCommentXmlPath
       );
-      const cs = await window.nndd.invoke<NNDDREComment[]>(
-        IpcChannel.COMMENT_READ_LOCAL,
-        localCommentXmlPath
-      );
-      // 最近 1000 件に絞って今ログ更新
-      const recent = [...cs]
-        .sort((a, b) => b.no - a.no)
-        .slice(0, 1000)
-        .sort((a, b) => a.vposMs - b.vposMs);
-      onCommentsUpdated?.(recent.map(ensureCommandResolved));
+      // 取得している間に別の動画へ切り替わっていたら、その動画のコメントを書き換えない
+      if (seq === videoSeqRef.current) await onReloadLocalComments?.(result.files);
       return `+${result.added} 件追加${result.incomplete ? ' (途中で切れました。もう一度実行すると続きを取得します)' : ''}`;
     } else {
       // ストリーミング再生: 通常のコメント再取得
@@ -233,10 +232,10 @@ export function VideoInfoView({
         IpcChannel.VIDEO_GET_COMMENTS,
         videoId
       );
-      onCommentsUpdated?.(cs);
+      if (seq === videoSeqRef.current) onCommentsUpdated?.(cs);
       return undefined;
     }
-  }, [videoId, localCommentXmlPath, onCommentsUpdated]);
+  }, [videoId, localCommentXmlPath, onCommentsUpdated, onReloadLocalComments]);
 
   /** 選択日時を Unix 秒に変換 */
   const getWhenUnixSec = useCallback((): number => {
