@@ -286,11 +286,14 @@ async function buildFeedFromFollowings(
   const hasNext = deduped.length > limit;
   const lastItem = items[items.length - 1];
   const nextCursor = lastItem?.registeredAt instanceof Date
-    ? lastItem.registeredAt.toISOString()
+    ? DATE_CURSOR_PREFIX + lastItem.registeredAt.toISOString()
     : null;
 
   return { items, hasNext, nextCursor };
 }
+
+/** フォールバック実装のカーソル (日時) の印。feed API のカーソルは中身が不明な文字列なので、形では見分けない */
+const DATE_CURSOR_PREFIX = 'date:';
 
 export class FollowFeedClient {
 
@@ -312,16 +315,20 @@ export class FollowFeedClient {
       const hasNext = pageNum * limit < totalCount;
       return { items: videos, hasNext, nextCursor: null, totalCount };
     }
-    const cursor = untilId && !untilId.includes('T') ? untilId : undefined;
+    // フォールバックで取った一覧の続きは、フォールバックで取る
+    if (untilId?.startsWith(DATE_CURSOR_PREFIX)) {
+      return buildFeedFromFollowings(limit, untilId.slice(DATE_CURSOR_PREFIX.length));
+    }
 
     // 優先: api.feed.nicovideo.jp
-    const feedResult = await tryFeedApi(limit, cursor);
+    const feedResult = await tryFeedApi(limit, untilId);
     if (feedResult) return feedResult;
+    // feed API のカーソルはフォールバックでは使えない。先頭のページを返して続きに見せない
+    if (untilId) throw new Error('フォロー新着の続きを取得できませんでした。時間を置いて再度お試しください');
 
     // フォールバック: フォローユーザー個別取得
     log.warn('feed API 失敗、フォールバック実装を使用');
-    const beforeDateISO = untilId && untilId.includes('T') ? untilId : undefined;
-    return buildFeedFromFollowings(limit, beforeDateISO);
+    return buildFeedFromFollowings(limit);
   }
 
   static async probeEndpoints(): Promise<ProbeResult[]> {
