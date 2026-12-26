@@ -52,9 +52,11 @@ jobs:
           fi
       - name: update pin
         if: steps.latest.outputs.changed == 'true'
+        env:
+          LATEST: ${{ steps.latest.outputs.latest }}
         run: |
           npm ci --ignore-scripts
-          node scripts/update-sidecar-pin.mjs "${{ steps.latest.outputs.latest }}"
+          node scripts/update-sidecar-pin.mjs "${LATEST}"
       - name: checkout sidecar source
         if: steps.latest.outputs.changed == 'true'
         uses: actions/checkout@v4
@@ -69,7 +71,9 @@ jobs:
           go-version-file: ${{ steps.latest.outputs.go == '' && 'sidecar-src/go.mod' || '' }}
       - name: verify reproducible build
         if: steps.latest.outputs.changed == 'true'
-        run: node scripts/verify-sidecar-repro.mjs sidecar-src "${{ steps.latest.outputs.latest }}"
+        env:
+          LATEST: ${{ steps.latest.outputs.latest }}
+        run: node scripts/verify-sidecar-repro.mjs sidecar-src "${LATEST}"
       - name: typecheck
         if: steps.latest.outputs.changed == 'true'
         run: |
