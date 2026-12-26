@@ -76,6 +76,8 @@ export class UpdateManager {
       autoUpdater.allowPrerelease = false;
       autoUpdater.channel = 'latest';
     }
+    // channel を代入すると allowDowngrade が true になり、ベータ版の利用中に古い安定版への「更新」が出てしまう
+    autoUpdater.allowDowngrade = false;
   }
 
   async check(): Promise<unknown> {
