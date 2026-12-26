@@ -255,6 +255,8 @@ export function VideoController({
     const alreadyConnected = connectedVideoRef.current === video;
     if (!volumeNormalize && !alreadyConnected) return;
     if (!alreadyConnected) {
+      sourceNodeRef.current?.disconnect();
+      compressorRef.current?.disconnect();
       try {
         const ctx = audioCtxRef.current ?? new AudioContext();
         audioCtxRef.current = ctx;
@@ -287,6 +289,21 @@ export function VideoController({
       source.connect(ctx.destination);
     }
   }, [video, volumeNormalize]);
+
+  // 使い終わった AudioContext を閉じる。StrictMode の付け直しや、video 要素だけが残る場合に閉じると、
+  // 同じ要素には二度とつなげず無音になるため、少し待って本当に外れたことを確かめる
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      setTimeout(() => {
+        if (mountedRef.current || connectedVideoRef.current?.isConnected) return;
+        void audioCtxRef.current?.close().catch(() => undefined);
+        audioCtxRef.current = null;
+      }, 0);
+    };
+  }, []);
 
   // プレビュー用の非表示video: シーク完了/フレームロードごとにcanvasへ描画
   useEffect(() => {
