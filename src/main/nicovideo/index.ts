@@ -21,7 +21,6 @@ export type {
   VideoDownloadOptions,
   VideoDownloadPhase
 } from './video/VideoDownloader';
-export { StreamJsonWriter } from './video/StreamJsonWriter';
 export { LocalFileHandler, LocalFileNaming } from './video/LocalFileHandler';
 export { CommentClient } from './comment/CommentClient';
 export { CommentCommandParser } from './comment/CommentCommandParser';

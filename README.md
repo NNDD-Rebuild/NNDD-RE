@@ -120,7 +120,6 @@ src/
 │   │   ├── live/              生放送 (一覧/視聴/コメント)
 │   │   ├── stats/             統計
 │   │   ├── telemetry/         利用統計の確認ダイアログ
-│   │   ├── lan/               (未使用の初期プロトタイプ、実運用は library/ 側)
 │   │   ├── settings/          設定 (12サブタブ、githubSync/ サブフォルダ含む)
 │   │   ├── player/            VideoPlayer / CommentOverlay / CommentRenderer / CommentList / NgListDialog
 │   │   └── common/            VideoCard / LoginArea / ContinuousPlayButton

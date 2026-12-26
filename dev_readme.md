@@ -204,7 +204,6 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - **サーバー側**: `NnddHttpServer.ts` が `POST /NNDDServer` で本家NNDD互換のXML API (`GET_VIDEO_ID_LIST` 等) を提供 (`httpServer` 設定で有効化)
 - **クライアント側**: `src/main/server/LanLibraryClient.ts` が同じXMLプロトコルで他インスタンスに接続 (`remoteNndd` 設定を使用)
 - UI は `src/renderer/components/library/LibraryView.tsx` のサイドバーにある「LANライブラリ」(`LAN_FOLDER` を選択した状態) で、本体は `LanLibraryPane.tsx`、取得は `hooks/library/useLanLibrary.ts`。IPCチャンネルは `LAN_STATUS` / `LAN_LIBRARY_LIST` / `LAN_VIDEO_STREAM`
-- **注意**: `src/renderer/components/lan/LanLibraryView.tsx` は同機能の初期プロトタイプで、コードベースのどこからも参照されていない孤立コンポーネント（未使用、技術的負債）。実運用は上記の `LibraryView.tsx` + `LanLibraryPane.tsx` なので、新規開発時に誤って `LanLibraryView.tsx` を編集しないよう注意
 
 ### ニコニコ生放送 (`src/main/nicovideo/live/`)
 
@@ -559,7 +558,6 @@ window.nndd.on(
 - **`OpenVideoDialog.tsx`** / **`MaintenanceBanner.tsx`** / **`ErrorNotice.tsx`**: 動画ID・URL・ローカルファイルを開くダイアログ / メンテナンス告知 / エラー表示
 - **`AddToPlaylistMenuItem.tsx`**: プレイリスト追加メニュー項目
 - **`ContinuousPlayButton.tsx`**: 連続再生ボタン
-- **`Placeholder.tsx`**: 空状態プレースホルダー
 
 #### player
 

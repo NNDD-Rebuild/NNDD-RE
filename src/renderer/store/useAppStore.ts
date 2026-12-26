@@ -42,9 +42,6 @@ interface AppState {
   accounts: AccountsState;
   setAccounts: (s: AccountsState) => void;
 
-  statusMessage: string;
-  setStatusMessage: (s: string) => void;
-
   /** プレイヤーからマイリストタブを開く際のID。MyListViewが処理後 null にクリア */
   pendingMylistId: string | null;
   setPendingMylistId: (id: string | null) => void;
@@ -109,8 +106,6 @@ export const useAppStore = create<AppState>((set) => ({
 
   accounts: { accounts: [], activeId: null },
   setAccounts: (s) => set({ accounts: s }),
-  statusMessage: '',
-  setStatusMessage: (s) => set({ statusMessage: s }),
   pendingMylistId: null,
   setPendingMylistId: (id) => set({ pendingMylistId: id }),
   importRevision: 0,

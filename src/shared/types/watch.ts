@@ -196,23 +196,3 @@ export interface HlsKeyInfo {
   /** IV (16進文字列) */
   iv: string;
 }
-
-/**
- * バリアント分のメタデータ (stream.json)
- */
-export interface VariantStreamData {
-  resolution: number;
-  bandwidth: number;
-  videoKey: string;
-  audioKey: string;
-  videoIV: string;
-  audioIV: string;
-  videoMapFileName: string;
-  audioMapFileName: string;
-  videoSegments: { fileName: string; duration: string }[];
-  audioSegments: { fileName: string; duration: string }[];
-}
-
-export interface StreamJson {
-  streams: VariantStreamData[];
-}
