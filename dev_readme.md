@@ -271,7 +271,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 
 - **アンケート** (`enquete`): 映像の左下に表示 (`LiveOverlays.tsx` の `EnqueteOverlay`)。投票中は選択肢、結果は得票率のバー。左下のパネルから投票できる (視聴 WebSocket へ `{type:"answerEnquete",data:{answer:選択肢の0始まりindex}}` を送る。サーバーからの応答は無い)。開始と結果はお知らせタブにも残る
 - **コメント表示レイアウト** (`comment_mode`): `splitTop` はコメントを映像の上半分だけに流す、`background` はコメントを薄く (不透明度 0.4) 表示する。コメント描画領域 (`overlayRef`) のスタイルを切り替えるだけで、描画エンジンは ResizeObserver で追従する
-- **コメント投稿制限** (`comment_lock`): 制限中は映像の右下に表示し、番組情報タブにも出す。コメント投稿の UI はまだ無いので状態の表示のみ
+- **コメント投稿制限** (`comment_lock`): 制限中は映像の右下に表示し、番組情報タブにも出す (状態の表示のみ。投稿できるかはサーバーが判定する)
 - **タグ更新** (`tag_updated`): 番組情報のタグを差し替える
 - **放送者の NG (SSNG)** (`ssng_updated`): ユーザー・ワード・コマンドの追加と削除。削除は id しか届かないので id をキーに renderer のメモリだけで持ち、番組ごとの一時的なものとして扱う (保存しない)。ユーザー自身の NG リストに足して、画面の描画とコメントリスト (浮動ウィンドウ含む) に適用する
 - **終了予定** (視聴 WebSocket の `schedule`): 番組情報タブに終了予定時刻と残り時間を出し、延長で値が変わったら追従する

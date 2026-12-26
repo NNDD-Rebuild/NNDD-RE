@@ -484,8 +484,6 @@ export class LiveSession {
 
   private onWsMessage(msg: WsMessage): void {
     const d = msg.data ?? {};
-    if (msg.type !== 'ping' && msg.type !== 'statistics') {
-    }
     switch (msg.type) {
       case 'ping':
         this.send({ type: 'pong' });

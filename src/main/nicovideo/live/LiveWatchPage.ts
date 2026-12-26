@@ -53,10 +53,10 @@ export function parseEmbeddedData(html: string): Record<string, any> | null {
   return m ? (JSON.parse(decodeHtmlEntities(m[1])) as Record<string, any>) : null;
 }
 
-/** URL・番組ID文字列から lv/co/ch ID を取り出す。取れなければ null */
+/** URL・番組ID文字列から lv/co/ch ID を取り出す (小文字にそろえる)。取れなければ null */
 export function normalizeLiveId(input: string): string | null {
-  const m = input.trim().match(/\b(lv\d+|co\d+|ch\d+)\b/);
-  return m ? m[1] : null;
+  const m = input.trim().match(/\b(lv\d+|co\d+|ch\d+)\b/i);
+  return m ? m[1].toLowerCase() : null;
 }
 
 /** embedded-data の program.supplier → LiveSupplier */
@@ -268,7 +268,7 @@ export async function reserveTimeshift(programId: string): Promise<void> {
 
 /** タイムシフトの予約を解除する (複数指定可) */
 export async function cancelTimeshiftReservations(programIds: string[]): Promise<void> {
-  const ids = programIds.filter((id) => /^lv\d+$/.test(id));
+  const ids = programIds.map((id) => id.toLowerCase()).filter((id) => /^lv\d+$/.test(id));
   if (ids.length === 0) throw new Error('解除する番組IDが指定されていません');
   const url = NicoEndpoint.liveTimeshiftReservations(ids);
   const headers = { 'X-Frontend-Id': NicoHeaders.LIVE_FRONTEND_ID, Origin: LIVE_ORIGIN, Referer: `${LIVE_ORIGIN}/` };

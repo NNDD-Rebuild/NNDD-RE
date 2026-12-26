@@ -9,7 +9,7 @@ const log = createLogger('LivePoc');
  *
  * watchページ解析 → 視聴WebSocket → HLS / NDGR(コメント) を1回ずつ叩き、
  * 実際のレスポンスをログと戻り値に出す。トークン・Cookie値はマスクする。
- * 本実装の方針が固まったら削除する想定。
+ * 視聴の本体は LiveSession。API が変わったときに、応答を確かめるために残している。
  */
 
 const LIVE_ORIGIN = NicoApi.LIVE_BASE;

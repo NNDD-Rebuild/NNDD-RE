@@ -19,6 +19,8 @@ const CHECK_INTERVAL_MS = 30_000;
 const LEAD_MS = 3 * 60_000;
 /** 開始予定のこの時間前から、PC の自動スリープを防ぐ。ずっと防ぐと、何日も先の予約だけでスリープしなくなる */
 const KEEP_AWAKE_MS = 60 * 60_000;
+/** 開始予定をこれより過ぎてから録画を始めたら、冒頭が録れていないことを知らせる */
+const LATE_MS = 60_000;
 
 /**
  * 生放送の録画予約。放送予定の番組を、開始時刻になったら自動で録画する。
@@ -72,7 +74,7 @@ export class LiveRecordScheduler {
     next.push({ ...req, programId, reservedAtMs: Date.now(), account });
     next.sort((a, b) => a.beginAtMs - b.beginAtMs);
     getConfigStore().set('liveRecordReservations', next);
-    log.info(`reserved ${req.programId} (begin=${new Date(req.beginAtMs).toISOString()})`);
+    log.info(`reserved ${programId} (begin=${new Date(req.beginAtMs).toISOString()})`);
     // 開始間近の番組を予約した場合に、次の確認を待たず始める
     this.tick();
   }
@@ -162,7 +164,11 @@ export class LiveRecordScheduler {
       if (!this.take(r)) continue;
       log.info(`start reserved record: ${r.programId}`);
       this.dlManager.enqueue({ videoId: r.programId, record: true, thumbnailUrl: r.thumbnailUrl || undefined, source: 'live_record' });
-      this.trayManager?.notify('録画予約を開始', r.title);
+      const late = Date.now() - r.beginAtMs > LATE_MS;
+      this.trayManager?.notify(
+        '録画予約を開始',
+        late ? `${r.title} (開始予定を過ぎていたため、途中からの録画になります)` : r.title
+      );
     }
   }
 }
