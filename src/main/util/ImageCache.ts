@@ -82,11 +82,16 @@ export class ImageCache {
         if (res.ok) p.resolve();
         else p.reject(new Error(res.error));
       });
-      w.on('error', (err) => {
-        log.warn('worker error:', String(err));
+      // 落ちたワーカーは応答しない。待っている書き込みを失敗にし、次の書き込みで作り直す
+      const discard = (err: Error): void => {
+        if (this._worker !== w) return;
+        this._worker = null;
+        log.warn('worker stopped:', String(err));
         for (const p of this._pending.values()) p.reject(err);
         this._pending.clear();
-      });
+      };
+      w.on('error', discard);
+      w.on('exit', (code) => discard(new Error(`worker exited (code ${code})`)));
       w.unref();
       this._worker = w;
     }
@@ -96,9 +101,10 @@ export class ImageCache {
   private static writeViaWorker(filePath: string, buf: Buffer): Promise<void> {
     return new Promise((resolve, reject) => {
       const id = ++this._reqId;
+      const worker = this.getWorker();
       this._pending.set(id, { resolve, reject });
       const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
-      this.getWorker().postMessage(
+      worker.postMessage(
         { id, filePath, buffer: ab, maxBytes: this._maxSizeMb * 1024 * 1024 },
         [ab]
       );

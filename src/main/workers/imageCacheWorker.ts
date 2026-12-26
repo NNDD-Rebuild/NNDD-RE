@@ -42,7 +42,10 @@ function evictIfNeeded(dir: string, maxBytes: number): string[] {
 
 parentPort?.on('message', (msg: WriteRequest) => {
   try {
-    fs.writeFileSync(msg.filePath, Buffer.from(msg.buffer));
+    // 途中で終了しても書きかけをキャッシュ済みとみなさないよう、別名で書いてから名前を変える
+    const tmp = `${msg.filePath}.tmp`;
+    fs.writeFileSync(tmp, Buffer.from(msg.buffer));
+    fs.renameSync(tmp, msg.filePath);
     const evicted = evictIfNeeded(path.dirname(msg.filePath), msg.maxBytes);
     const res: WriteResponse = { id: msg.id, ok: true, evicted };
     parentPort?.postMessage(res);
