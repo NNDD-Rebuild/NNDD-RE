@@ -9,6 +9,10 @@ import { IpcChannel } from '@shared/types';
  */
 const AROUND_NEED_BEFORE_MS = 30_000;
 const AROUND_NEED_AFTER_MS = 60_000;
+/** 確認の間隔 (ms) */
+const CHECK_INTERVAL_MS = 2000;
+/** 取得に失敗したあと次に試すまでの時間の上限 (ms)。失敗が続くたびに倍にしていく */
+const MAX_RETRY_DELAY_MS = 60_000;
 
 export interface LiveAroundFetchOptions {
   videoRef: RefObject<HTMLVideoElement>;
@@ -19,6 +23,8 @@ export interface LiveAroundFetchOptions {
   connectedAtRef: MutableRefObject<number>;
   /** 今映っている映像の vpos (1/100秒) を返す関数 */
   currentVposRef: MutableRefObject<() => number>;
+  /** 取得済みの範囲 (vpos ms)。コメントを件数の上限で捨てたときは、useLiveCommentFeed が縮める */
+  loadedRangesRef: MutableRefObject<LiveCommentRange[]>;
   setArchiveLoading: Dispatch<SetStateAction<boolean>>;
 }
 
@@ -33,11 +39,12 @@ export function useLiveAroundFetch({
   commentFetchModeRef,
   connectedAtRef,
   currentVposRef,
+  loadedRangesRef,
   setArchiveLoading
 }: LiveAroundFetchOptions): void {
-  /** 周辺取得モード: 取得済みの範囲 (vpos ms) と取得中フラグ */
-  const loadedRangesRef = useRef<LiveCommentRange[]>([]);
   const aroundFetchingRef = useRef(false);
+  /** 続けて失敗した回数と、次に試してよい時刻 */
+  const failureRef = useRef({ count: 0, retryAt: 0 });
 
   /**
    * 周辺取得モード (コメントが多い番組): 再生位置の前後のコメントが未取得なら取得する。
@@ -48,25 +55,40 @@ export function useLiveAroundFetch({
     const base = programRef.current?.vposBaseTimeMs;
     if (!base) return;
     const pos = currentVposRef.current() * 10;
-    const needFrom = pos - AROUND_NEED_BEFORE_MS;
+    // 番組の開始より前は取得できないので、必要な範囲に含めない
+    const needFrom = Math.max(0, pos - AROUND_NEED_BEFORE_MS);
     // 放送中は接続した時刻より後のコメントは生コメントで届くので、そこまでで足りる
     const needTo = isTimeshiftRef.current
       ? pos + AROUND_NEED_AFTER_MS
       : Math.min(pos + AROUND_NEED_AFTER_MS, connectedAtRef.current - base);
     if (needTo <= needFrom) return;
     const covered = loadedRangesRef.current.some((r) => r.fromVposMs <= needFrom && r.toVposMs >= needTo);
-    if (covered) return;
+    if (covered || Date.now() < failureRef.current.retryAt) return;
     aroundFetchingRef.current = true;
     setArchiveLoading(true);
+    let failed = true;
     try {
       const range = await window.nndd.invoke<LiveCommentRange | null>(
         IpcChannel.LIVE_FETCH_COMMENTS_AROUND,
         Math.max(0, pos)
       );
-      if (range) loadedRangesRef.current.push(range);
+      if (range) {
+        failed = false;
+        // コメントが多く、ページ数の上限で必要な範囲の始点まで届かないことがある。
+        // 同じ位置から取り直しても結果は変わらないので、必要だった範囲は取得済みとして扱う
+        loadedRangesRef.current.push({
+          fromVposMs: Math.min(range.fromVposMs, needFrom),
+          toVposMs: Math.max(range.toVposMs, needTo)
+        });
+      }
     } catch (e) {
       console.warn('fetch comments around failed', e);
     } finally {
+      const count = failed ? failureRef.current.count + 1 : 0;
+      failureRef.current = {
+        count,
+        retryAt: failed ? Date.now() + Math.min(CHECK_INTERVAL_MS * 2 ** (count - 1), MAX_RETRY_DELAY_MS) : 0
+      };
       aroundFetchingRef.current = false;
       setArchiveLoading(false);
     }
@@ -74,7 +96,7 @@ export function useLiveAroundFetch({
   }, []);
 
   useEffect(() => {
-    const t = window.setInterval(() => void ensureCommentsAround(), 2000);
+    const t = window.setInterval(() => void ensureCommentsAround(), CHECK_INTERVAL_MS);
     const video = videoRef.current;
     const onSeeked = (): void => void ensureCommentsAround();
     video?.addEventListener('seeked', onSeeked);

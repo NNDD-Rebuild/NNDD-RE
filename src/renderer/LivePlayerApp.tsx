@@ -4,6 +4,7 @@ import type Hls from 'hls.js';
 import type {
   LiveCommentLayout,
   LiveCommentLock,
+  LiveCommentRange,
   LiveConnectionState,
   LiveCreatorSupport,
   LiveEnquete,
@@ -102,6 +103,8 @@ export default function LivePlayerApp(): JSX.Element {
     });
   });
   const commentFetchModeRef = useRef<LiveStartResult['commentFetchMode']>('all');
+  /** 周辺取得モードで取得済みの範囲 (vpos ms) */
+  const loadedRangesRef = useRef<LiveCommentRange[]>([]);
   /** 視聴開始 (接続) した時刻 (unix ms)。これ以降のコメントは生コメントで届く */
   const connectedAtRef = useRef(0);
   /**
@@ -532,6 +535,7 @@ export default function LivePlayerApp(): JSX.Element {
     commentFetchModeRef,
     connectedAtRef,
     currentVposRef,
+    loadedRangesRef,
     setArchiveLoading
   });
 
