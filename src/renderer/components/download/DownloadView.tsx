@@ -306,8 +306,8 @@ export function DownloadView(): JSX.Element {
                       </span>
                     )}
                     {it.isCommentOnly && (
-                      <span className="ml-1.5 text-xs px-1 py-0.5 rounded bg-nndd-border" title={it.isCommentDiff ? 'コメントを差分取得して今コメを更新' : 'コメントのみ再取得'}>
-                        {it.isCommentDiff ? '💬 コメント差分' : '💬 コメントのみ'}
+                      <span className="ml-1.5 text-xs px-1 py-0.5 rounded bg-nndd-border" title={it.skipComments ? 'サムネイルと動画情報だけを再取得' : it.isCommentDiff ? 'コメントを差分取得して今コメを更新' : 'コメントのみ再取得'}>
+                        {it.skipComments ? 'サムネのみ' : it.isCommentDiff ? '💬 コメント差分' : '💬 コメントのみ'}
                       </span>
                     )}
                     <span className="text-nndd-subtext ml-2 text-xs">
@@ -330,7 +330,7 @@ export function DownloadView(): JSX.Element {
                       </>
                     )}
                   </td>
-                  <td className="text-xs text-nndd-subtext">{it.message}</td>
+                  <td className="text-xs text-nndd-subtext" title={itemMessage(it)}>{itemMessage(it)}</td>
                   <td>
                     {(isRunning(it.status) || it.status === DownloadStatusType.WAIT) && !(it.isRecording && isRunning(it.status)) && (
                       <button
@@ -386,6 +386,14 @@ export function DownloadView(): JSX.Element {
       </div>
     </div>
   );
+}
+
+/** メッセージ列の内容。失敗した項目は理由を出す (保存できていない録画は、対処の案内が message に入っている) */
+function itemMessage(it: DownloadQueueItem): string {
+  if (it.status === DownloadStatusType.FAIL && it.errorMessage && !it.hasUnsavedRecording) {
+    return toUserFriendlyErrorMessage(it.errorMessage);
+  }
+  return it.message;
 }
 
 function statusLabel(s: string): string {

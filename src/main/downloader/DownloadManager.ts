@@ -78,6 +78,8 @@ export interface EnqueueOptions {
    * DL済み動画向け。commentOnly を暗黙に有効化する
    */
   commentDiff?: boolean;
+  /** commentOnly と合わせて指定すると、コメントは取らず、サムネイルと動画情報だけを取り直す */
+  skipComments?: boolean;
   /** 音声のみ (.m4a、映像トラックなし) */
   audioOnly?: boolean;
   /**
@@ -116,6 +118,14 @@ const LIVE_SUBDIR = 'live';
 
 /** 通常動画のダウンロードの中間ファイルを置くフォルダ */
 const videoTempRoot = (): string => path.join(os.tmpdir(), 'nndd-video-dl');
+
+/** 自動リトライまでの待ち時間 (秒)。回数がこれを超えたら最後の値を使う */
+const RETRY_DELAYS_SEC = [5, 15, 30, 60];
+
+/** やり直しても直らない失敗か (削除・非公開など) */
+function isPermanentError(message: string): boolean {
+  return /^VIDEO_(DELETED|RESTRICTED):/.test(message);
+}
 
 /** 終わった (これ以上進まない) 状態 */
 const FINISHED_STATUSES = new Set<DownloadStatusTypeValue>([
@@ -164,7 +174,6 @@ const LIVE_PHASE_STATUS: Partial<Record<LiveDownloadPhase, DownloadStatusTypeVal
 export class DownloadManager extends EventEmitter {
   private queue: DownloadQueueItem[] = [];
   private running = new Map<string, AbortController>();
-  private maxConcurrent: number;
   private isProcessing = false;
   /** 実行中に一時停止要求されたアイテムID (abort後 CANCELED ではなく PAUSED にするため) */
   private pausingIds = new Set<string>();
@@ -178,10 +187,19 @@ export class DownloadManager extends EventEmitter {
   private shuttingDown = false;
   /** 「全て一時停止」された。一時停止中のアイテムが残っている間は、新しいアイテムも一時停止の状態で登録する */
   private globalPaused = false;
+  /** この時刻 (unix ms) までは次のアイテムを始めない (DL間クールダウン。録画は対象外) */
+  private cooldownUntil = 0;
+  /** 自動リトライ待ちのアイテムID → 始めてよい時刻 (unix ms) */
+  private retryAt = new Map<string, number>();
+  /** 待ち時間が明けたらキューを進めるタイマー */
+  private wakeTimer: NodeJS.Timeout | null = null;
+  /** コメントを最後まで保存できたアイテムID。リトライ・再開では取り直さない */
+  private commentsDone = new Set<string>();
+  /** 消している途中の一時フォルダ (アイテムID → 完了)。同じアイテムをすぐ始め直すときに待つ */
+  private tempCleanups = new Map<string, Promise<void>>();
 
   constructor(private readonly library: LibraryManager) {
     super();
-    this.maxConcurrent = getConfigStore().get('maxConcurrentDownloads') ?? 2;
   }
 
   list(): DownloadQueueItem[] {
@@ -220,6 +238,7 @@ export class DownloadManager extends EventEmitter {
       isCommentOnly: Boolean(opts.commentOnly || opts.commentDiff),
       isCommentDiff: opts.commentDiff ?? false,
       isVideoOnly: opts.videoOnly ?? false,
+      skipComments: opts.skipComments ?? false,
       isAudioOnly: opts.audioOnly ?? false,
       isLive,
       activateTimeshift: isLive ? (opts.activateTimeshift ?? false) : undefined,
@@ -242,6 +261,7 @@ export class DownloadManager extends EventEmitter {
             Boolean(q.isCommentOnly) === Boolean(item.isCommentOnly) &&
             Boolean(q.isCommentDiff) === Boolean(item.isCommentDiff) &&
             Boolean(q.isVideoOnly) === Boolean(item.isVideoOnly) &&
+            Boolean(q.skipComments) === Boolean(item.skipComments) &&
             Boolean(q.isAudioOnly) === Boolean(item.isAudioOnly)))
     );
     if (duplicate) {
@@ -297,6 +317,7 @@ export class DownloadManager extends EventEmitter {
     const item = this.queue[idx];
     if (this.running.has(id)) return false; // 実行中は削除不可
     if (item.hasUnsavedRecording) void this.removeLiveTemp(item.id);
+    this.forget(item);
     this.queue.splice(idx, 1);
     this.emit('change', { ...item, status: DownloadStatusType.CANCELED });
     return true;
@@ -376,6 +397,7 @@ export class DownloadManager extends EventEmitter {
     }
     const item = this.queue.find((q) => q.id === id);
     if (!item || item.status !== DownloadStatusType.PAUSED) return false;
+    this.retryAt.delete(id);
     item.status = DownloadStatusType.WAIT;
     this.emit('change', item);
     this.tick();
@@ -402,6 +424,7 @@ export class DownloadManager extends EventEmitter {
     for (const id of [...this.pausingIds]) this.resume(id);
     for (const item of this.queue) {
       if (item.status === DownloadStatusType.PAUSED) {
+        this.retryAt.delete(item.id);
         item.status = DownloadStatusType.WAIT;
         this.emit('change', item);
       }
@@ -505,24 +528,64 @@ export class DownloadManager extends EventEmitter {
     if (this.isProcessing || this.shuttingDown) return;
     this.isProcessing = true;
     try {
+      const maxConcurrent = getConfigStore().get('maxConcurrentDownloads') ?? 2;
       while (true) {
+        const now = Date.now();
         // 録画は放送を待たせると内容が欠けるため、同時実行数の枠に数えず、空きを待たずに始める
         const active = [...this.running.keys()].filter((id) => !this.queue.find((q) => q.id === id)?.isRecording).length;
         const next = this.queue.find(
           (q) =>
             q.status === DownloadStatusType.WAIT &&
-            (q.isRecording || (active < this.maxConcurrent && !this.isSameFileRunning(q)))
+            (this.retryAt.get(q.id) ?? 0) <= now &&
+            (q.isRecording || (active < maxConcurrent && this.cooldownUntil <= now && !this.isSameFileRunning(q)))
         );
         if (!next) break;
+        this.retryAt.delete(next.id);
         // WAIT → WATCH に先行して変更し、同一アイテムの重複起動を防ぐ
         next.status = DownloadStatusType.WATCH;
         this.runItem(next).catch((e) => {
           log.error('runItem unexpected error:', e);
         });
       }
+      this.scheduleWake();
     } finally {
       this.isProcessing = false;
     }
+  }
+
+  /** 待ち時間 (クールダウン・自動リトライ) が明ける時刻に、もう一度キューを進める */
+  private scheduleWake(): void {
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.wakeTimer = null;
+    const now = Date.now();
+    const times = this.queue
+      .filter((q) => q.status === DownloadStatusType.WAIT)
+      .map((q) => Math.max(this.retryAt.get(q.id) ?? 0, q.isRecording ? 0 : this.cooldownUntil))
+      .filter((t) => t > now);
+    if (times.length === 0) return;
+    this.wakeTimer = setTimeout(() => void this.tick(), Math.min(...times) - now);
+  }
+
+  /** 終わった・取り除いたアイテムの途中経過 (取得済みのセグメントなど) を捨てる */
+  private forget(item: DownloadQueueItem): void {
+    this.retryAt.delete(item.id);
+    this.commentsDone.delete(item.id);
+    if (!item.isLive) void this.removeVideoTemp(item.id);
+  }
+
+  private videoTempDir(id: string): string {
+    return path.join(videoTempRoot(), id);
+  }
+
+  private removeVideoTemp(id: string): Promise<void> {
+    const job = (this.tempCleanups.get(id) ?? Promise.resolve())
+      .then(() => fs.promises.rm(this.videoTempDir(id), { recursive: true, force: true }))
+      .catch((e) => log.warn('download tempDir cleanup failed:', e))
+      .finally(() => {
+        if (this.tempCleanups.get(id) === job) this.tempCleanups.delete(id);
+      });
+    this.tempCleanups.set(id, job);
+    return job;
   }
 
   /** 同じ動画を同じフォルダへ書くジョブが実行中か (動画とコメントなど、種類が違っても同じファイルに触れる) */
@@ -578,6 +641,8 @@ export class DownloadManager extends EventEmitter {
     const ac = new AbortController();
     this.running.set(item.id, ac);
     item.startTime = new Date();
+    item.errorMessage = null;
+    item.message = '';
     try {
       if (item.isLive) {
         const job = this.runLiveItem(item, ac);
@@ -619,12 +684,13 @@ export class DownloadManager extends EventEmitter {
       const nowCommentJsonPath = filePath(VideoFileSuffix.NOW_COMMENT_JSON);
       const thumbImagePath = filePath(VideoFileSuffix.THUMB_IMAGE);
       const thumbInfoPath = filePath(VideoFileSuffix.THUMB_INFO_XML);
-      const skipComments = item.isVideoOnly || (item.isAudioOnly && (getConfigStore().get('skipCommentsOnAudioOnly') ?? false));
+      const skipComments = item.isVideoOnly || item.skipComments || (item.isAudioOnly && (getConfigStore().get('skipCommentsOnAudioOnly') ?? false));
       // DL途中で設定が変わっても取得処理と完了検証の判定がずれないよう、ここで1回だけ読む
       const downloadAllComments = getConfigStore().get('downloadAllComments') ?? false;
 
       // コメント取得
-      this.updateStatus(item, DownloadStatusType.COMMENT);
+      const commentsDone = this.commentsDone.has(item.id);
+      if (!skipComments && !commentsDone) this.updateStatus(item, DownloadStatusType.COMMENT);
       /** コメントを取得・保存できなかった理由 */
       let commentError: { error: unknown } | null = null;
       /** コメントを最後まで取得できなかった (取得できた分は保存済み) */
@@ -634,7 +700,7 @@ export class DownloadManager extends EventEmitter {
       // 切れて失敗し、DL後検証が今コメJSON不足で commentOnly を再投入してしまうため
       // [NowComment].json: fetchComments (ストリーミング今コメ相当) の ID 一覧を保存
       // → ローカル再生時に fetchAllComments XML から今コメを再現するために使用
-      if (!skipComments && item.isCommentDiff) {
+      if (!skipComments && !commentsDone && item.isCommentDiff) {
         // 差分取得: 設定「全コメントDL」に関わらず、既存XMLの最新コメントに届くまで遡ってマージする
         try {
           const { incomplete } = await CommentDiffUpdater.update(
@@ -654,7 +720,7 @@ export class DownloadManager extends EventEmitter {
           log.warn('comment diff failed:', e);
           commentError = { error: e };
         }
-      } else if (!skipComments) {
+      } else if (!skipComments && !commentsDone) {
       try {
         const nowComments = await CommentClient.fetchComments(watch);
         LocalFileHandler.writeNowCommentJson(nowCommentJsonPath, toNowCommentIds(nowComments));
@@ -675,7 +741,7 @@ export class DownloadManager extends EventEmitter {
       } // skipComments
 
       // コメント全量取得 (過去ログ含む — fetchAllComments でループ遡り)
-      if (!skipComments && !item.isCommentDiff && downloadAllComments) {
+      if (!skipComments && !commentsDone && !item.isCommentDiff && downloadAllComments) {
       try {
         const comments = await CommentClient.fetchAllComments(watch, {
           onIncomplete: () => {
@@ -706,6 +772,7 @@ export class DownloadManager extends EventEmitter {
 
       // コメント取得中のキャンセル・一時停止は、取得処理が例外にせず途中で返る。ここで止めないと完了扱いになる
       if (ac.signal.aborted) throw new Error('aborted');
+      if (!skipComments && !commentError && !commentIncomplete) this.commentsDone.add(item.id);
       // コメントだけの取得では、コメントの失敗がジョブの失敗になる (動画の取得では、動画を優先して続ける)
       if (item.isCommentOnly) {
         if (commentError) throw commentError.error;
@@ -738,6 +805,10 @@ export class DownloadManager extends EventEmitter {
 
         this.updateStatus(item, DownloadStatusType.VIDEO);
         await this.downloadVideoWithFallback(item, watch, outputPath, ac.signal);
+        // ファイルが無いのに登録すると「DL済み」と表示され、自動DLの対象からも外れてしまう
+        if (!fs.existsSync(outputPath)) {
+          throw new Error(`動画ファイルが見つかりません (DL後検証): ${outputPath}`);
+        }
 
         // ライブラリに登録。再生の記録と登録日は、登録済みのものを引き継ぐ
         const existing = this.library.videoDao.getByKey(watch.videoId, true);
@@ -787,16 +858,8 @@ export class DownloadManager extends EventEmitter {
         }
       }
 
-      // ファイル検証: 不足ファイルがあれば補完キューに追加
+      // 付帯ファイルの検証: 不足ファイルがあれば補完キューに追加
       if (!item.isCommentOnly) {
-        const videoPath = path.join(
-          baseDir,
-          `${baseName}.${item.isAudioOnly ? 'm4a' : 'mp4'}`
-        );
-        if (!fs.existsSync(videoPath)) {
-          throw new Error(`動画ファイルが見つかりません (DL後検証): ${videoPath}`);
-        }
-
         const missingSecondary: string[] = [];
         if (!skipComments) {
           if (downloadAllComments) {
@@ -804,12 +867,13 @@ export class DownloadManager extends EventEmitter {
           }
           if (!fs.existsSync(nowCommentJsonPath)) missingSecondary.push('今コメJSON');
         }
+        const commentsMissing = missingSecondary.length > 0;
         if (!fs.existsSync(thumbInfoPath)) missingSecondary.push('ThumbInfo');
         if (!fs.existsSync(thumbImagePath)) missingSecondary.push('サムネ');
 
         if (missingSecondary.length > 0) {
           log.warn(`DL後に不足ファイル検出 (${missingSecondary.join(', ')}) — commentOnly で再キュー`);
-          this.enqueue({ videoId: watch.videoId, saveDir: baseDir, commentOnly: true, source: 'internal' });
+          this.enqueue({ videoId: watch.videoId, saveDir: baseDir, commentOnly: true, skipComments: !commentsMissing, source: 'internal' });
         }
       }
 
@@ -837,9 +901,16 @@ export class DownloadManager extends EventEmitter {
         item.message = `録画を保存できませんでした (${msg})。録画データは残っています。原因を取り除いてからリトライしてください`;
         this.updateStatus(item, DownloadStatusType.FAIL);
       } else if (
+        !isPermanentError(msg) &&
         item.retryCount < (getConfigStore().get('downloadRetryCount') ?? 3)
       ) {
         item.retryCount++;
+        // 録画は待つ間の放送を録り逃すので、すぐにやり直す
+        if (!item.isRecording) {
+          const waitSec = RETRY_DELAYS_SEC[Math.min(item.retryCount, RETRY_DELAYS_SEC.length) - 1];
+          this.retryAt.set(item.id, Date.now() + waitSec * 1000);
+          item.message = `失敗したため、${waitSec}秒後にやり直します (${item.retryCount}回目)`;
+        }
         log.warn(`download fail, retry ${item.retryCount}:`, msg);
         item.status = DownloadStatusType.WAIT;
         this.emit('change', item);
@@ -850,10 +921,8 @@ export class DownloadManager extends EventEmitter {
       this.running.delete(item.id);
       this.pausingIds.delete(item.id);
       this.resumingIds.delete(item.id);
-      // 成功完了時はクールダウン待機してから次のアイテムを開始
-      const cooldownMs = getConfigStore().get('downloadCooldownMs') ?? 0;
-      if (cooldownMs > 0 && item.status === DownloadStatusType.SUCCESS) {
-        await new Promise<void>((resolve) => setTimeout(resolve, cooldownMs));
+      if (item.status === DownloadStatusType.SUCCESS && !item.isRecording) {
+        this.cooldownUntil = Date.now() + (getConfigStore().get('downloadCooldownMs') ?? 0);
       }
       this.tick();
     }
@@ -1003,12 +1072,17 @@ export class DownloadManager extends EventEmitter {
   ): Promise<void> {
     const useNative = getConfigStore().get('useNativeVideoDownloader') ?? true;
 
-    const tempDir = path.join(videoTempRoot(), item.id);
-    // 再試行は同じフォルダを使うので、消し終わるまで待つ
-    const removeTemp = (): Promise<void> =>
-      fs.promises.rm(tempDir, { recursive: true, force: true }).catch((e) => {
-        log.warn('download tempDir cleanup failed:', e);
-      });
+    const tempDir = this.videoTempDir(item.id);
+    // キャンセルした項目をすぐリトライしたときなど、前回の後片付けと重ならないようにする
+    await this.tempCleanups.get(item.id);
+    const removeTemp = (): Promise<void> => this.removeVideoTemp(item.id);
+    let phase = 'session' as VideoDownloadPhase;
+    /** 一時停止とセグメントの取得失敗では、取得済みのセグメントを残して続きから始める。結合の失敗などは最初からやり直す */
+    const removeTempUnlessResumable = async (): Promise<void> => {
+      const paused = this.pausingIds.has(item.id) || this.resumingIds.has(item.id);
+      const segmentFailed = !signal.aborted && phase !== 'merge' && phase !== 'done';
+      if (!paused && !segmentFailed) await removeTemp();
+    };
 
     if (item.isAudioOnly) {
       if (!useNative) {
@@ -1022,7 +1096,8 @@ export class DownloadManager extends EventEmitter {
           tempDir,
           signal,
           audioOnly: true,
-          onPhaseChange: (phase) => {
+          onPhaseChange: (p) => {
+            phase = p;
             item.message = phase === 'merge' ? '音声セグメント結合中' : NATIVE_PHASE_LABEL[phase];
             const status = NATIVE_PHASE_STATUS[phase];
             if (status) {
@@ -1041,21 +1116,20 @@ export class DownloadManager extends EventEmitter {
           }
         });
       } finally {
-        await removeTemp();
+        await removeTempUnlessResumable();
       }
       return;
     }
 
     if (useNative) {
       const muxImpl = getConfigStore().get('downloadMuxImplementation') ?? 'mediabunny';
-      let currentPhase: VideoDownloadPhase = 'session';
       try {
         await VideoDownloader.download(watch, {
           outputPath,
           tempDir,
           signal,
-          onPhaseChange: (phase) => {
-            currentPhase = phase;
+          onPhaseChange: (p) => {
+            phase = p;
             item.message = phase === 'merge'
               ? (muxImpl === 'mediabunny' ? 'mediabunnyで結合中' : NATIVE_PHASE_LABEL[phase])
               : NATIVE_PHASE_LABEL[phase];
@@ -1070,8 +1144,8 @@ export class DownloadManager extends EventEmitter {
           onProgress: (done, total) => {
             if (total <= 0) return;
             const pct = done / total;
-            item.progress = currentPhase === 'audio_segments' ? 0.5 + pct * 0.5 : pct * 0.5;
-            item.message = `${NATIVE_PHASE_LABEL[currentPhase]} ${(item.progress * 100).toFixed(1)}% (${done}/${total})`;
+            item.progress = phase === 'audio_segments' ? 0.5 + pct * 0.5 : pct * 0.5;
+            item.message = `${NATIVE_PHASE_LABEL[phase]} ${(item.progress * 100).toFixed(1)}% (${done}/${total})`;
             this.emit('change', item);
           }
         });
@@ -1087,8 +1161,9 @@ export class DownloadManager extends EventEmitter {
         item.message = `ネイティブDL失敗 (${msg}) → yt-dlpにフォールバック`;
         item.progress = 0;
         this.updateStatus(item, DownloadStatusType.VIDEO);
-      } finally {
         await removeTemp();
+      } finally {
+        await removeTempUnlessResumable();
       }
     }
 
@@ -1113,6 +1188,7 @@ export class DownloadManager extends EventEmitter {
     status: DownloadStatusTypeValue
   ): void {
     item.status = status;
+    if (FINISHED_STATUSES.has(status)) this.forget(item);
     this.emit('change', item);
   }
 }

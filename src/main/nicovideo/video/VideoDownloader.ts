@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { WatchPageInfo, VariantStreamData } from '@shared/types';
@@ -19,7 +20,7 @@ const log = createLogger('VideoDownloader');
 export interface VideoDownloadOptions {
   /** 保存先 MP4 のフルパス */
   outputPath: string;
-  /** 中間ディレクトリ (セグメント保存用) */
+  /** 中間ディレクトリ (セグメント保存用)。前回の途中までのセグメントが残っていれば続きから取得する */
   tempDir: string;
   /** 並列数 (デフォルト 3) */
   concurrency?: number;
@@ -158,11 +159,12 @@ export class VideoDownloader {
     }
 
     const audioDir = path.join(opts.tempDir, 'audio');
+    await this.discardOtherStream(opts.tempDir, ['audio', ...audioVariant.segments.map((s) => s.filename)]);
     fs.mkdirSync(audioDir, { recursive: true });
     const audioInitPath = path.join(audioDir, audioVariant.mapFilename!);
     if (!fs.existsSync(audioInitPath)) {
       const buf = await ctx.http.getBinary(audioVariant.mapUrl);
-      fs.writeFileSync(audioInitPath, buf);
+      await this.writeAtomic(audioInitPath, buf);
     }
 
     opts.onPhaseChange?.('audio_segments');
@@ -261,6 +263,11 @@ export class VideoDownloader {
 
       const videoDir = path.join(opts.tempDir, 'video');
       const audioDir = path.join(opts.tempDir, 'audio');
+      await this.discardOtherStream(opts.tempDir, [
+        String(chosenVideo.bandwidth),
+        String(chosenVideo.resolution),
+        ...[...videoVariant.segments, ...audioVariant.segments].map((s) => `${s.filename} ${s.duration}`)
+      ]);
       fs.mkdirSync(videoDir, { recursive: true });
       fs.mkdirSync(audioDir, { recursive: true });
 
@@ -269,11 +276,11 @@ export class VideoDownloader {
       const audioInitPath = path.join(audioDir, audioVariant.mapFilename!);
       if (!fs.existsSync(videoInitPath)) {
         const buf = await fetcher.getBinary(videoVariant.mapUrl, opts.signal);
-        fs.writeFileSync(videoInitPath, buf);
+        await this.writeAtomic(videoInitPath, buf);
       }
       if (!fs.existsSync(audioInitPath)) {
         const buf = await fetcher.getBinary(audioVariant.mapUrl, opts.signal);
-        fs.writeFileSync(audioInitPath, buf);
+        await this.writeAtomic(audioInitPath, buf);
       }
 
       // セグメント並列DL (映像)
@@ -351,6 +358,31 @@ export class VideoDownloader {
         durationSec: videoVariant.segments.reduce((sum, s) => sum + s.duration, 0),
         startTimeMs: videoVariant.segments[0]?.programDateTimeMs
       };
+  }
+
+  /**
+   * 一時フォルダに残っているセグメントが、これから取得するストリームのものでなければ消す。
+   * 再開までに画質などが変わったとき、別のストリームのセグメントを混ぜて結合しないため
+   */
+  private static async discardOtherStream(tempDir: string, parts: string[]): Promise<void> {
+    const markPath = path.join(tempDir, 'source.txt');
+    const id = createHash('sha256').update(parts.join('\n')).digest('hex');
+    const prev = await fs.promises.readFile(markPath, 'utf8').catch(() => null);
+    if (prev === id) {
+      log.info('resume from the segments already downloaded:', tempDir);
+      return;
+    }
+    for (const name of ['video', 'audio']) {
+      await fs.promises.rm(path.join(tempDir, name), { recursive: true, force: true });
+    }
+    await fs.promises.mkdir(tempDir, { recursive: true });
+    await fs.promises.writeFile(markPath, id);
+  }
+
+  /** 書きかけを取得済みとみなさないよう、別名で書いてから名前を変える */
+  private static async writeAtomic(dest: string, data: Buffer): Promise<void> {
+    await fs.promises.writeFile(`${dest}.tmp`, data);
+    await fs.promises.rename(`${dest}.tmp`, dest);
   }
 
   private static parseIv(ivHex: string): Buffer {

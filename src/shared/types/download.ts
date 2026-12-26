@@ -67,6 +67,8 @@ export interface DownloadQueueItem {
   isVideoOnly: boolean;
   /** 既存コメントXMLとの差分だけ取得してマージするか (isCommentOnly 時のみ有効) */
   isCommentDiff: boolean;
+  /** コメントを取得しないか (isCommentOnly と合わせて、サムネイルと動画情報だけを取り直すとき) */
+  skipComments?: boolean;
   /** 音声のみダウンロードか */
   isAudioOnly: boolean;
   /** 生放送 (タイムシフト) のダウンロードか。videoId が lv12345 のとき true */
