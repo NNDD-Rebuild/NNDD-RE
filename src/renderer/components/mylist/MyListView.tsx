@@ -66,7 +66,7 @@ export function MyListView(): JSX.Element {
   const [totalItems, setTotalItems] = useState(0);
 
   // マイリストごとの並び順 (リストのURLをキーに設定へ保存)。取得順以外は全ページを取得して並べ替える
-  const [mylistSortMap, setMylistSortMap] = useConfig<Record<string, MylistSort>>('ui.mylistSort', {});
+  const [mylistSortMap, setMylistSortMap] = useConfig('ui.mylistSort');
   // チャンネルの一覧には投稿日や再生数が含まれないため、並び替えは対象外
   const sortable = selected?.kind === 'mylist' && selected.mylist.type !== RssType.CHANNEL;
   const currentSort: MylistSort =

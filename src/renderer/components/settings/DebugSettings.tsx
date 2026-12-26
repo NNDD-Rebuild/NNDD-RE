@@ -19,8 +19,8 @@ const DUMP_TARGETS: { key: ApiDumpTarget; label: string; note: string }[] = [
 ];
 
 export function DebugSettings(): JSX.Element {
-  const [apiDumpPath, setApiDumpPath] = useConfig<string>('developer.apiDumpPath', '');
-  const [apiDumpTargets, setApiDumpTargets] = useConfig<ApiDumpTarget[]>('developer.apiDumpTargets', ['watch']);
+  const [apiDumpPath, setApiDumpPath] = useConfig('developer.apiDumpPath');
+  const [apiDumpTargets = [], setApiDumpTargets] = useConfig('developer.apiDumpTargets');
   const [liveId, setLiveId] = useState('');
   const [liveRunning, setLiveRunning] = useState(false);
   const [liveResult, setLiveResult] = useState<string[]>([]);

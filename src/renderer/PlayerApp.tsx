@@ -116,7 +116,7 @@ export default function PlayerApp(): JSX.Element {
   const [showPastComments, setShowPastComments] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showCommentsConfig] = useConfig<boolean>('player.showComments', true, { initialOnly: true });
+  const [showCommentsConfig] = useConfig('player.showComments', { initialOnly: true });
   const [showComments, setShowComments] = useState(true);
   // 設定は開いたときの初期値。操作バーでの切り替えは保存しない
   useEffect(() => { setShowComments(showCommentsConfig); }, [showCommentsConfig]);
@@ -223,14 +223,12 @@ export default function PlayerApp(): JSX.Element {
   const { sidebarWidth, isSidebarDragging, handleTabsOverflow, onSidebarDividerMouseDown } =
     useSidebarResize();
 
-  const [defaultQuality] = useConfig<'highest' | number>('player.defaultQuality', 'highest');
-  const [controlsAlwaysVisible] = useConfig<boolean>('player.controlsAlwaysVisible', true);
-  const [showPostBar, setShowPostBar] = useConfig<boolean>('player.showCommentPostBar', true, {
-    initialOnly: true
-  });
+  const [defaultQuality] = useConfig('player.defaultQuality');
+  const [controlsAlwaysVisible] = useConfig('player.controlsAlwaysVisible');
+  const [showPostBar, setShowPostBar] = useConfig('player.showCommentPostBar', { initialOnly: true });
   /** ライブラリ以外 (ランキング等) から開いた DL 済み動画で、投稿に使うオンライン側の動画情報 */
   const [localPostWatch, setLocalPostWatch] = useState<WatchPageInfo | null>(null);
-  const [repeat, setRepeat] = useConfig<boolean>('player.repeat', false, { initialOnly: true });
+  const [repeat, setRepeat] = useConfig('player.repeat', { initialOnly: true });
   const repeatRef = useRef(repeat);
   repeatRef.current = repeat;
   const defaultQualityRef = useRef(defaultQuality);
@@ -245,16 +243,12 @@ export default function PlayerApp(): JSX.Element {
     showComments,
     showPastComments
   });
-  const [commentListDisplay] = useConfig<'tab' | 'window'>(
-    'player.commentListDisplay',
-    'tab',
-    { initialOnly: true }
-  );
+  const [commentListDisplay] = useConfig('player.commentListDisplay', { initialOnly: true });
   /** ブラウザ版は別ウィンドウを開けないため、window設定でも常にタブ表示にフォールバックする */
   const isWebPlayer = (globalThis as { __NNDD_WEB__?: boolean }).__NNDD_WEB__ === true;
   /** スマホ (タッチデバイス) のブラウザ版: 操作バーは常時表示せず一定時間で消す */
   const isMobileTouch = isWebPlayer && typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
-  const [controlUiSize] = useConfig<'small' | 'normal' | 'large'>('player.controlUiSize', 'normal');
+  const [controlUiSize] = useConfig('player.controlUiSize');
   const controlZoom = controlUiSize === 'large' ? 1.5 : controlUiSize === 'normal' ? 1.3 : 1;
 
   useNiconicoEmbed(niconicoVideoId, webviewWrapperRef);
@@ -930,7 +924,7 @@ export default function PlayerApp(): JSX.Element {
 
   useWatchHistory({ currentVideoId, watch, video, playInfoRef });
   useDiscordPresence({ video, src, playInfoRef });
-  const [jumpCommand] = useConfig<'ask' | 'auto' | 'off'>('player.jumpCommand', 'ask');
+  const [jumpCommand] = useConfig('player.jumpCommand');
   const [pendingJump, setPendingJump] = useState<{ videoId: string; msg?: string } | null>(null);
   const resumeAfterJumpRef = useRef(false);
   useJumpCommand({

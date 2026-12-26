@@ -112,16 +112,16 @@ export function ExternalToolsSettings(): JSX.Element {
   const [ffmpegPct, setFfmpegPct] = useState(0);
   const [ffmpegError, setFfmpegError] = useState<string | null>(null);
 
-  const [ytDlpPath, setYtDlpPath] = useConfig<string>('ytDlpPath', '');
-  const [ffmpegPath, setFfmpegPath] = useConfig<string>('ffmpegPath', '');
+  const [ytDlpPath, setYtDlpPath] = useConfig('ytDlpPath');
+  const [ffmpegPath, setFfmpegPath] = useConfig('ffmpegPath');
 
-  const [externalEnabled, setExternalEnabled] = useConfig<boolean>('externalPlayer.enabled', false);
-  const [externalPath, setExternalPath] = useConfig<string>('externalPlayer.path', '');
+  const [externalEnabled, setExternalEnabled] = useConfig('externalPlayer.enabled');
+  const [externalPath, setExternalPath] = useConfig('externalPlayer.path');
 
-  const [ncvEnabled, setNcvEnabled] = useConfig<boolean>('live.ncvEnabled', false);
-  const [ncvPath, setNcvPath] = useConfig<string>('live.ncvPath', '');
-  const [ncvTimeshift, setNcvTimeshift] = useConfig<boolean>('live.ncvTimeshift', true);
-  const [ncvLaunchDelaySec, setNcvLaunchDelaySec] = useConfig<number>('live.ncvLaunchDelaySec', 3);
+  const [ncvEnabled, setNcvEnabled] = useConfig('live.ncvEnabled');
+  const [ncvPath, setNcvPath] = useConfig('live.ncvPath');
+  const [ncvTimeshift, setNcvTimeshift] = useConfig('live.ncvTimeshift');
+  const [ncvLaunchDelaySec, setNcvLaunchDelaySec] = useConfig('live.ncvLaunchDelaySec');
 
   const refreshStatus = (): void => {
     window.nndd.invoke<BinaryStatuses>(IpcChannel.BINARY_STATUS).then(setStatus).catch(() => {});

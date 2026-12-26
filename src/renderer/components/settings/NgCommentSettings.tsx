@@ -31,14 +31,11 @@ const TYPE_LABEL: Record<string, string> = {
 };
 
 export function NgCommentSettings(): JSX.Element {
-  const [ngStrength, setNgStrength] = useConfig<'weak' | 'medium' | 'strong'>(
-    'player.ngStrength',
-    'medium'
-  );
+  const [ngStrength, setNgStrength] = useConfig('player.ngStrength');
   const { ngList, loaded, addNg, removeNg } = useNgList();
   const loading = !loaded;
   const isLoggedIn = useAppStore((s) => s.isLoggedIn);
-  const [ngServerSync, setNgServerSync] = useConfig<boolean>('ngServerSync', false);
+  const [ngServerSync, setNgServerSync] = useConfig('ngServerSync');
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<{ kind: 'ok' | 'warn' | 'error'; text: string } | null>(null);
 

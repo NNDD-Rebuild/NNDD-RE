@@ -3,27 +3,12 @@ import { CheckRow, Hint, NumberCommitInput, PageTitle, RadioGroup, Row, Section,
 
 /** 設定 > 生放送 */
 export function LiveSettings(): JSX.Element {
-  const [allowMultiple, setAllowMultiple, loading] = useConfig<boolean>(
-    'live.allowMultipleWindows',
-    false
-  );
-  const [commentDisplay, setCommentDisplay, commentDisplayLoading] = useConfig<'side' | 'window'>(
-    'live.commentListDisplay',
-    'side'
-  );
-  const [onTop, setOnTop, onTopLoading] = useConfig<boolean>('live.commentWindowOnTop', true);
-  const [autoFollow, setAutoFollow, autoFollowLoading] = useConfig<boolean>(
-    'live.autoFollowMoveOrder',
-    false
-  );
-  const [followNotify, setFollowNotify, followNotifyLoading] = useConfig<boolean>(
-    'live.followNotify',
-    false
-  );
-  const [notifyInterval, setNotifyInterval, notifyIntervalLoading] = useConfig<number>(
-    'live.followNotifyIntervalMin',
-    5
-  );
+  const [allowMultiple, setAllowMultiple, loading] = useConfig('live.allowMultipleWindows');
+  const [commentDisplay, setCommentDisplay, commentDisplayLoading] = useConfig('live.commentListDisplay');
+  const [onTop, setOnTop, onTopLoading] = useConfig('live.commentWindowOnTop');
+  const [autoFollow, setAutoFollow, autoFollowLoading] = useConfig('live.autoFollowMoveOrder');
+  const [followNotify, setFollowNotify, followNotifyLoading] = useConfig('live.followNotify');
+  const [notifyInterval, setNotifyInterval, notifyIntervalLoading] = useConfig('live.followNotifyIntervalMin');
 
   return (
     <SettingsPage>

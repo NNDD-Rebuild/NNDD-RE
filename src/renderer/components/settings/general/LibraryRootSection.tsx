@@ -3,7 +3,7 @@ import { Btn, Section, TextInput } from '../common';
 
 /** 設定 > 全般 > 動画の保存先 */
 export function LibraryRootSection(): JSX.Element {
-  const [libraryRoot, setLibraryRoot] = useConfig<string>('libraryRoot', '');
+  const [libraryRoot, setLibraryRoot] = useConfig('libraryRoot');
 
   const chooseDir = async (): Promise<void> => {
     const dir = await window.nndd.invoke<string | null>(

@@ -26,50 +26,17 @@ type SortDir = 'asc' | 'desc';
  */
 
 export function DownloadSettings(): JSX.Element {
-  const [maxConcurrent, setMaxConcurrent] = useConfig<number>(
-    'maxConcurrentDownloads',
-    2
-  );
-  const [retryCount, setRetryCount] = useConfig<number>(
-    'downloadRetryCount',
-    3
-  );
-  const [cooldownMs, setCooldownMs] = useConfig<number>(
-    'downloadCooldownMs',
-    0
-  );
-  const [rateLimitMbps, setRateLimitMbps] = useConfig<number>(
-    'downloadRateLimitMbps',
-    0
-  );
-  const [downloadLiveToSubfolder, setDownloadLiveToSubfolder] = useConfig<boolean>(
-    'downloadLiveToSubfolder',
-    false
-  );
-  const [downloadEasyComments, setDownloadEasyComments] = useConfig<boolean>(
-    'downloadEasyComments',
-    false
-  );
-  const [downloadAllComments, setDownloadAllComments] = useConfig<boolean>(
-    'downloadAllComments',
-    false
-  );
-  const [comment429RetryWaitSec, setComment429RetryWaitSec] = useConfig<number>(
-    'comment429RetryWaitSec',
-    185
-  );
-  const [skipCommentsOnAudioOnly, setSkipCommentsOnAudioOnly] = useConfig<boolean>(
-    'skipCommentsOnAudioOnly',
-    true
-  );
-  const [useNativeVideoDownloader, setUseNativeVideoDownloader] = useConfig<boolean>(
-    'useNativeVideoDownloader',
-    true
-  );
-  const [muxImplementation, setMuxImplementation] = useConfig<'ffmpeg' | 'mediabunny'>(
-    'downloadMuxImplementation',
-    'mediabunny'
-  );
+  const [maxConcurrent, setMaxConcurrent] = useConfig('maxConcurrentDownloads');
+  const [retryCount, setRetryCount] = useConfig('downloadRetryCount');
+  const [cooldownMs, setCooldownMs] = useConfig('downloadCooldownMs');
+  const [rateLimitMbps, setRateLimitMbps] = useConfig('downloadRateLimitMbps');
+  const [downloadLiveToSubfolder, setDownloadLiveToSubfolder] = useConfig('downloadLiveToSubfolder');
+  const [downloadEasyComments, setDownloadEasyComments] = useConfig('downloadEasyComments');
+  const [downloadAllComments, setDownloadAllComments] = useConfig('downloadAllComments');
+  const [comment429RetryWaitSec, setComment429RetryWaitSec] = useConfig('comment429RetryWaitSec');
+  const [skipCommentsOnAudioOnly, setSkipCommentsOnAudioOnly] = useConfig('skipCommentsOnAudioOnly');
+  const [useNativeVideoDownloader, setUseNativeVideoDownloader] = useConfig('useNativeVideoDownloader');
+  const [muxImplementation, setMuxImplementation] = useConfig('downloadMuxImplementation');
   const [binaryStatus, setBinaryStatus] = useState<BinaryStatuses | null>(null);
   const setPendingSettingsTab = useAppStore((s) => s.setPendingSettingsTab);
   const ytDlpMissing = binaryStatus !== null && !binaryStatus.ytDlp.found;
@@ -172,9 +139,9 @@ export function DownloadSettings(): JSX.Element {
 }
 
 export function LibrarySettings(): JSX.Element {
-  const [librarySortCol, setLibrarySortCol] = useConfig<SortCol>('ui.librarySortCol', 'pubDate');
-  const [librarySortDir, setLibrarySortDir] = useConfig<SortDir>('ui.librarySortDir', 'asc');
-  const [libraryDisplayMode, setLibraryDisplayModeConfig] = useConfig<LibraryDisplayMode>('ui.libraryViewMode', 'table');
+  const [librarySortCol, setLibrarySortCol] = useConfig('ui.librarySortCol');
+  const [librarySortDir, setLibrarySortDir] = useConfig('ui.librarySortDir');
+  const [libraryDisplayMode, setLibraryDisplayModeConfig] = useConfig('ui.libraryViewMode');
   const setLibraryViewModeStore = useAppStore((s) => s.setLibraryViewMode);
   const setLibraryDisplayMode = (mode: LibraryDisplayMode): void => {
     setLibraryDisplayModeConfig(mode);

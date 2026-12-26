@@ -8,7 +8,7 @@ import { useConfig } from './useConfig';
  */
 export function useWatchedIds(videoIds: string[]): Set<string> {
   const [watchedIds, setWatchedIds] = useState<Set<string>>(new Set());
-  const [showWatchedBadge] = useConfig<boolean>('history.showWatchedBadge', true);
+  const [showWatchedBadge] = useConfig('history.showWatchedBadge');
   const key = videoIds.join(',');
 
   useEffect(() => {

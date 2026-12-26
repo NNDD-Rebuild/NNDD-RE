@@ -107,7 +107,7 @@ export function VideoController({
   extraButtons,
   formatQualityLabel
 }: Props): JSX.Element {
-  const [uiSize] = useConfig<'small' | 'normal' | 'large'>('player.controlUiSize', 'normal');
+  const [uiSize] = useConfig('player.controlUiSize');
   const zoomFactor = uiSize === 'large' ? 1.5 : uiSize === 'normal' ? 1.3 : 1;
 
   const [playing, setPlaying] = useState(false);
@@ -129,20 +129,18 @@ export function VideoController({
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [rate, setRate] = useState(1.0);
-  const [defaultRate] = useConfig<number>('player.playbackRate', 1.0);
+  const [defaultRate] = useConfig('player.playbackRate');
   const defaultRateRef = useRef(defaultRate);
   defaultRateRef.current = defaultRate;
-  const [keepRate] = useConfig<boolean>('player.keepPlaybackRate', false);
+  const [keepRate] = useConfig('player.keepPlaybackRate');
   const keepRateRef = useRef(keepRate);
   keepRateRef.current = keepRate;
   const lastRateRef = useRef<number | null>(null);
   const [inPip, setInPip] = useState(false);
   const pipSupported =
     !!onTogglePip || (typeof document !== 'undefined' && document.pictureInPictureEnabled);
-  const [volumeNormalize] = useConfig<boolean>('player.volumeNormalize', false);
-  const [defaultVolume, , defaultVolumeLoading] = useConfig<number>('player.volume', 1, {
-    initialOnly: true
-  });
+  const [volumeNormalize] = useConfig('player.volumeNormalize');
+  const [defaultVolume, , defaultVolumeLoading] = useConfig('player.volume', { initialOnly: true });
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
   const compressorRef = useRef<DynamicsCompressorNode | null>(null);

@@ -5,11 +5,8 @@ import { Btn, CheckRow, Section } from '../common';
 
 /** 設定 > 全般 > システムトレイ */
 export function TraySection(): JSX.Element {
-  const [trayEnabled, setTrayEnabled] = useConfig<boolean>('tray.enabled', true);
-  const [minimizeToTray, setMinimizeToTray] = useConfig<boolean>(
-    'tray.minimizeToTray',
-    true
-  );
+  const [trayEnabled, setTrayEnabled] = useConfig('tray.enabled');
+  const [minimizeToTray, setMinimizeToTray] = useConfig('tray.minimizeToTray');
 
   return (
     <Section title="システムトレイ">

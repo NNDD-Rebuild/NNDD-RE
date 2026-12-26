@@ -605,7 +605,7 @@ window.nndd.on(
 
 ### Hooks
 
-- **`useConfig.ts`**: 設定値の読み書き。`CONFIG_CHANGED` を受けて、他の画面・ウィンドウでの変更を反映する。「開いたときの初期値」として使い、ウィンドウごとに切り替えられる設定には `{ initialOnly: true }` を指定する
+- **`useConfig.ts`**: 設定値の読み書き。型と既定値は `src/shared/config/nnddConfig.ts` の `NnddConfig` / `DEFAULT_CONFIG` から決まる (画面側に既定値を書かない)。`CONFIG_CHANGED` を受けて、他の画面・ウィンドウでの変更を反映する。「開いたときの初期値」として使い、ウィンドウごとに切り替えられる設定には `{ initialOnly: true }` を指定する
 - **`useKeyboardShortcuts.ts`**: プレイヤーのキーバインド管理
 - `hooks/library/` / `hooks/live/` / `hooks/mylist/` / `hooks/player/`: 画面ごとの個別フック (例: `useLanLibrary.ts`、`useLiveHls.ts`)
 

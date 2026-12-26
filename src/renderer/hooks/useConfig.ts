@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  DEFAULT_CONFIG,
+  type ConfigKey,
+  type ConfigValueAt,
+  type NnddConfig
+} from '@shared/config/nnddConfig';
 import { IpcChannel } from '@shared/types';
 import { useAppStore } from '@renderer/store/useAppStore';
 
@@ -24,22 +30,28 @@ function isRelatedKey(a: string, b: string): boolean {
   return a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
 }
 
+/** 設定の既定値 (読み込みが終わるまで使う) */
+function defaultValueOf(key: string): unknown {
+  return key.split('.').reduce<unknown>((node, seg) => (node as Record<string, unknown> | undefined)?.[seg], DEFAULT_CONFIG);
+}
+
 /**
  * 設定値の読み書きフック。
  * 元: src/org/mineap/util/config/ConfigManager.as の薄いラッパ。
  *
  * key は dot-notation ("player.volume" 等) も指定可能。
+ * 型と既定値は NnddConfig / DEFAULT_CONFIG から決まる。
  * 他の画面・ウィンドウで設定が変わると、読み直して反映する (ブラウザ版は設定をブラウザごとに持つため、通知は無い)。
  *
  * @param options.initialOnly 開いたときの値だけを使い、あとからの変更を反映しない。
  *   設定を「開いたときの初期値」として使い、ウィンドウごとに切り替えられるものに指定する
  */
-export function useConfig<T>(
-  key: string,
-  defaultValue: T,
+export function useConfig<P extends ConfigKey>(
+  key: P,
   { initialOnly = false }: { initialOnly?: boolean } = {}
-): [T, (next: T) => Promise<void>, boolean] {
-  const [value, setValue] = useState<T>(defaultValue);
+): [ConfigValueAt<NnddConfig, P>, (next: ConfigValueAt<NnddConfig, P>) => Promise<void>, boolean] {
+  type T = ConfigValueAt<NnddConfig, P>;
+  const [value, setValue] = useState<T>(() => defaultValueOf(key) as T);
   const [loading, setLoading] = useState(true);
 
   /** この画面で値を変えるたびに増える番号。読み込みの間に値が変わっていたら、読んだ値を使わない */

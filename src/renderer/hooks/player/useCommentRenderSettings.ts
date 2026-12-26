@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import type { NNDDREComment, NgListItem } from '@shared/types';
-import { COMMENT_FONT_FAMILY } from '@shared/constants';
 import { applyDefaultColors, isNicoScriptText } from '@shared/utils/nicoScript';
 import type { CommentRenderConfig } from '../../components/player/CommentRenderer';
 import { useConfig } from '../useConfig';
@@ -26,30 +25,18 @@ export function useCommentRenderSettings({
   renderedComments: NNDDREComment[];
   commentConfig: Partial<CommentRenderConfig>;
 } {
-  const [ngStrength] = useConfig<'weak' | 'medium' | 'strong'>('player.ngStrength', 'medium');
-  const [commentOpacity] = useConfig<number>('player.commentOpacity', 1);
-  const [commentSizeScale] = useConfig<number>('player.commentSizeScale', 1);
-  const [commentShowSec] = useConfig<number>('player.commentShowSeconds', 3);
-  const [commentFontFamily] = useConfig<string>(
-    'player.commentFontFamily',
-    COMMENT_FONT_FAMILY
-  );
-  const [commentDropShadow] = useConfig<boolean>(
-    'player.commentDropShadow',
-    true
-  );
-  const [commentOutlineIntensity] = useConfig<'light' | 'normal'>(
-    'player.commentOutlineIntensity',
-    'light'
-  );
-  const [commentKeepCA] = useConfig<boolean>(
-    'player.commentKeepCA',
-    true
-  );
+  const [ngStrength] = useConfig('player.ngStrength');
+  const [commentOpacity] = useConfig('player.commentOpacity');
+  const [commentSizeScale] = useConfig('player.commentSizeScale');
+  const [commentShowSec] = useConfig('player.commentShowSeconds');
+  const [commentFontFamily] = useConfig('player.commentFontFamily');
+  const [commentDropShadow] = useConfig('player.commentDropShadow');
+  const [commentOutlineIntensity] = useConfig('player.commentOutlineIntensity');
+  const [commentKeepCA] = useConfig('player.commentKeepCA');
   /** 過去コメント時の同時描画制限 (0=無制限) */
-  const [pastCommentMaxCount] = useConfig<number>('player.pastCommentMaxCount', 0);
+  const [pastCommentMaxCount] = useConfig('player.pastCommentMaxCount');
   /** 投稿者フィルター: 投稿者が設定した置換語で本文を置き換える */
-  const [ngUpEnabled] = useConfig<boolean>('player.ngUpEnabled', true);
+  const [ngUpEnabled] = useConfig('player.ngUpEnabled');
   /** 許可IDのみ表示 */
   const [permitOnly] = usePermitOnly();
 

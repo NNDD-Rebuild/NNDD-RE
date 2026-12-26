@@ -96,7 +96,7 @@ export function VideoInfoView({
   const [tab, setTab] = useState<Tab>('info');
   // 生放送は過去コメ/今コメの区別がなく、コメントリストに全件出すので過去コメントタブは出さない
   const isLiveVideo = !!videoId && isSavedLiveId(videoId);
-  const [controlUiSize] = useConfig<'small' | 'normal' | 'large'>('player.controlUiSize', 'normal');
+  const [controlUiSize] = useConfig('player.controlUiSize');
   const tabZoom = controlUiSize === 'large' ? 1.5 : controlUiSize === 'normal' ? 1.3 : 1;
   const [currentTimeMs, setCurrentTimeMs] = useState(0);
 

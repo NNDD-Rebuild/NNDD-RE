@@ -3,10 +3,10 @@ import { CheckRow, CommitInput, Hint, NumberCommitInput, Row, Section } from '..
 
 /** 設定 > 全般 > Discord連携 (Rich Presence) */
 export function DiscordRpcSection(): JSX.Element {
-  const [discordEnabled, setDiscordEnabled] = useConfig<boolean>('discordRpc.enabled', false);
-  const [discordShowTitle, setDiscordShowTitle] = useConfig<boolean>('discordRpc.showTitle', true);
-  const [discordShowThumbnail, setDiscordShowThumbnail] = useConfig<boolean>('discordRpc.showThumbnail', true);
-  const [discordShowGithubButton, setDiscordShowGithubButton] = useConfig<boolean>('discordRpc.showGithubButton', true);
+  const [discordEnabled, setDiscordEnabled] = useConfig('discordRpc.enabled');
+  const [discordShowTitle, setDiscordShowTitle] = useConfig('discordRpc.showTitle');
+  const [discordShowThumbnail, setDiscordShowThumbnail] = useConfig('discordRpc.showThumbnail');
+  const [discordShowGithubButton, setDiscordShowGithubButton] = useConfig('discordRpc.showGithubButton');
 
   return (
     <Section title="Discord連携 (Rich Presence)">
@@ -34,16 +34,10 @@ export function DiscordRpcSection(): JSX.Element {
 
 /** 設定 > 全般 > Webhook通知 (Discord / Slack) */
 export function WebhookSection(): JSX.Element {
-  const [webhookEnabled, setWebhookEnabled] = useConfig<boolean>('webhookNotify.enabled', false);
-  const [webhookUrl, setWebhookUrl] = useConfig<string>('webhookNotify.webhookUrl', '');
-  const [webhookNotifyComplete, setWebhookNotifyComplete] = useConfig<boolean>(
-    'webhookNotify.notifyOnDownloadComplete',
-    true
-  );
-  const [webhookNotifyFail, setWebhookNotifyFail] = useConfig<boolean>(
-    'webhookNotify.notifyOnDownloadFail',
-    true
-  );
+  const [webhookEnabled, setWebhookEnabled] = useConfig('webhookNotify.enabled');
+  const [webhookUrl, setWebhookUrl] = useConfig('webhookNotify.webhookUrl');
+  const [webhookNotifyComplete, setWebhookNotifyComplete] = useConfig('webhookNotify.notifyOnDownloadComplete');
+  const [webhookNotifyFail, setWebhookNotifyFail] = useConfig('webhookNotify.notifyOnDownloadFail');
 
   return (
     <Section title="Webhook通知 (Discord / Slack)">
@@ -79,8 +73,8 @@ export function WebhookSection(): JSX.Element {
 
 /** 設定 > 全般 > チャンネル新着監視 */
 export function ChannelWatchSection(): JSX.Element {
-  const [channelWatchEnabled, setChannelWatchEnabled] = useConfig<boolean>('channelWatch.enabled', false);
-  const [channelWatchIntervalMin, setChannelWatchIntervalMin] = useConfig<number>('channelWatch.intervalMin', 30);
+  const [channelWatchEnabled, setChannelWatchEnabled] = useConfig('channelWatch.enabled');
+  const [channelWatchIntervalMin, setChannelWatchIntervalMin] = useConfig('channelWatch.intervalMin');
 
   return (
     <Section title="チャンネル新着監視">

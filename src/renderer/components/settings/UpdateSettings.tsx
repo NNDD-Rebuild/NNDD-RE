@@ -28,14 +28,8 @@ type AppInfo = {
 export function UpdateSettings(): JSX.Element {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [status, setStatus] = useState<UpdateEvent | null>(null);
-  const [updateMode, setUpdateMode] = useConfig<'ask' | 'silent' | 'off'>(
-    'update.mode',
-    'ask'
-  );
-  const [updateChannel, setUpdateChannel] = useConfig<'stable' | 'beta'>(
-    'update.channel',
-    'stable'
-  );
+  const [updateMode, setUpdateMode] = useConfig('update.mode');
+  const [updateChannel, setUpdateChannel] = useConfig('update.channel');
 
   useEffect(() => {
     window.nndd

@@ -42,7 +42,7 @@ export function LiveProgramInfo({
   programId: string;
   commentLock: LiveCommentLock | null;
 }): JSX.Element {
-  const [openVideoLinkInPlayer] = useConfig<boolean>('player.openVideoLinkInPlayer', true);
+  const [openVideoLinkInPlayer] = useConfig('player.openVideoLinkInPlayer');
   const [ownerCtxMenu, setOwnerCtxMenu] = useState<{ x: number; y: number } | null>(null);
 
   // 来場者数などが届くたびに描画し直すので、説明文は変わったときだけ組み直す

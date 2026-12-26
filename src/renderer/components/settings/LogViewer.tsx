@@ -3,15 +3,14 @@ import { useConfig } from '@renderer/hooks/useConfig';
 import { Btn, ButtonGroup, NumberCommitInput } from './common';
 import { LogSendPanel } from './LogSendPanel';
 
-type LogLevel = 'standard' | 'verbose';
 type LogRotation = { maxSizeMb: number; maxFiles: number };
 
 export function LogViewer(): JSX.Element {
   const [text, setText] = useState('');
   const [logPath, setLogPath] = useState<string | null>(null);
   const [autoReload, setAutoReload] = useState(true);
-  const [logLevel, setLogLevel] = useConfig<LogLevel>('logLevel', 'standard');
-  const [logRotation, setLogRotation] = useConfig<LogRotation>('logRotation', { maxSizeMb: 1, maxFiles: 3 });
+  const [logLevel, setLogLevel] = useConfig('logLevel');
+  const [logRotation, setLogRotation] = useConfig('logRotation');
   const [sendOpen, setSendOpen] = useState(false);
   const ref = useRef<HTMLPreElement>(null);
   /** 一番下を表示しているか。上へスクロールして読んでいる間は、更新で下へ動かさない */

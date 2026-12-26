@@ -1,5 +1,6 @@
 import type { MyList, MyListItem, Playlist, PlaylistItem, RssTypeValue } from '@shared/types';
 import { RssType } from '@shared/types';
+import type { MylistSort } from '@shared/config/nnddConfig';
 import type { VideoCardData } from '../common/VideoCard';
 import { compareText } from '../../util/compareText';
 import { lengthToSec } from '../../util/videoLength';
@@ -89,20 +90,8 @@ export function pageSizeOf(type: RssTypeValue): number {
 }
 
 /** マイリストの並び順 (default = 取得順) */
-export type MylistSortKey =
-  | 'default'
-  | 'pubDate'
-  | 'viewCount'
-  | 'commentCount'
-  | 'mylistCount'
-  | 'likeCount'
-  | 'length'
-  | 'title';
-
-export interface MylistSort {
-  key: MylistSortKey;
-  desc: boolean;
-}
+export type { MylistSort };
+export type MylistSortKey = MylistSort['key'];
 
 export const MYLIST_SORT_OPTIONS: { key: MylistSortKey; label: string }[] = [
   { key: 'default', label: '取得順' },

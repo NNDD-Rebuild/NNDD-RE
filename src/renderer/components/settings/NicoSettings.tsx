@@ -12,24 +12,16 @@ import { Btn, CheckRow, Hint, PageTitle, RadioGroup, Row, Section, Select, Setti
  *  - テーマ
  */
 export function NicoSettings(): JSX.Element {
-  const [initialTab, setInitialTab] = useConfig<number>('ui.initialTab', 0);
-  const [theme, setThemeConfig] = useConfig<'dark' | 'light'>('ui.theme', 'dark');
+  const [initialTab, setInitialTab] = useConfig('ui.initialTab');
+  const [theme, setTheme] = useConfig('ui.theme');
 
-  const setTheme = (next: 'dark' | 'light'): void => {
-    setThemeConfig(next);
-    if (next === 'light') document.documentElement.classList.add('light');
-    else document.documentElement.classList.remove('light');
-  };
-  const [contentViewMode, setContentViewModeConfig] = useConfig<'grid' | 'list'>('ui.contentViewMode', 'grid');
+  const [contentViewMode, setContentViewModeConfig] = useConfig('ui.contentViewMode');
   const setContentViewModeStore = useAppStore((s) => s.setContentViewMode);
-  const [hideSensitiveContents, setHideSensitiveContents] = useConfig<boolean>(
-    'hideSensitiveContents',
-    true
-  );
-  const [searchApi, setSearchApi] = useConfig<'snapshot' | 'nvapi'>('searchApi', 'snapshot');
+  const [hideSensitiveContents, setHideSensitiveContents] = useConfig('hideSensitiveContents');
+  const [searchApi, setSearchApi] = useConfig('searchApi');
 
-  const [saveSearchHistory, setSaveSearchHistory] = useConfig<boolean>('saveSearchHistory', true);
-  const [saveMyListHistory, setSaveMyListHistory] = useConfig<boolean>('saveMyListHistory', true);
+  const [saveSearchHistory, setSaveSearchHistory] = useConfig('saveSearchHistory');
+  const [saveMyListHistory, setSaveMyListHistory] = useConfig('saveMyListHistory');
   const showToast = useAppStore((s) => s.showToast);
 
   const clearHistory = (channel: IpcChannelValue, label: string): void => {

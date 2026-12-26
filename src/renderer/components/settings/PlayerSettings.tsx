@@ -1,5 +1,4 @@
 import { useConfig } from '@renderer/hooks/useConfig';
-import { COMMENT_FONT_FAMILY } from '@shared/constants';
 import {
   ButtonGroup,
   CheckRow,
@@ -27,88 +26,31 @@ import {
  *  - コメント表示
  */
 export function PlayerSettings(): JSX.Element {
-  const [volume, setVolume] = useConfig<number>('player.volume', 1);
-  const [showComments, setShowComments] = useConfig<boolean>(
-    'player.showComments',
-    true
-  );
-  const [opacity, setOpacity] = useConfig<number>(
-    'player.commentOpacity',
-    1
-  );
-  const [sizeScale, setSizeScale] = useConfig<number>(
-    'player.commentSizeScale',
-    1
-  );
-  const [showSec, setShowSec] = useConfig<number>(
-    'player.commentShowSeconds',
-    3
-  );
-  const [fontFamily, setFontFamily] = useConfig<string>(
-    'player.commentFontFamily',
-    COMMENT_FONT_FAMILY
-  );
-  const [dropShadow, setDropShadow] = useConfig<boolean>(
-    'player.commentDropShadow',
-    true
-  );
-  const [outlineIntensity, setOutlineIntensity] = useConfig<'light' | 'normal'>(
-    'player.commentOutlineIntensity',
-    'light'
-  );
-  const [ngUpEnabled, setNgUpEnabled] = useConfig<boolean>('player.ngUpEnabled', true);
-  const [keepCA, setKeepCA] = useConfig<boolean>(
-    'player.commentKeepCA',
-    true
-  );
-  const [rate, setRate] = useConfig<number>('player.playbackRate', 1.0);
-  const [keepPlaybackRate, setKeepPlaybackRate] = useConfig<boolean>(
-    'player.keepPlaybackRate',
-    false
-  );
-  const [volumeNormalize, setVolumeNormalize] = useConfig<boolean>(
-    'player.volumeNormalize',
-    false
-  );
-  const [defaultQuality, setDefaultQuality] = useConfig<'highest' | number>(
-    'player.defaultQuality',
-    'highest'
-  );
-  const [repeat, setRepeat] = useConfig<boolean>('player.repeat', false);
-  const [streamingMode, setStreamingMode] = useConfig<'hls' | 'native' | 'niconico'>(
-    'player.streamingMode',
-    'native'
-  );
-  const [niconicoInheritLogin, setNiconicoInheritLogin] = useConfig<boolean>(
-    'player.niconicoInheritLogin',
-    true
-  );
-  const [commentListDisplay, setCommentListDisplay] = useConfig<'tab' | 'window'>(
-    'player.commentListDisplay',
-    'tab'
-  );
-  const [pastCommentMaxCount, setPastCommentMaxCount] = useConfig<number>(
-    'player.pastCommentMaxCount',
-    0
-  );
-  const [controlUiSize, setControlUiSize] = useConfig<'small' | 'normal' | 'large'>(
-    'player.controlUiSize',
-    'normal'
-  );
-  const [openVideoLinkInPlayer, setOpenVideoLinkInPlayer] = useConfig<boolean>(
-    'player.openVideoLinkInPlayer',
-    true
-  );
-  const [resumePlayback, setResumePlayback] = useConfig<boolean>(
-    'player.resumePlayback',
-    false
-  );
-  const [jumpCommand, setJumpCommand] = useConfig<'ask' | 'auto' | 'off'>('player.jumpCommand', 'ask');
-  const [showCommentPostBar, setShowCommentPostBar] = useConfig<boolean>('player.showCommentPostBar', true);
-  const [controlsAlwaysVisible, setControlsAlwaysVisible] = useConfig<boolean>(
-    'player.controlsAlwaysVisible',
-    true
-  );
+  const [volume, setVolume] = useConfig('player.volume');
+  const [showComments, setShowComments] = useConfig('player.showComments');
+  const [opacity, setOpacity] = useConfig('player.commentOpacity');
+  const [sizeScale, setSizeScale] = useConfig('player.commentSizeScale');
+  const [showSec, setShowSec] = useConfig('player.commentShowSeconds');
+  const [fontFamily, setFontFamily] = useConfig('player.commentFontFamily');
+  const [dropShadow, setDropShadow] = useConfig('player.commentDropShadow');
+  const [outlineIntensity, setOutlineIntensity] = useConfig('player.commentOutlineIntensity');
+  const [ngUpEnabled, setNgUpEnabled] = useConfig('player.ngUpEnabled');
+  const [keepCA, setKeepCA] = useConfig('player.commentKeepCA');
+  const [rate, setRate] = useConfig('player.playbackRate');
+  const [keepPlaybackRate, setKeepPlaybackRate] = useConfig('player.keepPlaybackRate');
+  const [volumeNormalize, setVolumeNormalize] = useConfig('player.volumeNormalize');
+  const [defaultQuality, setDefaultQuality] = useConfig('player.defaultQuality');
+  const [repeat, setRepeat] = useConfig('player.repeat');
+  const [streamingMode, setStreamingMode] = useConfig('player.streamingMode');
+  const [niconicoInheritLogin, setNiconicoInheritLogin] = useConfig('player.niconicoInheritLogin');
+  const [commentListDisplay, setCommentListDisplay] = useConfig('player.commentListDisplay');
+  const [pastCommentMaxCount, setPastCommentMaxCount] = useConfig('player.pastCommentMaxCount');
+  const [controlUiSize, setControlUiSize] = useConfig('player.controlUiSize');
+  const [openVideoLinkInPlayer, setOpenVideoLinkInPlayer] = useConfig('player.openVideoLinkInPlayer');
+  const [resumePlayback, setResumePlayback] = useConfig('player.resumePlayback');
+  const [jumpCommand, setJumpCommand] = useConfig('player.jumpCommand');
+  const [showCommentPostBar, setShowCommentPostBar] = useConfig('player.showCommentPostBar');
+  const [controlsAlwaysVisible, setControlsAlwaysVisible] = useConfig('player.controlsAlwaysVisible');
 
   return (
     <SettingsPage>

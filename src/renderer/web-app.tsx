@@ -11,6 +11,7 @@ import ReactDOM from 'react-dom/client';
 import PlayerApp from './PlayerApp';
 import { LibraryView } from './components/library/LibraryView';
 import { useAppStore } from './store/useAppStore';
+import { useApplyTheme } from './hooks/useApplyTheme';
 import { WebBackButton } from './WebBackButton';
 import { WebAutoPlay } from './WebAutoPlay';
 import { WebGearMenu } from './WebGearMenu';
@@ -25,11 +26,12 @@ const routeFromLocation = (): Route =>
   location.pathname.endsWith(PLAYER_PATH) ? 'player' : 'library';
 
 function WebApp(): JSX.Element {
+  useApplyTheme();
   const [route, setRoute] = useState<Route>(routeFromLocation);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const setLibraryViewMode = useAppStore((s) => s.setLibraryViewMode);
 
-  // App.tsx と同様に、表示モード・テーマを設定から反映する
+  // App.tsx と同様に、表示モードを設定から反映する
   useEffect(() => {
     window.nndd
       .invoke<'table' | 'grid'>(window.nndd.channels.CONFIG_GET, 'ui.libraryViewMode')
@@ -41,10 +43,6 @@ function WebApp(): JSX.Element {
         if (narrow && !picked) setLibraryViewMode('grid');
         else if (v === 'table' || v === 'grid') setLibraryViewMode(v);
       })
-      .catch(() => {});
-    window.nndd
-      .invoke<'dark' | 'light'>(window.nndd.channels.CONFIG_GET, 'ui.theme')
-      .then((v) => { if (v === 'light') document.documentElement.classList.add('light'); })
       .catch(() => {});
   }, [setLibraryViewMode]);
 

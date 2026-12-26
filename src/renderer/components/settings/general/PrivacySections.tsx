@@ -3,7 +3,7 @@ import { CheckRow, Hint, RadioGroup, Section } from '../common';
 
 /** 設定 > 全般 > リンクの開き方 */
 export function LinkSection(): JSX.Element {
-  const [openLinksInApp, setOpenLinksInApp] = useConfig<boolean>('openLinksInApp', false);
+  const [openLinksInApp, setOpenLinksInApp] = useConfig('openLinksInApp');
   return (
     <Section title="リンク">
       <CheckRow
@@ -18,11 +18,8 @@ export function LinkSection(): JSX.Element {
 
 /** 設定 > 全般 > プライバシー (視聴履歴を残さない) */
 export function PrivacySection(): JSX.Element {
-  const [hideWatchHistory, setHideWatchHistory] = useConfig<boolean>('hideWatchHistory', false);
-  const [sensitiveVideoHistoryPolicy, setSensitiveVideoHistoryPolicy] = useConfig<'ask' | 'allow' | 'deny'>(
-    'sensitiveVideoHistoryPolicy',
-    'ask'
-  );
+  const [hideWatchHistory, setHideWatchHistory] = useConfig('hideWatchHistory');
+  const [sensitiveVideoHistoryPolicy, setSensitiveVideoHistoryPolicy] = useConfig('sensitiveVideoHistoryPolicy');
 
   return (
     <Section title="プライバシー">
@@ -54,7 +51,7 @@ export function PrivacySection(): JSX.Element {
 
 /** 設定 > 全般 > 視聴履歴 (再生済みバッジ) */
 export function WatchHistorySection(): JSX.Element {
-  const [showWatchedBadge, setShowWatchedBadge] = useConfig<boolean>('history.showWatchedBadge', true);
+  const [showWatchedBadge, setShowWatchedBadge] = useConfig('history.showWatchedBadge');
 
   return (
     <Section title="視聴履歴">

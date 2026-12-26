@@ -8,7 +8,7 @@ interface DeveloperSectionProps {
 
 /** 設定 > 全般 > 開発者オプション */
 export function DeveloperSection({ onDeveloperModeChange }: DeveloperSectionProps): JSX.Element {
-  const [developerEnabled, setDeveloperEnabled, loading] = useConfig<boolean>('developer.enabled', false);
+  const [developerEnabled, setDeveloperEnabled, loading] = useConfig('developer.enabled');
 
   // 「デバッグ」項目の表示は、ここの値に合わせる (保存に失敗して値が戻ったときも含む)
   useEffect(() => {

@@ -155,7 +155,7 @@ export default function LivePlayerApp(): JSX.Element {
   /** 自分が回答した選択肢 (質問文で紐付け。次のアンケートが来れば別の質問文になり未回答扱いに戻る) */
   const [enqueteAnswer, setEnqueteAnswer] = useState<{ question: string; index: number } | null>(null);
   const [moveOrder, setMoveOrder] = useState<LiveMoveOrder | null>(null);
-  const [autoFollowMoveOrder, , autoFollowLoading] = useConfig<boolean>('live.autoFollowMoveOrder', false);
+  const [autoFollowMoveOrder, , autoFollowLoading] = useConfig('live.autoFollowMoveOrder');
   const [creatorSupport, setCreatorSupport] = useState<LiveCreatorSupport | null>(null);
   const [commentLock, setCommentLock] = useState<LiveCommentLock | null>(null);
   const [commentLayout, setCommentLayout] = useState<LiveCommentLayout>('normal');
@@ -177,11 +177,7 @@ export default function LivePlayerApp(): JSX.Element {
   const [streamUri, setStreamUri] = useState('');
   const [showComments, setShowComments] = useState(true);
   /** コメントリストの表示方式 (side: タブ表示 / window: 浮動ウィンドウ)。初期値は設定から */
-  const [defaultCommentDisplay, , commentDisplayLoading] = useConfig<'side' | 'window'>(
-    'live.commentListDisplay',
-    'side',
-    { initialOnly: true }
-  );
+  const [defaultCommentDisplay, , commentDisplayLoading] = useConfig('live.commentListDisplay', { initialOnly: true });
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [isTimeshift, setIsTimeshift] = useState(false);

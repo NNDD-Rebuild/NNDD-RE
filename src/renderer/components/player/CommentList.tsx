@@ -268,7 +268,7 @@ export function CommentList({
 
   const compiledNg = useMemo(() => compileNgList(ngList), [ngList]);
   // 流れるコメント (CommentRenderer) と同じ強度で照合する
-  const [ngStrength] = useConfig<'weak' | 'medium' | 'strong'>('player.ngStrength', 'medium');
+  const [ngStrength] = useConfig('player.ngStrength');
   const [permitOnly, setPermitOnly] = usePermitOnly();
 
   // 流れるコメントと同じ判定: 非表示 (isShow=false)・strong の連投スパム・NG リスト一致

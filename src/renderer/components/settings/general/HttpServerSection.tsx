@@ -1,3 +1,4 @@
+import { resolveBindMode, type HttpBindMode } from '@shared/config/nnddConfig';
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
@@ -14,10 +15,6 @@ import {
   StatusText
 } from '../common';
 
-type BindMode = 'loopback' | 'lan' | 'tailscale-node';
-
-const BIND_MODES: BindMode[] = ['loopback', 'lan', 'tailscale-node'];
-
 /** Tailscale (サイドカー) の公開状態 */
 interface ExposureInfo {
   state: 'idle' | 'starting' | 'needs_login' | 'running' | 'error';
@@ -30,7 +27,7 @@ interface HttpStatus {
   running: boolean;
   port?: number;
   lanIp?: string;
-  bindMode?: BindMode;
+  bindMode?: HttpBindMode;
   /** LAN 公開のとき、このPCに Tailscale が入っていればその IP */
   tailscaleIp?: string;
   exposure?: ExposureInfo;
@@ -45,21 +42,16 @@ export function HttpServerSection(): JSX.Element {
   const [httpError, setHttpError] = useState<string | null>(null);
   const [showQr, setShowQr] = useState(false);
   // 待受範囲。bindMode が無い設定 (旧バージョン) は allowExternal から導出する
-  const [bindModeCfg, setBindModeCfg] = useConfig<string>('httpServer.bindMode', '');
-  const [allowExternal, setAllowExternal] = useConfig<boolean>('httpServer.allowExternal', false);
-  const bindMode: BindMode = (BIND_MODES as string[]).includes(bindModeCfg)
-    ? (bindModeCfg as BindMode)
-    : allowExternal ? 'lan' : 'loopback';
-  const [allowVideo, setAllowVideo] = useConfig<boolean>('httpServer.allowVideo', true);
-  const [allowMyList, setAllowMyList] = useConfig<boolean>('httpServer.allowMyList', true);
-  const [httpEnabled, setHttpEnabled] = useConfig<boolean>('httpServer.enabled', false);
-  const [httpPort, setHttpPort] = useConfig<number>('httpServer.port', 12345);
-  const [allowedHosts, setAllowedHosts] = useConfig<string[]>('httpServer.allowedHosts', []);
-  const [shareAccountCookies, setShareAccountCookies] = useConfig<boolean>(
-    'httpServer.shareAccountCookies',
-    false
-  );
-  const [nodeHostname, setNodeHostname] = useConfig<string>('httpServer.nodeHostname', 'nndd-re');
+  const [bindModeCfg, setBindModeCfg] = useConfig('httpServer.bindMode');
+  const [allowExternal, setAllowExternal] = useConfig('httpServer.allowExternal');
+  const bindMode = resolveBindMode({ bindMode: bindModeCfg, allowExternal });
+  const [allowVideo, setAllowVideo] = useConfig('httpServer.allowVideo');
+  const [allowMyList, setAllowMyList] = useConfig('httpServer.allowMyList');
+  const [httpEnabled, setHttpEnabled] = useConfig('httpServer.enabled');
+  const [httpPort, setHttpPort] = useConfig('httpServer.port');
+  const [allowedHosts, setAllowedHosts] = useConfig('httpServer.allowedHosts');
+  const [shareAccountCookies, setShareAccountCookies] = useConfig('httpServer.shareAccountCookies');
+  const [nodeHostname, setNodeHostname] = useConfig('httpServer.nodeHostname');
   // 端末名が不正なとき、入力欄の下書きを捨てて元に戻すための鍵
   const [hostnameKey, setHostnameKey] = useState(0);
 
@@ -107,7 +99,7 @@ export function HttpServerSection(): JSX.Element {
     }
   };
 
-  const changeBindMode = async (mode: BindMode): Promise<void> => {
+  const changeBindMode = async (mode: HttpBindMode): Promise<void> => {
     await setBindModeCfg(mode);
     // 旧バージョンとの互換のため allowExternal も同期する
     await setAllowExternal(mode === 'lan');
@@ -227,7 +219,7 @@ export function HttpServerSection(): JSX.Element {
 
       <div className="mt-3">
         <Hint className="mb-1">待受範囲</Hint>
-        <RadioGroup<BindMode>
+        <RadioGroup<HttpBindMode>
           name="httpBindMode"
           direction="column"
           value={bindMode}

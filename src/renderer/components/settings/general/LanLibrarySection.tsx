@@ -3,9 +3,9 @@ import { CheckRow, CommitInput, Hint, NumberCommitInput, Row, Section } from '..
 
 /** 設定 > 全般 > LANライブラリ (リモートNNDD参照) */
 export function LanLibrarySection(): JSX.Element {
-  const [remoteEnabled, setRemoteEnabled] = useConfig<boolean>('remoteNndd.enabled', false);
-  const [remoteAddress, setRemoteAddress] = useConfig<string>('remoteNndd.address', '');
-  const [remotePort, setRemotePort] = useConfig<number>('remoteNndd.port', 12300);
+  const [remoteEnabled, setRemoteEnabled] = useConfig('remoteNndd.enabled');
+  const [remoteAddress, setRemoteAddress] = useConfig('remoteNndd.address');
+  const [remotePort, setRemotePort] = useConfig('remoteNndd.port');
   return (
     <Section title="LANライブラリ (リモートNNDD参照)">
       <CheckRow
