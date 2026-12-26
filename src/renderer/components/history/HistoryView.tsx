@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { HistoryItem, NicoWatchHistoryItem, ResumePosition } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { watchUrl } from '@shared/utils/nicoUrl';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { ContextMenuPopup, MenuItem } from '@renderer/components/common/VideoCard';
 
 type HistorySource = 'app' | 'nico';
+
+/** アプリ内履歴で表示する件数 (新しい順) */
+const APP_HISTORY_LIMIT = 1000;
 
 interface HistoryMenu {
   x: number;
@@ -32,37 +36,58 @@ export function HistoryView(): JSX.Element {
   const [nicoLoaded, setNicoLoaded] = useState(false);
   const [menu, setMenu] = useState<HistoryMenu | null>(null);
 
+  const showToast = useAppStore((s) => s.showToast);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  /** 今のアカウント。通信中に切り替わったら、前のアカウントの履歴を表示しない */
+  const accountRef = useRef(activeAccountId);
+  accountRef.current = activeAccountId;
+
   const reload = (): void => {
     window.nndd
-      .invoke<HistoryItem[]>(window.nndd.channels.HISTORY_LIST, 1000)
+      .invoke<HistoryItem[]>(window.nndd.channels.HISTORY_LIST, APP_HISTORY_LIMIT)
       .then((list) => {
         setItems(list);
+        setLoadError(null);
         window.nndd
           .invoke<Record<string, ResumePosition>>(IpcChannel.RESUME_LIST_BATCH, list.map((it) => it.videoId))
           .then(setResumes)
           .catch(() => {});
-      });
+      })
+      .catch((e: unknown) => setLoadError(toUserFriendlyErrorMessage(e)));
   };
 
   const reloadNico = (): void => {
+    const account = activeAccountId;
     window.nndd
       .invoke<NicoWatchHistoryItem[]>(window.nndd.channels.NICO_HISTORY_LIST)
       .then((list) => {
+        if (account !== accountRef.current) return;
         setNicoItems(list);
         setNicoLoaded(true);
       })
-      .catch(() => setNicoLoaded(true));
+      .catch(() => {
+        if (account === accountRef.current) setNicoLoaded(true);
+      });
   };
 
   /** 更新ボタン用: ニコニコ本家APIへ差分取得しに行ってからDBの最新件数を反映する */
   const syncNico = (): void => {
+    const account = activeAccountId;
+    setSyncing(true);
     window.nndd
       .invoke<NicoWatchHistoryItem[]>(window.nndd.channels.NICO_HISTORY_SYNC)
       .then((list) => {
+        if (account !== accountRef.current) return;
         setNicoItems(list);
         setNicoLoaded(true);
       })
-      .catch(() => {});
+      .catch((e: unknown) => {
+        if (account === accountRef.current) showToast(`ニコ動履歴を更新できませんでした: ${toUserFriendlyErrorMessage(e)}`);
+      })
+      .finally(() => {
+        if (account === accountRef.current) setSyncing(false);
+      });
   };
 
   // 他タブへ移動している間もアンマウントされない (App.tsx で display:none 保持) ため、
@@ -82,6 +107,7 @@ export function HistoryView(): JSX.Element {
     prevAccountRef.current = activeAccountId;
     setNicoItems([]);
     setNicoLoaded(false);
+    setSyncing(false);
     setMenu(null);
     if (activeAccountId === null) {
       setNicoLoaded(true);
@@ -94,7 +120,9 @@ export function HistoryView(): JSX.Element {
 
   const handleClear = async (): Promise<void> => {
     if (!window.confirm('アプリ内の視聴履歴をすべて消去します。元に戻せません。\nよろしいですか？')) return;
-    await window.nndd.invoke(window.nndd.channels.HISTORY_CLEAR);
+    await window.nndd
+      .invoke(window.nndd.channels.HISTORY_CLEAR)
+      .catch((e: unknown) => showToast(`履歴を消去できませんでした: ${toUserFriendlyErrorMessage(e)}`));
     reload();
   };
 
@@ -107,16 +135,19 @@ export function HistoryView(): JSX.Element {
     setMenu(null);
     if (m.source === 'app') {
       if (m.id === undefined) return;
-      await window.nndd.invoke(window.nndd.channels.HISTORY_REMOVE, m.id);
+      await window.nndd
+        .invoke(window.nndd.channels.HISTORY_REMOVE, m.id)
+        .catch((e: unknown) => showToast(`履歴を削除できませんでした: ${toUserFriendlyErrorMessage(e)}`));
       reload();
       return;
     }
+    const account = activeAccountId;
     try {
       const list = await window.nndd.invoke<NicoWatchHistoryItem[]>(
         window.nndd.channels.NICO_HISTORY_REMOVE,
         m.videoId
       );
-      setNicoItems(list);
+      if (account === accountRef.current) setNicoItems(list);
     } catch (err) {
       window.alert(`ニコ動履歴の削除に失敗しました: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -152,7 +183,7 @@ export function HistoryView(): JSX.Element {
             </button>
           </div>
           <span className="text-sm text-nndd-subtext">
-            {source === 'app' ? `${items.length} 件` : `${nicoItems.length} 件`}
+            {source === 'app' ? (items.length >= APP_HISTORY_LIMIT ? `新しい順に ${APP_HISTORY_LIMIT} 件` : `${items.length} 件`) : `${nicoItems.length} 件`}
           </span>
         </div>
         {source === 'app' ? (
@@ -165,16 +196,17 @@ export function HistoryView(): JSX.Element {
         ) : (
           <button
             onClick={syncNico}
-            className="text-xs px-3 py-1 bg-nndd-border hover:bg-nndd-accent rounded"
+            disabled={syncing}
+            className="text-xs px-3 py-1 bg-nndd-border hover:bg-nndd-accent rounded disabled:opacity-50"
           >
-            更新
+            {syncing ? '更新中…' : '更新'}
           </button>
         )}
       </div>
       <div className="flex-1 overflow-auto">
         {source === 'app' ? (
           items.length === 0 ? (
-            <div className="p-4 text-nndd-subtext">履歴はありません。</div>
+            <div className="p-4 text-nndd-subtext">{loadError ? `履歴を読み込めませんでした: ${loadError}` : '履歴はありません。'}</div>
           ) : (
             <table className="nndd-datagrid">
               <thead>
