@@ -23,9 +23,10 @@ export interface LibraryScanResult {
   cancelled: boolean;
   /**
    * DBからの削除判定を行わなかった理由。
-   * フォルダが読めなかった/ライブラリが空に見える場合に、NAS切断等で誤って消さないための抑止
+   * フォルダが読めなかった/ライブラリが空に見える場合に、NAS切断等で誤って消さないための抑止。
+   * notFound は保存先のフォルダが無く、スキャン自体を行わなかった
    */
-  removalSkipped: 'empty' | 'unreadable' | null;
+  removalSkipped: 'empty' | 'unreadable' | 'notFound' | null;
 }
 
 export interface LibraryScanOptions {

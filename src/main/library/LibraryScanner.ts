@@ -176,6 +176,7 @@ export class LibraryScanner {
 
     if (!(await fileExists(root))) {
       log.warn('library directory not found:', root);
+      result.removalSkipped = 'notFound';
       return result;
     }
 

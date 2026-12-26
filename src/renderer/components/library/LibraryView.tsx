@@ -350,7 +350,9 @@ export function LibraryView(): JSX.Element {
       reload();
       const summary = `追加 ${r.added} / 更新 ${r.updated} / 削除 ${r.removed} / 変更なし ${r.unchanged}`;
       if (r.cancelled) showToast(`スキャンを中断しました (${summary})`);
-      else if (r.removalSkipped === 'empty') {
+      else if (r.removalSkipped === 'notFound') {
+        setMoveError('保存先のフォルダが見つからないため、スキャンできませんでした。ドライブの接続と、設定の保存先を確認してください');
+      } else if (r.removalSkipped === 'empty') {
         showToast(`ライブラリが空に見えるため、DBからの削除は行いませんでした。フォルダ/ドライブの接続を確認してください (${summary})`, 6000);
       } else if (r.removalSkipped === 'unreadable') {
         showToast(`読み込めないフォルダ・未接続のドライブがあるため、その配下の動画はDBから削除していません (${summary})`, 6000);
