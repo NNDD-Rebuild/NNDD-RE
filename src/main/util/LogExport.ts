@@ -156,7 +156,8 @@ export async function sendLogExport(previewId: string): Promise<LogExportSendRes
     }
     const json = (await res.json()) as { id?: string; deleteToken?: string };
     if (!json.id) return { ok: false, error: '送信先の応答が不正です' };
-    cached = null;
+    // 送信中にプレビューを作り直していたら、そちらは残す
+    if (cached?.id === previewId) cached = null;
     addLogUpload({
       id: json.id,
       deleteToken: json.deleteToken ?? null,
