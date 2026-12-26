@@ -3,6 +3,7 @@ import { app as electronApp } from 'electron';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import type { NNDDREVideo } from '@shared/types';
 import { NicoApi } from '@shared/constants/api';
 import { VideoFileSuffix } from '@shared/constants/paths';
@@ -78,8 +79,6 @@ export class NnddHttpServer {
     this.app.use(createSidecarTrust((given) => this.exposure?.verifySecret?.(given) ?? false));
     // Host / Origin 検証は全モードで常時適用 (DNS リバインディング・CSRF 対策)
     this.app.use(createHostGuard({ getAllowedHosts: () => this.getAllowedHosts() }));
-    this.app.use(express.text({ type: 'application/xml', limit: '256kb' }));
-    this.app.use(express.text({ type: 'text/xml', limit: '256kb' }));
     this.app.use(express.json({ limit: '256kb' }));
     this.setupRoutes();
 
@@ -238,18 +237,9 @@ export class NnddHttpServer {
 
     // --- 旧仕様 NNDDServer ---
     // 本家NNDDはActionScript URLRequest.data=String のため Content-Type が
-    // application/x-www-form-urlencoded になる。type:'*/*' で全形式を受け付ける。
-    // ActionScriptのURLRequestはContent-Typeを送らないためexpressのbody-parserが
-    // スキップする。Content-Typeに関係なく生バイトを読み取るカスタムパーサーを使う。
-    const lanRawParser: express.RequestHandler = (req, _res, next) => {
-      const chunks: Buffer[] = [];
-      req.on('data', (chunk: Buffer) => chunks.push(chunk));
-      req.on('end', () => {
-        req.body = Buffer.concat(chunks).toString('utf-8');
-        next();
-      });
-      req.on('error', next);
-    };
+    // application/x-www-form-urlencoded になる。
+    // ActionScriptのURLRequestはContent-Typeを送らないことがあるため、Content-Typeに関係なく文字列として読む。
+    const lanRawParser = express.text({ type: () => true, limit: '256kb' });
     this.app.all('/NNDDServer', lanRawParser, (req, res) => this.handleLegacyXml(req, res));
     this.app.all('/NNDDServer/', lanRawParser, (req, res) => this.handleLegacyXml(req, res));
     this.app.get('/NNDDServer/:videoId', (req, res) =>
@@ -417,12 +407,8 @@ export class NnddHttpServer {
    * 本家NNDD互換 (GET_VIDEO_ID_LIST 等) と旧エイリアス (GetVideoIdList 等) の両方を受け付ける。
    */
   private handleLegacyXml(req: Request, res: Response): void {
-    const raw = req.body;
-    const xml = Buffer.isBuffer(raw)
-      ? raw.toString('utf-8')
-      : typeof raw === 'string'
-      ? raw
-      : String(raw ?? '');
+    // 本文が無いリクエストでは文字列にならない
+    const xml = typeof req.body === 'string' ? req.body : '';
     log.debug('legacy NNDDServer POST:', xml.slice(0, 200));
 
     log.verbose([
@@ -569,14 +555,22 @@ export class NnddHttpServer {
       res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Content-Length', String(end - start + 1));
       res.setHeader('Content-Type', contentType);
-      fs.createReadStream(filePath, { start, end }).pipe(res);
+      this.pipeFile(res, filePath, { start, end });
       return;
     }
 
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Length', String(size));
     res.setHeader('Content-Type', contentType);
-    fs.createReadStream(filePath).pipe(res);
+    this.pipeFile(res, filePath);
+  }
+
+  /** ファイルをレスポンスへ流す。クライアントの切断時も読み取りの失敗時も、ファイルを必ず閉じる */
+  private pipeFile(res: Response, filePath: string, range?: { start: number; end: number }): void {
+    pipeline(fs.createReadStream(filePath, range), res, (e) => {
+      // 切断 (シークや再生の中止) は普段から起きるので記録しない
+      if (e && e.code !== 'ERR_STREAM_PREMATURE_CLOSE') log.warn(`failed to send file: ${filePath}`, e);
+    });
   }
 
   private async buildStatus(): Promise<
@@ -614,7 +608,7 @@ export class NnddHttpServer {
         const ct = p.endsWith('.png') ? 'image/png' : 'image/jpeg';
         res.setHeader('Content-Type', ct);
         res.setHeader('Cache-Control', 'public, max-age=86400');
-        fs.createReadStream(p).pipe(res);
+        this.pipeFile(res, p);
         return;
       }
     }
@@ -676,7 +670,7 @@ export class NnddHttpServer {
     }
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
-    fs.createReadStream(p).pipe(res);
+    this.pipeFile(res, p);
   }
 
   /** ブラウザ版プレイヤーの静的ファイル (electron-vite の renderer 出力) */
