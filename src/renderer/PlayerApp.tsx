@@ -794,6 +794,8 @@ export default function PlayerApp(): JSX.Element {
 
   /** コメント投稿に使う動画情報。ストリーミングは watch、ライブラリ以外から開いた DL 済み動画はオンライン側の情報 */
   const postWatch = isLocal ? localPostWatch : watch;
+  const postVideoIdRef = useRef<string | null>(null);
+  postVideoIdRef.current = postWatch?.videoId ?? null;
   const canPostComment = !!postWatch && postWatch.commentThreads.length > 0;
   const viewerId = postWatch?.viewerId ?? watch?.viewerId;
 
@@ -1239,7 +1241,11 @@ export default function PlayerApp(): JSX.Element {
                   <CommentPostBar
                     watch={postWatch}
                     video={video}
-                    onPosted={(c) => setComments((prev) => [...prev, ensureCommandResolved(c)])}
+                    onPosted={(c) => {
+                      // 応答を待つ間に別の動画へ切り替わっていたら、その動画のコメントには足さない
+                      if (postVideoIdRef.current !== postWatch.videoId) return;
+                      setComments((prev) => [...prev, ensureCommandResolved(c)]);
+                    }}
                   />
                 </div>
               )}

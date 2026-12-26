@@ -99,6 +99,18 @@ interface HitItem {
   comment: { id: number; vpos: number; width: number; height: number; invisible?: boolean };
 }
 
+/** 中身が同じコメントか */
+function isSameComment(a: NNDDREComment, b: NNDDREComment): boolean {
+  if (a === b) return true;
+  const keys = Object.keys(a) as (keyof NNDDREComment)[];
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+}
+
+/** next が prev の末尾にコメントを足しただけの配列か */
+function isAppended(prev: NNDDREComment[], next: NNDDREComment[]): boolean {
+  return prev.length > 0 && next.length > prev.length && prev.every((c, i) => isSameComment(c, next[i]));
+}
+
 export class CommentRenderer {
   /**
    * アスペクト比維持のための基準仮想高さ (ライブラリ標準相当)。
@@ -301,6 +313,20 @@ export class CommentRenderer {
   /** 表示対象のコメント一覧をセット */
   setComments(comments: NNDDREComment[]): void {
     if (comments === this.comments) return; // 同一参照 → スキップ
+    // 末尾に足されただけ (コメントの投稿) なら、エンジンを作り直さずに足す (作り直すと画面がちらつく)
+    if (this.video && this.nc && isAppended(this.comments, comments)) {
+      const added = comments.slice(this.comments.length);
+      this.comments = comments;
+      this.rememberMine(added);
+      this.engineCommentCount += added.length;
+      const formatted = this.toFormattedComments(this.filterComments(added));
+      if (formatted.length > 0) {
+        this.nc.addComments(...formatted);
+        // 一時停止中は位置が変わらず描き直されないので、ここで描く
+        this.nc.drawCanvas(this.currentVpos(this.video), true);
+      }
+      return;
+    }
     this.comments = comments;
     this.mineKeys.clear();
     this.rememberMine(comments);
