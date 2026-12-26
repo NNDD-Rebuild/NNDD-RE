@@ -111,6 +111,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
             // トランスコード後のキャッシュパスではなく元パスから解決する。
             localFiles: PlayerManager.get().resolveLocalFiles(video.uri),
             localPath: await ensurePlayableLocalPath(video.uri),
+            originalPath: video.uri,
             videoId: params.videoId,
             searchPlaylist: params.searchPlaylist,
             disableFolderAutoNext: true,
@@ -150,6 +151,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
       ...params,
       localFiles: resolvedLocalFiles,
       localPath: resolvedLocalPath,
+      originalPath: params.localPath,
       resumeSec
     });
   }

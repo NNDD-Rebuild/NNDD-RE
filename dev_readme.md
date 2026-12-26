@@ -179,6 +179,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - **`HlsSessionInterceptor`**: HLSセッション関連のリクエストインターセプト。ログイン扱い / ゲスト扱い (履歴を残さない) は webContents ごとに持つ (メインウィンドウのプレビューとプレイヤーが同じセッションを使うため)
 - **プレイヤーの起動パラメータ**: `PlayerManager` は、画面から `PLAYER_READY` が届くまで `nndd:player:init` を送らずに持っておく。準備中に別の動画を開いたら新しい方で置き換える
 - **動画の切り替え (`PlayerApp.tsx`)**: 読み込みの前に `resetVideoState` で前の動画の情報を消す。URL の差し替えは `showSource` で行い、映像に載っている動画の ID (`getLoadedVideoId`) を一緒に更新する。`playInfoRef` は次の動画を開いた時点で変わるので、再生位置の保存には使わない
+- **`OpenPlayerParams.originalPath`**: 拡張子と中身が違う旧ファイル (.flv / .swf で中身が MP4) は `localPath` が変換後のキャッシュになる。動画ID・タイトル・フォルダ内の位置は `originalPath` で判断する
 - **`util/httpRange.ts` / `util/pathInside.ts`**: Range ヘッダーの解釈と「フォルダの配下か」の判定。配信系 (`StreamServer` / `LocalVideoProtocol` / `NnddHttpServer`) とファイル操作はこれを使い、`startsWith` で判定しない
 - **`CommentWindowManager`**: コメント別ウィンドウの管理
 - **`LivePlayerManager`** / **`LiveCommentWindowManager`**: 生放送プレイヤー / コメントリスト浮動ウィンドウ (下記「ニコニコ生放送」)

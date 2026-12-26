@@ -22,6 +22,11 @@ export interface OpenPlayerParams {
   videoId?: string;
   /** ローカル動画ファイルパス — ローカル再生時 */
   localPath?: string;
+  /**
+   * localPath が、拡張子と中身が違う旧ファイルを正しい拡張子で複製したキャッシュのとき、元のファイルのパス。
+   * 動画ID・タイトル・フォルダ内の位置は元のファイルで判断する
+   */
+  originalPath?: string;
   /** フォルダ連続再生用: ソート済みローカルパス一覧 */
   folderPlaylist?: string[];
   /** 検索結果連続再生用: videoId の配列 */

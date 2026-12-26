@@ -315,7 +315,14 @@ export default function PlayerApp(): JSX.Element {
             updateSearchPlaylist([]);
           }
           if (params.localPath) {
-            await initLocal(params.localPath, params.localFiles, params.folderPlaylist, params.resumeSec, !!params.disableFolderAutoNext);
+            await initLocal(
+              params.localPath,
+              params.originalPath ?? params.localPath,
+              params.localFiles,
+              params.folderPlaylist,
+              params.resumeSec,
+              !!params.disableFolderAutoNext
+            );
           } else if (params.videoId) {
             await initStreaming(params.videoId, isAudioOnly, params.resumeSec);
           } else if (params.streamUrl) {
@@ -551,7 +558,12 @@ export default function PlayerApp(): JSX.Element {
     showSource(url, false, playInfoRef.current.videoId);
   };
 
+  /**
+   * @param mediaPath 実際に再生するファイル (拡張子と中身が違う旧ファイルでは、変換後のキャッシュ)
+   * @param localPath 元のファイル。動画ID・タイトル・フォルダ内の位置はこちらで判断する
+   */
   const initLocal = async (
+    mediaPath: string,
     localPath: string,
     files?: InitParams['localFiles'],
     folderPlaylist?: string[],
@@ -581,8 +593,8 @@ export default function PlayerApp(): JSX.Element {
     // 動画はループバック HTTP 経由で配信する (custom protocol はシークで壊れる)。
     // ポートとトークンは main プロセスにしかないため IPC で URL を組み立てる。
     const mediaUrl = await window.nndd
-      .invoke<string>(window.nndd.channels.VIDEO_BUILD_LOCAL_URL, localPath)
-      .catch(() => buildLocalUrl(localPath));
+      .invoke<string>(window.nndd.channels.VIDEO_BUILD_LOCAL_URL, mediaPath)
+      .catch(() => buildLocalUrl(mediaPath));
     if (seq !== initSeqRef.current) return;
     resumeFinishedRef.current = false;
     // ローカルの場合 videoId はファイル名から推測 (例: [sm12345]タイトル.mp4)
