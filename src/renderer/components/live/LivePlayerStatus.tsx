@@ -1,4 +1,5 @@
 import type { LiveConnectionState, LiveNotice } from '@shared/types';
+import type { LiveStreamError } from '../../hooks/live/useLiveHls';
 import { STATE_LABELS } from './liveFormat';
 
 /** 運営コメント (映像の上端に帯で表示。リンクがあればリンクにする) */
@@ -50,6 +51,22 @@ export function LiveStatusOverlay({
               {activating ? '処理中...' : 'タイムシフトを予約して視聴開始'}
             </button>
           </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 映像の読み込みエラー。再試行をやめたあとは、接続からやり直すボタンを出す */
+export function StreamErrorOverlay({ error, onRetry }: { error: LiveStreamError; onRetry: () => void }): JSX.Element {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+      <div className="bg-black/70 text-white px-4 py-3 rounded text-sm text-center max-w-md pointer-events-auto">
+        <div>{error.message}</div>
+        {error.failed && (
+          <button onClick={onRetry} className="mt-3 px-3 py-1 rounded bg-nndd-accent text-white hover:opacity-80">
+            接続し直す
+          </button>
         )}
       </div>
     </div>

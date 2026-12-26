@@ -26,12 +26,12 @@ import { CommentLockChip, CreatorSupportBar, EnqueteOverlay, MoveOrderBanner } f
 import { AkashicLayer, createAkashicBus, pushAkashicBatch } from './components/live/akashic/AkashicLayer';
 import { LiveProgramInfo as ProgramInfo } from './components/live/LiveProgramInfo';
 import { LiveSidePanel } from './components/live/LiveSidePanel';
-import { LiveStatusOverlay, OperatorCommentBanner } from './components/live/LivePlayerStatus';
+import { LiveStatusOverlay, OperatorCommentBanner, StreamErrorOverlay } from './components/live/LivePlayerStatus';
 import { errorText, formatElapsed, formatLiveQuality, STATE_LABELS } from './components/live/liveFormat';
 import { pushToCommentWindow } from './hooks/live/liveCommentUtils';
 import { useLiveCommentList } from './hooks/live/useLiveCommentList';
 import { useLiveCommentFeed } from './hooks/live/useLiveCommentFeed';
-import { useLiveHls } from './hooks/live/useLiveHls';
+import { useLiveHls, type LiveStreamError } from './hooks/live/useLiveHls';
 import { useLiveCommentRenderer } from './hooks/live/useLiveCommentRenderer';
 import { useLiveAroundFetch } from './hooks/live/useLiveAroundFetch';
 import { useLiveDiscordPresence } from './hooks/live/useLiveDiscordPresence';
@@ -135,6 +135,9 @@ export default function LivePlayerApp(): JSX.Element {
   const akashicBusRef = useRef(createAkashicBus());
   const [state, setState] = useState<LiveConnectionState>('connecting');
   const [stateMessage, setStateMessage] = useState('');
+  const [streamError, setStreamError] = useState<LiveStreamError | null>(null);
+  /** 「接続し直す」での視聴開始か。失敗しても、もう一度押せるようにする */
+  const reconnectingRef = useRef(false);
   const [statistics, setStatistics] = useState<LiveStatistics | null>(null);
   const [operatorComment, setOperatorComment] = useState<LiveNotice | null>(null);
   const [enquete, setEnquete] = useState<LiveEnquete | null>(null);
@@ -350,6 +353,8 @@ export default function LivePlayerApp(): JSX.Element {
       return;
     }
     let cancelled = false;
+    const reconnecting = reconnectingRef.current;
+    reconnectingRef.current = false;
     setActivationRequired(false);
     setAkashicInfo(null);
     akashicBusRef.current.buffer.length = 0;
@@ -388,6 +393,7 @@ export default function LivePlayerApp(): JSX.Element {
           setStateMessage(text.slice(TIMESHIFT_ACTIVATION_REQUIRED.length).trim());
         } else {
           setStateMessage(text);
+          if (reconnecting) setStreamError({ message: text, failed: true });
         }
       });
     return () => {
@@ -411,6 +417,16 @@ export default function LivePlayerApp(): JSX.Element {
     } finally {
       setActivating(false);
     }
+  };
+
+  /** 映像を読み込めなくなったとき、視聴の接続からやり直す (映像の URL も受け取り直す) */
+  const reconnectStream = (): void => {
+    reconnectingRef.current = true;
+    setStreamError(null);
+    setStreamUri('');
+    setStateMessage('');
+    setState('connecting');
+    setStartSeq((n) => n + 1);
   };
 
   // ---- HLS 再生 ----
@@ -454,7 +470,7 @@ export default function LivePlayerApp(): JSX.Element {
     };
   }, [videoEl]);
 
-  useLiveHls({ videoRef, hlsRef, streamUri, isTimeshiftRef, chasePlayRef, holdPlaybackRef, setStateMessage });
+  useLiveHls({ videoRef, hlsRef, streamUri, isTimeshiftRef, chasePlayRef, holdPlaybackRef, setStreamError });
 
   // ---- お試し視聴の終了 (NDGR の trial_panel) ----
   useEffect(() => {
@@ -798,7 +814,8 @@ export default function LivePlayerApp(): JSX.Element {
               </div>
             </div>
           )}
-          {(state === 'error' || state === 'ended' || (!streamUri && state !== 'watching')) && (
+          {streamError && state !== 'ended' && <StreamErrorOverlay error={streamError} onRetry={reconnectStream} />}
+          {(state === 'ended' || (!streamError && (state === 'error' || (!streamUri && state !== 'watching')))) && (
             <LiveStatusOverlay
               state={state}
               stateMessage={stateMessage}
