@@ -80,7 +80,6 @@ export default function LivePlayerApp(): JSX.Element {
   const chasePlayAvailableRef = useRef(false);
   /** true の間、新しい Hls を作っても再生を始めない (追っかけ再生へ切り替えて巻き戻す途中) */
   const holdPlaybackRef = useRef(false);
-  const { listItems, listItemsRef, pendingPushRef, commentWindowOpenRef, addListItems } = useLiveCommentList();
   const statisticsRef = useRef<LiveStatistics | null>(null);
   /**
    * 放送者が登録した NG (SSNG)。削除は id だけ届くので id → 内容の Map で持つ。
@@ -124,6 +123,11 @@ export default function LivePlayerApp(): JSX.Element {
     if (!base) return 0;
     const playingMs = hls?.playingDate?.getTime() ?? Date.now() - (hls?.latency ?? 0) * 1000;
     return (playingMs - base) / 10;
+  });
+  const { listItems, listItemsRef, pendingPushRef, commentWindowOpenRef, addListItems } = useLiveCommentList({
+    currentVposRef,
+    isTimeshiftRef,
+    sendSnapshotRef
   });
 
   const [program, setProgram] = useState<LiveProgramInfo | null>(null);
@@ -193,6 +197,7 @@ export default function LivePlayerApp(): JSX.Element {
     isTimeshiftRef,
     chasePlayAvailableRef,
     commentFetchModeRef,
+    loadedRangesRef,
     addListItems,
     setArchiveLoading
   });

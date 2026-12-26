@@ -108,6 +108,8 @@ export class CommentRenderer {
    * 比例させ、アスペクト比の歪み (縦横不均一なスケール) だけを解消する。
    */
   private static readonly NORMAL_VIRTUAL_HEIGHT = 1080;
+  /** addComments で、保持する件数よりこれだけ多くエンジンに溜まったら作り直す */
+  private static readonly ENGINE_EXTRA_COMMENTS = 10_000;
   /** niconicomments 既定の commentDrawPadding (処理範囲外の片側の幅) */
   private static readonly DRAW_PADDING = 195;
 
@@ -125,6 +127,8 @@ export class CommentRenderer {
   private lastPhysicalW = 0;
   private lastPhysicalH = 0;
   private rebuildSeq = 0;
+  /** 今のエンジンに渡したコメントの件数。エンジンからは取り除けないので、増えすぎたら作り直す */
+  private engineCommentCount = 0;
   /** 生放送用: video.currentTime の代わりに描画位置 (1/100秒) を返す関数 */
   private vposProvider: (() => number) | null = null;
   /** 自分のユーザーID。一致する (非184の) コメントを黄色い枠で囲む */
@@ -316,6 +320,7 @@ export class CommentRenderer {
 
   /**
    * コメントを追加する (生放送用)。setComments と違いエンジンを作り直さない。
+   * ただし、エンジン内のコメントが保持する件数を大きく超えたら、古い分を捨てるために作り直す。
    * @param keepLast 保持するコメント数の上限 (リサイズ等での再構築時に使う分)
    */
   addComments(comments: NNDDREComment[], keepLast = 5000): void {
@@ -325,6 +330,11 @@ export class CommentRenderer {
     this.rememberMine(comments);
     // エンジン未生成 (再構築待ち) の場合は生成時に this.comments ごと読み込まれる
     if (this.nc) {
+      this.engineCommentCount += comments.length;
+      if (this.engineCommentCount > keepLast + CommentRenderer.ENGINE_EXTRA_COMMENTS) {
+        this.rebuildEngine();
+        return;
+      }
       const formatted = this.toFormattedComments(this.filterComments(comments));
       if (formatted.length > 0) this.nc.addComments(...formatted);
     }
@@ -446,6 +456,7 @@ export class CommentRenderer {
     const formatted = this.toFormattedComments(
       this.filterComments(this.comments)
     );
+    this.engineCommentCount = this.comments.length;
 
     // dropShadow=false → contextStrokeOpacity=0 (縁取り非表示)
     // outlineIntensity: 'light'=0.075 / 'normal'=0.3

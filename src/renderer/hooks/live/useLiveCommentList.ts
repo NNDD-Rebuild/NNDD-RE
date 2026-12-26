@@ -1,10 +1,18 @@
 import { useCallback, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { LiveListItem } from '@shared/types';
-import { pushToCommentWindow } from './liveCommentUtils';
+import { pushToCommentWindow, trimLiveComments } from './liveCommentUtils';
 
 /** コメントリストの並び替え・再描画をまとめる間隔 (ms) */
 const LIST_FLUSH_MS = 300;
+
+export interface LiveCommentListOptions {
+  /** 今映っている映像の vpos (1/100秒) を返す関数 */
+  currentVposRef: MutableRefObject<() => number>;
+  isTimeshiftRef: MutableRefObject<boolean>;
+  /** コメントウィンドウへ全件 (snapshot) を送る */
+  sendSnapshotRef: MutableRefObject<() => void>;
+}
 
 export interface LiveCommentList {
   /** コメントリストの全行 (vposMs 昇順。LIST_FLUSH_MS ごとに更新) */
@@ -21,8 +29,9 @@ export interface LiveCommentList {
 /**
  * 生放送のコメントリスト (コメント + お知らせ) の行を貯めるフック。
  * 開いているコメントウィンドウへは追加分だけ送る。
+ * 件数の上限を超えたら、放送中は古い行から、タイムシフトは再生位置から遠い行から捨てる。
  */
-export function useLiveCommentList(): LiveCommentList {
+export function useLiveCommentList({ currentVposRef, isTimeshiftRef, sendSnapshotRef }: LiveCommentListOptions): LiveCommentList {
   /** コメントリストの全行 (vposMs 昇順) と重複判定用キー */
   const listItemsRef = useRef<LiveListItem[]>([]);
   const listKeysRef = useRef(new Set<string>());
@@ -47,13 +56,22 @@ export function useLiveCommentList(): LiveCommentList {
     listFlushTimer.current = window.setTimeout(() => {
       listFlushTimer.current = null;
       listItemsRef.current.sort((a, b) => a.vposMs - b.vposMs);
-      setListItems([...listItemsRef.current]);
-      // コメントウィンドウへは追加分だけ送る
-      if (commentWindowOpenRef.current && pendingPushRef.current.length > 0) {
+      const kept = trimLiveComments(listItemsRef.current, isTimeshiftRef.current ? currentVposRef.current() * 10 : null);
+      const trimmed = kept !== listItemsRef.current;
+      if (trimmed) {
+        listItemsRef.current = kept;
+        listKeysRef.current = new Set(kept.map((it) => it.key));
+      }
+      setListItems([...kept]);
+      // コメントウィンドウへは追加分だけ送る。行を捨てたときは全件を送り直して揃える
+      if (commentWindowOpenRef.current && trimmed) {
+        sendSnapshotRef.current();
+      } else if (commentWindowOpenRef.current && pendingPushRef.current.length > 0) {
         pushToCommentWindow({ type: 'append', items: pendingPushRef.current });
       }
       pendingPushRef.current = [];
     }, LIST_FLUSH_MS);
+    // 引数はすべて ref で不変
   }, []);
 
   return { listItems, listItemsRef, pendingPushRef, commentWindowOpenRef, addListItems };

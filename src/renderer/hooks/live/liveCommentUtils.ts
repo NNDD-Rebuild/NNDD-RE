@@ -22,3 +22,27 @@ export function commentKey(c: NNDDREComment): string {
 export function alignNaka(c: NNDDREComment): NNDDREComment {
   return c.positionCommand === CommentPosition.NAKA ? { ...c, vposMs: c.vposMs + NAKA_LEAD_MS } : c;
 }
+
+/** 保持するコメントの上限。全件取得する番組 (1 万件まで) と、その後に届く分が収まる件数にする */
+export const MAX_LIVE_COMMENTS = 30_000;
+/** 上限をこれだけ超えるまでは捨てない (届くたびに作り直さないため) */
+const TRIM_SLACK = 3_000;
+
+/**
+ * vposMs 昇順のコメントが上限を超えていたら、MAX_LIVE_COMMENTS 件に減らす。超えていなければ引数をそのまま返す。
+ * @param centerMs 残す範囲の中心 (再生位置)。null なら古いものから捨てる
+ */
+export function trimLiveComments<T extends { vposMs: number }>(sorted: T[], centerMs: number | null): T[] {
+  if (sorted.length <= MAX_LIVE_COMMENTS + TRIM_SLACK) return sorted;
+  const newest = sorted.length - MAX_LIVE_COMMENTS;
+  if (centerMs === null) return sorted.slice(newest);
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid].vposMs < centerMs) lo = mid + 1;
+    else hi = mid;
+  }
+  const start = Math.min(Math.max(0, lo - MAX_LIVE_COMMENTS / 2), newest);
+  return sorted.slice(start, start + MAX_LIVE_COMMENTS);
+}

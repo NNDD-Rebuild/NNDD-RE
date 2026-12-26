@@ -1,9 +1,9 @@
 import { useCallback, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import type { LiveListItem, LiveStartResult, NNDDREComment } from '@shared/types';
+import type { LiveCommentRange, LiveListItem, LiveStartResult, NNDDREComment } from '@shared/types';
 import { CommentPosition } from '@shared/types';
 import type { CommentRenderer } from '../../components/player/CommentRenderer';
-import { alignNaka, commentKey, NAKA_LEAD_MS } from './liveCommentUtils';
+import { alignNaka, commentKey, MAX_LIVE_COMMENTS, NAKA_LEAD_MS, trimLiveComments } from './liveCommentUtils';
 
 /**
  * 全件取得中、描画エンジンへ過去コメントを反映する間隔 (ms)。
@@ -20,15 +20,19 @@ const LATE_COMMENT_WINDOW_MS = 10_000;
  * 接続直後にコメントサーバーからまとめて届く直前区間の分まで寄せると、開いた瞬間に一斉に流れてしまう
  */
 const REALTIME_ARRIVAL_MS = 5_000;
+/** 巻き戻せない番組で、描画用に保持する生コメントの件数 */
+const LIVE_KEEP_WITHOUT_REWIND = 5_000;
 
 export interface LiveCommentFeedOptions {
   rendererRef: MutableRefObject<CommentRenderer | null>;
   /** 今映っている映像の vpos (1/100秒) を返す関数 */
   currentVposRef: MutableRefObject<() => number>;
   isTimeshiftRef: MutableRefObject<boolean>;
-  /** 追っかけ再生へ切り替えられるか。巻き戻して流す分があるので、生コメントを件数上限で捨てない */
+  /** 追っかけ再生へ切り替えられるか。巻き戻して流す分があるので、生コメントを多めに残す */
   chasePlayAvailableRef: MutableRefObject<boolean>;
   commentFetchModeRef: MutableRefObject<LiveStartResult['commentFetchMode']>;
+  /** 周辺取得モードで取得済みの範囲。コメントを捨てたら、その分を縮めて取り直せるようにする */
+  loadedRangesRef: MutableRefObject<LiveCommentRange[]>;
   addListItems: (items: LiveListItem[]) => void;
   setArchiveLoading: Dispatch<SetStateAction<boolean>>;
 }
@@ -50,17 +54,20 @@ export function useLiveCommentFeed({
   isTimeshiftRef,
   chasePlayAvailableRef,
   commentFetchModeRef,
+  loadedRangesRef,
   addListItems,
   setArchiveLoading
 }: LiveCommentFeedOptions): LiveCommentFeed {
   /** 生コメントの投稿→受信の最小の遅れ (ms)。PC とサーバーの時計のずれの推定に使う */
   const minArrivalDelayRef = useRef(Infinity);
-  /** 受信した生コメント (描画用に調整済み) と、過去コメントとの重複判定キー */
-  const liveAddedRef = useRef<NNDDREComment[]>([]);
+  /** 受信した生コメント (描画用に調整済み。key は調整前の重複判定キー) と、過去コメントとの重複判定キー */
+  const liveAddedRef = useRef<Array<{ key: string; comment: NNDDREComment }>>([]);
   const liveKeysRef = useRef(new Set<string>());
   /** 過去コメント (取得順)。描画エンジンへは並べ替えてから渡す */
   const archiveRef = useRef<NNDDREComment[]>([]);
   const archiveFlushTimer = useRef<number | null>(null);
+  /** 最後に描画エンジンへ渡したときの過去コメントの件数 */
+  const appliedArchiveCountRef = useRef(0);
 
   const handleLiveComments = useCallback(
     (comments: NNDDREComment[]): void => {
@@ -83,11 +90,20 @@ export function useLiveCommentFeed({
           ? { ...c, vposMs: Math.ceil(appearMs) }
           : c;
       });
-      // 追っかけ再生に切り替えられるときは過去コメントも保持しているため件数上限で捨てない
-      rendererRef.current?.addComments(adjusted, chasePlayAvailableRef.current ? Infinity : undefined);
+      // 追っかけ再生に切り替えられるときは、巻き戻して流す分も残す
+      const keep = chasePlayAvailableRef.current ? MAX_LIVE_COMMENTS : LIVE_KEEP_WITHOUT_REWIND;
+      rendererRef.current?.addComments(adjusted, keep);
       // 過去コメントとの突き合わせ用に受信分を覚えておく
-      liveAddedRef.current.push(...adjusted);
-      for (const c of comments) liveKeysRef.current.add(commentKey(c));
+      const live = liveAddedRef.current;
+      comments.forEach((c, i) => {
+        const key = commentKey(c);
+        live.push({ key, comment: adjusted[i] });
+        liveKeysRef.current.add(key);
+      });
+      // 届くたびに詰め直さないよう、1 割超えてからまとめて捨てる
+      if (live.length > keep * 1.1) {
+        for (const x of live.splice(0, live.length - keep)) liveKeysRef.current.delete(x.key);
+      }
       addListItems(comments.map((c) => ({ key: commentKey(c), vposMs: c.vposMs, comment: c })));
     },
     [currentVposRef, rendererRef, chasePlayAvailableRef, addListItems]
@@ -104,18 +120,33 @@ export function useLiveCommentFeed({
         archiveFlushTimer.current = null;
         // 周辺取得では同じ範囲を重ねて取得することがあるので重複を除く
         const unique = new Map(archiveRef.current.map((c) => [commentKey(c), c]));
-        const sorted = [...unique.values()].sort((a, b) => a.vposMs - b.vposMs);
+        // 取得済みのコメントしか届かなかったら、エンジンは作り直さない
+        if (unique.size === appliedArchiveCountRef.current) {
+          archiveRef.current = [...unique.values()];
+          return;
+        }
+        const all = [...unique.values()].sort((a, b) => a.vposMs - b.vposMs);
+        const sorted = trimLiveComments(all, isTimeshiftRef.current ? currentVposRef.current() * 10 : null);
         archiveRef.current = sorted;
+        appliedArchiveCountRef.current = sorted.length;
+        if (sorted !== all && isTimeshiftRef.current) {
+          // 捨てた範囲へシークしたときに取り直せるよう、取得済みの範囲から外す
+          const from = sorted[0] === all[0] ? -Infinity : sorted[0].vposMs;
+          const to = sorted[sorted.length - 1] === all[all.length - 1] ? Infinity : sorted[sorted.length - 1].vposMs;
+          loadedRangesRef.current = loadedRangesRef.current
+            .map((r) => ({ fromVposMs: Math.max(r.fromVposMs, from), toVposMs: Math.min(r.toVposMs, to) }))
+            .filter((r) => r.fromVposMs < r.toVposMs);
+        }
         if (isTimeshiftRef.current) {
           rendererRef.current?.setComments(sorted.map(alignNaka));
         } else {
           // 放送中: 開いた時点より前のコメント + 受信済みの生コメント (重複は生コメント側を優先)
           const past = sorted.filter((c) => !liveKeysRef.current.has(commentKey(c))).map(alignNaka);
-          rendererRef.current?.setComments([...past, ...liveAddedRef.current]);
+          rendererRef.current?.setComments([...past, ...liveAddedRef.current.map((x) => x.comment)].slice(-MAX_LIVE_COMMENTS));
         }
       }, done ? 0 : commentFetchModeRef.current === 'seek' ? 300 : ARCHIVE_APPLY_INTERVAL_MS);
     },
-    [setArchiveLoading, addListItems, isTimeshiftRef, rendererRef, commentFetchModeRef]
+    [setArchiveLoading, addListItems, isTimeshiftRef, rendererRef, commentFetchModeRef, currentVposRef, loadedRangesRef]
   );
 
   return { handleLiveComments, handleArchiveComments };
