@@ -164,7 +164,13 @@ export class BackupManager {
         config[key] = store.get(key);
       }
       // 公開範囲に関わる設定は端末固有。他端末へ同期しない
-      const { allowedHosts: _ah, bindMode: _bm, shareAccountCookies: _sc, ...httpSync } = store.get('httpServer');
+      const {
+        allowedHosts: _ah,
+        bindMode: _bm,
+        allowExternal: _ae,
+        shareAccountCookies: _sc,
+        ...httpSync
+      } = store.get('httpServer');
       config['httpServer'] = httpSync;
       payload.config = config;
     }
@@ -320,7 +326,9 @@ export class BackupManager {
               // 過去のバックアップに含まれていても、Cookie 共有はローカルの値を保持する
               shareAccountCookies: local.shareAccountCookies,
               allowedHosts: local.allowedHosts,
-              bindMode: local.bindMode
+              bindMode: local.bindMode,
+              // bindMode が無い設定では allowExternal が公開範囲を決めるため、これもローカルの値を保持する
+              allowExternal: local.allowExternal
             } as never);
           } else {
             store.set(key, payload.config[key] as never);

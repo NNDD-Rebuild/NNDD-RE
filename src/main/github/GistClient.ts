@@ -17,7 +17,7 @@ interface RawGist {
   html_url: string;
   description: string | null;
   updated_at: string;
-  files: Record<string, { content?: string }>;
+  files: Record<string, { content?: string; truncated?: boolean; raw_url?: string }>;
 }
 
 /**
@@ -71,7 +71,20 @@ export class GistClient {
       : `${GitHubApi.GIST_API_BASE}/${gistId}`;
     const res = await this.request(url);
     const raw = (await res.json()) as RawGist;
+    await this.fillTruncated(raw);
     return GistClient.toDetail(raw);
+  }
+
+  /** API の応答には 1 ファイル 1MB までしか入らないため、切り詰められたファイルは raw_url から全体を取り直す */
+  private async fillTruncated(raw: RawGist): Promise<void> {
+    for (const [name, file] of Object.entries(raw.files)) {
+      if (!file.truncated) continue;
+      if (!file.raw_url) throw new Error(`Gist のファイル全体を取得できません: ${name}`);
+      // raw_url は API とは別のホストで、URL だけで読める。トークンは送らない
+      const res = await fetch(file.raw_url);
+      if (!res.ok) throw new Error(`Gist のファイル全体を取得できません: ${name} (HTTP ${res.status})`);
+      file.content = await res.text();
+    }
   }
 
   /** Gist のリビジョン (世代) 一覧を新しい順で取得 (最大100件) */
