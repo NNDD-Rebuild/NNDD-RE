@@ -1,6 +1,7 @@
 import type { MyList, MyListItem, Playlist, PlaylistItem, RssTypeValue } from '@shared/types';
 import { RssType } from '@shared/types';
 import type { VideoCardData } from '../common/VideoCard';
+import { lengthToSec } from '../../util/videoLength';
 
 /** 右ペインに表示中のリスト (リモートマイリスト / ローカルプレイリスト / サーバー側のあとで見る) */
 export type Selected =
@@ -114,12 +115,6 @@ export const MYLIST_SORT_OPTIONS: { key: MylistSortKey; label: string }[] = [
 ];
 
 export const DEFAULT_MYLIST_SORT: MylistSort = { key: 'default', desc: false };
-
-/** "M:SS" / "H:MM:SS" / 秒数 → 秒 */
-function lengthToSec(length: number | string): number {
-  if (typeof length === 'number') return length;
-  return length.split(':').reduce((acc, part) => acc * 60 + (Number(part) || 0), 0);
-}
 
 /** 並び順を適用した新しい配列を返す。default かつ昇順のときは元の配列をそのまま返す */
 export function sortMylistItems(items: VideoCardData[], sort: MylistSort): VideoCardData[] {

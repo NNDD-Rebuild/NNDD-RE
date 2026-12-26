@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Playlist } from '@shared/types';
 import { IpcChannel } from '@shared/types';
+import { lengthToSec } from '../../util/videoLength';
 import type { VideoCardData } from './VideoCard';
 
 interface Props {
@@ -33,11 +34,8 @@ export function AddToPlaylistMenuItem({ data }: Props): JSX.Element {
   };
 
   const handleToggleOpen = (): void => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next) loadState().catch(console.error);
-      return next;
-    });
+    if (!open) loadState().catch(console.error);
+    setOpen(!open);
   };
 
   const toggleVideo = async (playlistId: number): Promise<void> => {
@@ -54,7 +52,7 @@ export function AddToPlaylistMenuItem({ data }: Props): JSX.Element {
         videoId: data.videoId,
         title: data.title,
         thumbnailUrl: data.thumbnailUrl,
-        lengthSec: typeof data.length === 'number' ? data.length : 0
+        lengthSec: lengthToSec(data.length)
       });
       setContaining((prev) => new Set(prev).add(playlistId));
     }
