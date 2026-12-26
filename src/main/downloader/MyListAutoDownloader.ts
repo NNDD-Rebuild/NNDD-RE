@@ -1,4 +1,4 @@
-import type { MyList, MyListItem, NNDDREVideo } from '@shared/types';
+import type { MyList, MyListItem } from '@shared/types';
 import { RssType } from '@shared/types';
 import { LibraryManager } from '../db/LibraryManager';
 import { DownloadManager } from './DownloadManager';
@@ -6,7 +6,6 @@ import { fetchAllMylistLikeItems } from '../nicovideo/mylist/MylistFetcher';
 import { SeriesClient } from '../nicovideo/series/SeriesClient';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
 import { createLogger } from '../util/Logger';
-import { extractVideoIdFromPath } from '@shared/utils/videoId';
 
 const log = createLogger('MyListAutoDL');
 
@@ -44,12 +43,7 @@ export class MyListAutoDownloader {
     let queued = 0;
 
     // ライブラリ内に既にある動画はスキップ
-    const knownKeys = new Set(
-      this.library.videoDao
-        .list()
-        .map((v: NNDDREVideo) => extractVideoIdFromPath(v.uri))
-        .filter(Boolean)
-    );
+    const knownKeys = this.library.videoDao.listKeys();
 
     for (const item of enqueue ? items : []) {
       if (knownKeys.has(item.videoId)) continue;
@@ -61,8 +55,9 @@ export class MyListAutoDownloader {
       queued++;
     }
 
-    // 未再生数を再計算 (ライブラリにあるが未再生のもの)
-    this.library.myListDao.updateRenewed(account, myList.myListUrl, this.countUnplayed(items));
+    // 実際の再生状況は分からないため、ライブラリ未登録のものを未再生とみなす
+    const unplayed = items.filter((it) => !knownKeys.has(it.videoId)).length;
+    this.library.myListDao.updateRenewed(account, myList.myListUrl, unplayed);
 
     log.info(
       `mylist renew: ${myList.myListName} fetched=${items.length} queued=${queued}`
@@ -107,16 +102,5 @@ export class MyListAutoDownloader {
     }
 
     return fetchAllMylistLikeItems(myList.myListUrl, myList.type);
-  }
-
-  private countUnplayed(items: VideoRef[]): number {
-    // この時点では実際の再生状況は分からないため、ライブラリ未登録のものを未再生とみなす
-    const knownKeys = new Set(
-      this.library.videoDao
-        .list()
-        .map((v: NNDDREVideo) => extractVideoIdFromPath(v.uri))
-        .filter(Boolean)
-    );
-    return items.filter((it) => !knownKeys.has(it.videoId)).length;
   }
 }

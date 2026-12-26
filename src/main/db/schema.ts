@@ -232,6 +232,7 @@ export const Q = {
     FROM NNDDREVideo v
     ORDER BY v.pubDate DESC;`,
 
+  SELECT_VIDEO_KEYS: `SELECT key, uri FROM NNDDREVideo`,
   SELECT_VIDEO_BY_KEY: `
     SELECT id, key, uri, videoName,
            modificationDate, creationDate, thumbUrl,

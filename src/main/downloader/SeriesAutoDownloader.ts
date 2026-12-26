@@ -1,9 +1,7 @@
-import type { NNDDREVideo } from '@shared/types';
 import { LibraryManager } from '../db/LibraryManager';
 import { DownloadManager } from './DownloadManager';
 import { SeriesClient } from '../nicovideo/series/SeriesClient';
 import { createLogger } from '../util/Logger';
-import { extractVideoIdFromPath } from '@shared/utils/videoId';
 
 const log = createLogger('SeriesAutoDL');
 
@@ -32,12 +30,7 @@ export class SeriesAutoDownloader {
     const { items, name } = await SeriesClient.fetchAllVideos(seriesId);
     let queued = 0;
 
-    const knownKeys = new Set(
-      this.library.videoDao
-        .list()
-        .map((v: NNDDREVideo) => extractVideoIdFromPath(v.uri))
-        .filter(Boolean)
-    );
+    const knownKeys = this.library.videoDao.listKeys();
 
     for (const item of items) {
       if (knownKeys.has(item.videoId)) continue;

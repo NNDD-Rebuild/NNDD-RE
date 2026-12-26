@@ -43,6 +43,12 @@ export class VideoDao {
     return rows.filter((r) => !isCommentOnlyUri(r.uri)).map((r) => this.rowToVideo(r, []));
   }
 
+  /** 動画ファイルを持つ動画の key (動画ID。ファイル名に ID が無ければ uri) の集合。DL済みかをまとめて調べるときに使う */
+  listKeys(): Set<string> {
+    const rows = this.db.prepare(Q.SELECT_VIDEO_KEYS).all() as { key: string | null; uri: string }[];
+    return new Set(rows.filter((r) => !isCommentOnlyUri(r.uri)).map((r) => r.key ?? r.uri));
+  }
+
   /**
    * 全動画を取得し、それぞれにタグも結合して返す。
    * 大量データ向けに JOIN ではなく後段でまとめてバルクロードする。

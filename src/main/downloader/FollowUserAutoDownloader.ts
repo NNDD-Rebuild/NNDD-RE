@@ -1,9 +1,7 @@
-import type { NNDDREVideo } from '@shared/types';
 import { LibraryManager } from '../db/LibraryManager';
 import { DownloadManager } from './DownloadManager';
 import { FollowFeedClient, type FollowingUser } from '../nicovideo/follow/FollowFeedClient';
 import { createLogger } from '../util/Logger';
-import { extractVideoIdFromPath } from '@shared/utils/videoId';
 
 const log = createLogger('FollowUserAutoDL');
 
@@ -33,12 +31,7 @@ export class FollowUserAutoDownloader {
     const { items } = await FollowFeedClient.fetchFeed(limit, undefined, user, 1);
     let queued = 0;
 
-    const knownKeys = new Set(
-      this.library.videoDao
-        .list()
-        .map((v: NNDDREVideo) => extractVideoIdFromPath(v.uri))
-        .filter(Boolean)
-    );
+    const knownKeys = this.library.videoDao.listKeys();
 
     for (const item of items) {
       if (knownKeys.has(item.videoId)) continue;
