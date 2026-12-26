@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { DownloadKind } from '@shared/types/download';
+import { useContextMenuPosition } from '../../hooks/useMenuPosition';
 import { AddToPlaylistMenuItem } from './AddToPlaylistMenuItem';
 import { AddToWatchLaterMenuItem } from './AddToWatchLaterMenuItem';
 import { AddToMylistMenuItem } from './AddToMylistMenuItem';
@@ -604,14 +605,15 @@ export function ContextMenuPopup({
     return () => document.removeEventListener('mousedown', handler);
   }, [onClose]);
 
-  const top = Math.min(y, window.innerHeight - 160);
-  const left = Math.min(x, window.innerWidth - 200);
+  const ref = useRef<HTMLDivElement>(null);
+  useContextMenuPosition(ref, x, y);
 
   return createPortal(
     <div
+      ref={ref}
       data-ctx-menu
       className="fixed bg-nndd-panel border border-nndd-border rounded shadow-lg py-1 text-xs z-[9999]"
-      style={{ top, left }}
+      style={{ top: y, left: x }}
       onClick={(e) => e.stopPropagation()}
     >
       {children}
@@ -627,7 +629,7 @@ export function MenuItem({ onClick, children }: {
   return (
     <button
       onClick={onClick}
-      className="w-full px-3 py-1.5 text-left hover:bg-nndd-border whitespace-nowrap"
+      className="block w-full px-3 py-1.5 text-left hover:bg-nndd-border whitespace-nowrap"
     >
       {children}
     </button>

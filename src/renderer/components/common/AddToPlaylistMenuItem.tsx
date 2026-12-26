@@ -3,6 +3,7 @@ import type { Playlist } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { compareText } from '../../util/compareText';
 import { lengthToSec } from '../../util/videoLength';
+import { SubMenuPanel } from './SubMenuPanel';
 import type { VideoCardData } from './VideoCard';
 import { isPlainKey } from '@renderer/util/keyboard';
 
@@ -79,10 +80,7 @@ export function AddToPlaylistMenuItem({ data }: Props): JSX.Element {
         <span>▸</span>
       </button>
       {open && (
-        <div
-          className="absolute left-full top-0 bg-nndd-panel border border-nndd-border rounded shadow-lg py-1 text-xs min-w-[180px] max-h-64 overflow-y-auto z-[10000]"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <SubMenuPanel className="min-w-[180px]">
           {loading && <div className="px-3 py-1.5 text-nndd-subtext">読み込み中...</div>}
           {!loading && playlists.length === 0 && (
             <div className="px-3 py-1.5 text-nndd-subtext">プレイリストがありません</div>
@@ -121,7 +119,7 @@ export function AddToPlaylistMenuItem({ data }: Props): JSX.Element {
               ＋
             </button>
           </div>
-        </div>
+        </SubMenuPanel>
       )}
     </div>
   );

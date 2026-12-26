@@ -3,6 +3,7 @@ import type { MyList } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useAppStore } from '../../store/useAppStore';
+import { SubMenuPanel } from './SubMenuPanel';
 import type { VideoCardData } from './VideoCard';
 
 interface Props {
@@ -57,10 +58,7 @@ export function AddToMylistMenuItem({ data, onDone }: Props): JSX.Element | null
         <span>▸</span>
       </button>
       {open && (
-        <div
-          className="absolute left-full top-0 bg-nndd-panel border border-nndd-border rounded shadow-lg py-1 text-xs min-w-[200px] max-h-64 overflow-y-auto z-[10000]"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <SubMenuPanel className="min-w-[200px]">
           {loading && <div className="px-3 py-1.5 text-nndd-subtext">読み込み中...</div>}
           {!loading && error && (
             <div className="px-3 py-1.5 text-red-500 dark:text-red-400 max-w-[240px] whitespace-normal">
@@ -83,7 +81,7 @@ export function AddToMylistMenuItem({ data, onDone }: Props): JSX.Element | null
                 {ml.myListName}
               </button>
             ))}
-        </div>
+        </SubMenuPanel>
       )}
     </div>
   );

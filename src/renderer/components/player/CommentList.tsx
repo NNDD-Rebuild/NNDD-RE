@@ -9,6 +9,7 @@ import type { NNDDREComment, NgListItem } from '@shared/types';
 import { NgListItemType, IpcChannel } from '@shared/types';
 import { compileNgList, detectSpamUsers, isSpamComment, matchesNg } from '@shared/utils/ngMatch';
 import { mylistUrl, watchUrl } from '@shared/utils/nicoUrl';
+import { useContextMenuPosition } from '../../hooks/useMenuPosition';
 import { NgListDialog } from './NgListDialog';
 import { useConfig } from '../../hooks/useConfig';
 import { usePermitOnly } from '../../hooks/player/usePermitOnly';
@@ -641,15 +642,18 @@ export function ContextMenuPopup({
   const style: React.CSSProperties = {
     position: 'fixed',
     zIndex: 9999,
-    top: Math.min(y, window.innerHeight - 190),
-    left: Math.min(x, window.innerWidth - 220)
+    top: y,
+    left: x
   };
+  const ref = useRef<HTMLDivElement>(null);
+  useContextMenuPosition(ref, x, y);
 
   const shortText =
     comment.text.length > 20 ? comment.text.slice(0, 20) + '…' : comment.text;
 
   return (
     <div
+      ref={ref}
       style={style}
       className="bg-nndd-panel border border-nndd-border rounded shadow-lg py-1 w-52 text-xs"
       onClick={(e) => e.stopPropagation()}

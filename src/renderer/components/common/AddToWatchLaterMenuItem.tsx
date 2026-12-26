@@ -31,7 +31,7 @@ export function AddToWatchLaterMenuItem({ data, onDone }: Props): JSX.Element | 
   return (
     <button
       onClick={() => void handleClick()}
-      className="w-full px-3 py-1.5 text-left hover:bg-nndd-border whitespace-nowrap"
+      className="block w-full px-3 py-1.5 text-left hover:bg-nndd-border whitespace-nowrap"
     >
       🕒 あとで見るに追加
     </button>
