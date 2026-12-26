@@ -19,7 +19,7 @@ import { allowUserOpenedFile, buildLocalVideoUrl } from '../../player/LocalVideo
 import { updateSessionHideHistory } from '../../player/HlsSessionInterceptor';
 import { buildHlsProxyBase, buildLocalMediaUrl } from '../../player/StreamServer';
 import { encodeProxyUrl } from '../../player/HlsProxy';
-import { isLiveProgramId } from '@shared/utils/liveId';
+import { isSavedLiveId } from '@shared/utils/liveId';
 import { watchUrl } from '@shared/utils/nicoUrl';
 import { isExternalPlayerEnabled, launchExternalPlayer } from '../../player/ExternalPlayer';
 import { createLogger } from '../../util/Logger';
@@ -83,7 +83,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
       ? { ...rawParams, localPath: undefined, localFiles: undefined, folderPlaylist: undefined }
       : rawParams;
     // 外部プレイヤー設定 (保存していない生放送の番組は専用ウィンドウで扱うので対象外)
-    if (isExternalPlayerEnabled() && !(params.videoId && isLiveProgramId(params.videoId) && !params.localPath)) {
+    if (isExternalPlayerEnabled() && !(params.videoId && isSavedLiveId(params.videoId) && !params.localPath)) {
       openInExternalPlayer(params);
       track('video_play', { origin: 'external' });
       return;
@@ -133,7 +133,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
     }
     // BrowserWindow生成と並列でWatchInfo取得を開始（レンダラー準備完了前に先行）
     // 保存した生放送 (lv) は動画APIに存在せず 400 になるので先読みしない
-    if (params.videoId && !isLiveProgramId(params.videoId)) {
+    if (params.videoId && !isSavedLiveId(params.videoId)) {
       watchInfoPrefetchCache.set(
         params.videoId,
         WatchInfoHandler.fetchWatchInfo(params.videoId)

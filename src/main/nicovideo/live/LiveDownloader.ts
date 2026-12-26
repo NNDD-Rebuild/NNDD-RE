@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { LiveEvent, LiveProgramInfo, NNDDREComment } from '@shared/types';
 import { VideoFileSuffix } from '@shared/constants/paths';
+import { extractBracketedVideoId } from '@shared/utils/videoId';
 import { NicoContext } from '../NicoContext';
 import { NicoHeaders } from '@shared/constants';
 import { createLogger } from '../../util/Logger';
@@ -11,7 +12,15 @@ import { MediabunnyMuxer } from '../video/MediabunnyMuxer';
 import type { HlsFetcher } from '../video/HlsFetcher';
 import { LocalFileHandler, LocalFileNaming } from '../video/LocalFileHandler';
 import { LiveSession, cookieMatches, type LiveStreamCookie } from './LiveSession';
-import { LiveRecorder, type RecordProgress } from './LiveRecorder';
+import { LiveRecorder, type RecordProgress, type RecordResult } from './LiveRecorder';
+import {
+  listRecordedSegments,
+  readManifest,
+  readRecordedComments,
+  writeManifest,
+  writeRecordedComments,
+  type RecordedSegments
+} from './RecordingStore';
 import {
   LIVE_ORIGIN,
   TIMESHIFT_ACTIVATION_REQUIRED,
@@ -34,6 +43,9 @@ const START_WAIT_POLL_MS = 10_000;
 const START_WAIT_GRACE_MS = 60 * 60_000;
 /** 録画中に取り込む過去コメントの上限 (録画の開始前後を埋める程度でよい) */
 const RECORD_ARCHIVE_MAX_MESSAGES = 3000;
+/** 録画中に、途中経過 (番組情報・開始時刻) とコメントを中間フォルダへ書き出す間隔 */
+const MANIFEST_SAVE_MS = 10_000;
+const COMMENTS_SAVE_MS = 60_000;
 
 export type LiveDownloadPhase = VideoDownloadPhase | 'connect' | 'waiting' | 'recording' | 'comment' | 'thumb';
 
@@ -74,16 +86,37 @@ export interface LiveDownloadOptions {
   onRecordProgress?: (p: RecordProgress & { comments: number }) => void;
   /** 番組情報が分かった時点 (タイトルを DL リストに出すため) */
   onProgram?: (program: LiveProgramInfo) => void;
+  /** 保存用のID (lv123 / lv123-2) が、ライブラリの別のファイルで使われているか */
+  isFileIdTaken: (fileId: string) => boolean;
 }
+
+/** 録画の保存し直し (LiveDownloader.recover) に使う指定 */
+export type LiveRecoverOptions = Pick<
+  LiveDownloadOptions,
+  'tempDir' | 'signal' | 'onPhaseChange' | 'onMergeProgress' | 'onProgram' | 'isFileIdTaken'
+>;
 
 export interface LiveDownloadResult {
   program: LiveProgramInfo;
+  /** ファイル名に付けたID。同じ番組を保存済みなら枝番が付く (lv123-2) */
+  fileId: string;
   baseName: string;
   videoPath: string;
   thumbPath: string;
   commentCount: number;
   /** 保存した動画の長さ (秒) */
   durationSec: number;
+}
+
+/** 結合中の動画に付ける拡張子 */
+const PART_SUFFIX = '.part';
+
+/** これから保存する動画の名前 */
+interface NewLiveFile {
+  fileId: string;
+  /** 拡張子を除いたパス */
+  basePath: string;
+  videoPath: string;
 }
 
 /** unix ms → M/D HH:MM */
@@ -102,6 +135,9 @@ function formatClock(ms: number): string {
  * 視聴セッション (keepSeat) は取得が終わるまで維持する。
  */
 export class LiveDownloader {
+  /** 保存中のファイルが使っている保存用ID (同じ番組を同時に保存しても、同じ名前にしないため) */
+  private static readonly reservedFileIds = new Set<string>();
+
   static async download(programId: string, opts: LiveDownloadOptions): Promise<LiveDownloadResult> {
     const { signal } = opts;
     const record = opts.mode === 'record';
@@ -228,38 +264,53 @@ export class LiveDownloader {
 
       const streamUri = await this.waitFor(streamPromise, STREAM_WAIT_MS, signal, 'ストリームの取得がタイムアウトしました');
       const fetcher = this.createFetcher(() => cookies);
-      const baseName = LocalFileNaming.baseName(program.title, programId);
-      const videoPath = path.join(opts.saveDir, `${baseName}.mp4`);
+      // 保存先を使えないときは、録画・取得を始める前に失敗させる
       fs.mkdirSync(opts.saveDir, { recursive: true });
+      // 番組情報のサムネは、放送中でサムネ未設定だとコミュニティアイコン (404 のことがある) になるので、一覧で見えていたものを優先する
+      const thumbnailUrl = opts.thumbnailUrl || program.thumbnailUrl;
 
-      let durationSec: number;
-      let commentList: NNDDREComment[];
       if (record) {
         const rec = await this.recordOnAir({
           opts,
+          programId,
           program,
+          thumbnailUrl,
           streamUri,
           fetcher,
           live,
           streamChangeListeners,
           endedPromise,
-          archivePromise,
-          videoPath,
           comments
         });
-        durationSec = rec.durationSec;
-        // 録画の先頭からの位置に引き直し、録画より前のコメントは落とす
-        commentList = this.toRecordedComments(comments, program, rec.startTimeMs);
-      } else {
-        const masterText = await fetcher.getText(streamUri, signal);
-        const master = M3U8Parser.parseMaster(masterText, streamUri);
-        log.info(`master playlist: streams=${master.streams.length} audios=${master.audios.length}`);
-        if (master.streams.length === 0) {
-          log.warn(`master playlist (head): ${masterText.slice(0, 500)}`);
-          throw new Error('ストリームの形式が想定と異なります (master playlist ではありません)');
-        }
+        const stoppedAt = Date.now();
+        return await this.saveRecording({
+          opts,
+          saveDir: opts.saveDir,
+          programId,
+          program,
+          thumbnailUrl,
+          segments: rec,
+          startTimeMs: rec.startTimeMs,
+          durationSec: rec.durationSec,
+          loadComments: async () => {
+            await this.waitForLastComments(opts, stoppedAt, archivePromise, comments);
+            live.session?.stop();
+            live.session = null;
+            return [...comments.values()];
+          }
+        });
+      }
+
+      const masterText = await fetcher.getText(streamUri, signal);
+      const master = M3U8Parser.parseMaster(masterText, streamUri);
+      log.info(`master playlist: streams=${master.streams.length} audios=${master.audios.length}`);
+      if (master.streams.length === 0) {
+        log.warn(`master playlist (head): ${masterText.slice(0, 500)}`);
+        throw new Error('ストリームの形式が想定と異なります (master playlist ではありません)');
+      }
+      return await this.withNewFile(programId, program, opts.saveDir, opts.isFileIdTaken, async (file) => {
         await VideoDownloader.downloadFromMaster(master, {
-          outputPath: videoPath,
+          outputPath: file.videoPath,
           tempDir: opts.tempDir,
           signal,
           fetcher,
@@ -267,7 +318,7 @@ export class LiveDownloader {
           onProgress: opts.onProgress,
           onMergeProgress: opts.onMergeProgress
         });
-        durationSec =
+        const durationSec =
           program.endTimeMs > program.beginTimeMs ? Math.round((program.endTimeMs - program.beginTimeMs) / 1000) : 0;
 
         // 過去コメント (視聴セッションが取得を進めている)
@@ -276,41 +327,172 @@ export class LiveDownloader {
           if (signal.aborted) throw e;
           log.warn(`comment archive wait ended without completion (${comments.size} comments):`, e);
         });
-        commentList = [...comments.values()].filter((c) => !c.forwarded);
-      }
-      live.session?.stop();
-      live.session = null;
-
-      commentList.sort((a, b) => a.vposMs - b.vposMs || a.no - b.no);
-      LocalFileHandler.writeCommentXml(
-        path.join(opts.saveDir, `${baseName}${VideoFileSuffix.COMMENT_XML}`),
-        commentList,
-        programId,
-        programId,
-        'main'
-      );
-      log.info(`comments saved: ${commentList.length}`);
-
-      opts.onPhaseChange?.('thumb');
-      const thumbPath = path.join(opts.saveDir, `${baseName}${VideoFileSuffix.THUMB_IMAGE}`);
-      // 番組情報のサムネは、放送中でサムネ未設定だとコミュニティアイコン (404 のことがある) になるので、一覧で見えていたものを優先する
-      const thumbnailUrl = opts.thumbnailUrl || program.thumbnailUrl;
-      log.info(`thumbnail: ${thumbnailUrl}`);
-      try {
-        await LocalFileHandler.downloadThumbnail(thumbnailUrl, thumbPath);
-        LocalFileHandler.writeLiveThumbInfoXml(
-          path.join(opts.saveDir, `${baseName}${VideoFileSuffix.THUMB_INFO_XML}`),
-          { ...program, thumbnailUrl },
-          commentList.length,
-          durationSec
-        );
-      } catch (e) {
-        log.warn('live thumb save failed (continuing):', e);
-      }
-
-      return { program, baseName, videoPath, thumbPath, commentCount: commentList.length, durationSec };
+        live.session?.stop();
+        live.session = null;
+        const commentList = [...comments.values()].filter((c) => !c.forwarded);
+        return this.saveSideFiles({ opts, file, programId, program, thumbnailUrl, commentList, durationSec });
+      });
     } finally {
       live.session?.stop();
+    }
+  }
+
+  /**
+   * 結合できずに残った録画 (結合の失敗・録画中のアプリ終了) を、中間フォルダの内容から保存し直す。
+   * ニコニコへの接続は使わない (サムネイルの取得だけ試みる)
+   */
+  static async recover(opts: LiveRecoverOptions): Promise<LiveDownloadResult> {
+    const manifest = readManifest(opts.tempDir);
+    const segments = listRecordedSegments(opts.tempDir);
+    if (!manifest || !segments) throw new Error('保存し直せる録画データが残っていません');
+    log.info(
+      `recover recording ${manifest.programId}: video=${segments.videoSegmentPaths.length} audio=${segments.audioSegmentPaths.length}`
+    );
+    opts.onProgram?.(manifest.program);
+    return this.saveRecording({
+      opts,
+      saveDir: manifest.saveDir,
+      programId: manifest.programId,
+      program: manifest.program,
+      thumbnailUrl: manifest.thumbnailUrl,
+      segments,
+      startTimeMs: manifest.startTimeMs,
+      durationSec: manifest.durationSec,
+      loadComments: async () => readRecordedComments(opts.tempDir)
+    });
+  }
+
+  /** 録画したセグメントを結合し、コメント・サムネイルと一緒に保存する */
+  private static async saveRecording(args: {
+    opts: LiveRecoverOptions;
+    saveDir: string;
+    programId: string;
+    program: LiveProgramInfo;
+    thumbnailUrl: string;
+    segments: RecordedSegments;
+    startTimeMs: number;
+    durationSec: number;
+    loadComments: () => Promise<NNDDREComment[]>;
+  }): Promise<LiveDownloadResult> {
+    const { opts, programId, program, segments } = args;
+    opts.onPhaseChange?.('merge');
+    fs.mkdirSync(args.saveDir, { recursive: true });
+    return this.withNewFile(programId, program, args.saveDir, opts.isFileIdTaken, async (file) => {
+      // 結合中にアプリが終了しても壊れた動画が残らないよう、別の拡張子で書いてから名前を変える
+      const partPath = `${file.videoPath}${PART_SUFFIX}`;
+      // 録画は先頭のタイムスタンプが番組開始からの経過時間なので、0 に揃えて結合する (mediabunny のみ対応)
+      await MediabunnyMuxer.merge({
+        ...segments,
+        outputPath: partPath,
+        tempDir: opts.tempDir,
+        normalizeStart: true,
+        signal: opts.signal,
+        onProgress: opts.onMergeProgress
+      });
+      await fs.promises.rename(partPath, file.videoPath);
+      // 録画の先頭からの位置に引き直し、録画より前のコメントは落とす
+      const commentList = this.toRecordedComments(await args.loadComments(), program, args.startTimeMs);
+      return this.saveSideFiles({
+        opts,
+        file,
+        programId,
+        program,
+        thumbnailUrl: args.thumbnailUrl,
+        commentList,
+        durationSec: Math.round(args.durationSec)
+      });
+    });
+  }
+
+  /** コメントXML・サムネイル・動画情報を動画の隣に保存する */
+  private static async saveSideFiles(args: {
+    opts: Pick<LiveDownloadOptions, 'onPhaseChange'>;
+    file: NewLiveFile;
+    programId: string;
+    program: LiveProgramInfo;
+    thumbnailUrl: string;
+    commentList: NNDDREComment[];
+    durationSec: number;
+  }): Promise<LiveDownloadResult> {
+    const { opts, file, programId, program, thumbnailUrl, commentList, durationSec } = args;
+    commentList.sort((a, b) => a.vposMs - b.vposMs || a.no - b.no);
+    LocalFileHandler.writeCommentXml(
+      `${file.basePath}${VideoFileSuffix.COMMENT_XML}`,
+      commentList,
+      programId,
+      programId,
+      'main'
+    );
+    log.info(`comments saved: ${commentList.length}`);
+
+    opts.onPhaseChange?.('thumb');
+    const thumbPath = `${file.basePath}${VideoFileSuffix.THUMB_IMAGE}`;
+    log.info(`thumbnail: ${thumbnailUrl}`);
+    try {
+      await LocalFileHandler.downloadThumbnail(thumbnailUrl, thumbPath);
+      LocalFileHandler.writeLiveThumbInfoXml(
+        `${file.basePath}${VideoFileSuffix.THUMB_INFO_XML}`,
+        { ...program, thumbnailUrl },
+        commentList.length,
+        durationSec
+      );
+    } catch (e) {
+      log.warn('live thumb save failed (continuing):', e);
+    }
+
+    return {
+      program,
+      fileId: file.fileId,
+      baseName: path.basename(file.basePath),
+      videoPath: file.videoPath,
+      thumbPath,
+      commentCount: commentList.length,
+      durationSec
+    };
+  }
+
+  /**
+   * まだ使われていない保存名を決めて fn を実行する。同じ番組を保存済みなら、上書きせずに枝番を付ける
+   * (録画を途中から始め直した場合など、前の録画にしか無い部分が失われるため)。
+   * fn が失敗したら、作りかけのファイルを消す (必ず新しい名前なので、既存のファイルは消えない)
+   */
+  private static async withNewFile<T>(
+    programId: string,
+    program: LiveProgramInfo,
+    saveDir: string,
+    isTaken: (fileId: string) => boolean,
+    fn: (file: NewLiveFile) => Promise<T>
+  ): Promise<T> {
+    const usedIds = new Set(
+      fs
+        .readdirSync(saveDir)
+        .filter((name) => !name.endsWith(PART_SUFFIX))
+        .map((name) => extractBracketedVideoId(name))
+    );
+    let fileId = programId;
+    for (let n = 2; usedIds.has(fileId) || this.reservedFileIds.has(fileId) || isTaken(fileId); n++) {
+      fileId = `${programId}-${n}`;
+    }
+    this.reservedFileIds.add(fileId);
+    const basePath = path.join(saveDir, LocalFileNaming.baseName(program.title, fileId));
+    const videoPath = `${basePath}.mp4`;
+    try {
+      return await fn({ fileId, basePath, videoPath });
+    } catch (e) {
+      for (const suffix of [
+        '.mp4',
+        `.mp4${PART_SUFFIX}`,
+        VideoFileSuffix.COMMENT_XML,
+        VideoFileSuffix.THUMB_IMAGE,
+        VideoFileSuffix.THUMB_INFO_XML
+      ]) {
+        await fs.promises.rm(`${basePath}${suffix}`, { force: true }).catch((err) => {
+          log.warn('incomplete file cleanup failed:', err);
+        });
+      }
+      throw e;
+    } finally {
+      this.reservedFileIds.delete(fileId);
     }
   }
 
@@ -351,21 +533,51 @@ export class LiveDownloader {
     }
   }
 
-  /** 放送中の番組を録画して mp4 にする。コメントは視聴セッションが集めている */
+  /** 放送中の番組を録画する (結合はしない)。コメントは視聴セッションが集めている */
   private static async recordOnAir(args: {
     opts: LiveDownloadOptions;
+    programId: string;
     program: LiveProgramInfo;
+    thumbnailUrl: string;
     streamUri: string;
     fetcher: HlsFetcher;
     live: { session: LiveSession | null; streamUri: string };
     streamChangeListeners: Array<() => void>;
     endedPromise: Promise<string>;
-    archivePromise: Promise<void>;
-    videoPath: string;
     comments: Map<number, NNDDREComment>;
-  }): Promise<{ durationSec: number; startTimeMs: number }> {
-    const { opts, fetcher, live } = args;
+  }): Promise<RecordResult> {
+    const { opts, fetcher, live, comments } = args;
     const stopSignal = opts.stopSignal ?? new AbortController().signal;
+
+    // アプリが終了しても次回起動時に保存できるよう、途中経過を書き出しておく。失敗しても録画は続ける
+    const saveManifest = (p: { startTimeMs: number; durationSec: number }): Promise<void> =>
+      writeManifest(opts.tempDir, {
+        program: args.program,
+        programId: args.programId,
+        saveDir: opts.saveDir,
+        thumbnailUrl: args.thumbnailUrl,
+        startTimeMs: p.startTimeMs,
+        durationSec: p.durationSec
+      });
+    let lastManifestAt = 0;
+    let lastCommentsAt = 0;
+    let saving: Promise<void> | null = null;
+    const checkpoint = (p: { startTimeMs: number; durationSec: number }): void => {
+      const now = Date.now();
+      if (saving || now - lastManifestAt < MANIFEST_SAVE_MS) return;
+      lastManifestAt = now;
+      const withComments = now - lastCommentsAt >= COMMENTS_SAVE_MS;
+      if (withComments) lastCommentsAt = now;
+      saving = (async () => {
+        await saveManifest(p);
+        if (withComments) await writeRecordedComments(opts.tempDir, [...comments.values()]);
+      })()
+        .catch((e) => log.warn('recording checkpoint failed (continuing):', e))
+        .finally(() => {
+          saving = null;
+        });
+    };
+
     opts.onPhaseChange?.('recording');
     const rec = await LiveRecorder.record({
       fetcher,
@@ -375,55 +587,51 @@ export class LiveDownloader {
       signal: opts.signal,
       stopSignal,
       tempDir: opts.tempDir,
-      onProgress: (p) => opts.onRecordProgress?.({ ...p, comments: args.comments.size })
+      onProgress: (p) => opts.onRecordProgress?.({ ...p, comments: comments.size }),
+      onCheckpoint: checkpoint
     });
     log.info(
       `recording stopped (${rec.stopReason}) fromStart=${opts.fromStart ?? false} ` +
         `startOffsetFromProgramBegin=${args.program.beginTimeMs > 0 ? Math.round((rec.startTimeMs - args.program.beginTimeMs) / 1000) : '?'}s`
     );
+    // 結合に失敗しても保存し直せるよう、最終の状態を書いておく
+    await saving;
+    try {
+      await saveManifest(rec);
+      await writeRecordedComments(opts.tempDir, [...comments.values()]);
+    } catch (e) {
+      log.warn('recording checkpoint failed (continuing):', e);
+    }
+    return rec;
+  }
 
-    // 結合は録画が終わった時点ですぐ始める (停止後に何も起きないように見えないよう、状態もすぐ切り替える)
-    const stoppedAt = Date.now();
-    opts.onPhaseChange?.('merge');
-    // 録画は先頭のタイムスタンプが番組開始からの経過時間なので、0 に揃えて結合する (mediabunny のみ対応)
-    await MediabunnyMuxer.merge({
-      videoInitPath: rec.videoInitPath,
-      videoSegmentPaths: rec.videoSegmentPaths,
-      audioInitPath: rec.audioInitPath,
-      audioSegmentPaths: rec.audioSegmentPaths,
-      outputPath: args.videoPath,
-      tempDir: opts.tempDir,
-      normalizeStart: true,
-      signal: opts.signal,
-      onProgress: opts.onMergeProgress
-    });
-
-    // 最後のコメントが届くのを少し待つ (結合している間に過ぎた分は差し引く)
+  /** 録画の停止後、最後のコメントが届くのを待つ (結合している間に過ぎた分は差し引く) */
+  private static async waitForLastComments(
+    opts: LiveDownloadOptions,
+    stoppedAt: number,
+    archivePromise: Promise<void>,
+    comments: Map<number, NNDDREComment>
+  ): Promise<void> {
     const tailMs = COMMENT_TAIL_MS - (Date.now() - stoppedAt);
     if (tailMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, tailMs));
-    if (opts.fromStart) {
-      // 最初から録画したときは、録画の開始以降の過去コメントを取り切るまで待つ
-      opts.onPhaseChange?.('comment');
-      await this.waitFor(args.archivePromise, COMMENT_WAIT_MS, opts.signal, '').catch((e) => {
-        if (opts.signal.aborted) throw e;
-        log.warn(`comment archive wait ended without completion (${args.comments.size} comments):`, e);
-      });
-    }
-    live.session?.stop();
-    live.session = null;
-
-    return { durationSec: Math.round(rec.durationSec), startTimeMs: rec.startTimeMs };
+    if (!opts.fromStart) return;
+    // 最初から録画したときは、録画の開始以降の過去コメントを取り切るまで待つ
+    opts.onPhaseChange?.('comment');
+    await this.waitFor(archivePromise, COMMENT_WAIT_MS, opts.signal, '').catch((e) => {
+      if (opts.signal.aborted) throw e;
+      log.warn(`comment archive wait ended without completion (${comments.size} comments):`, e);
+    });
   }
 
   /** 録画したコメントを、録画の先頭を 0 とする位置に引き直す。転送コメントと録画開始より前のコメントは除く */
   private static toRecordedComments(
-    comments: Map<number, NNDDREComment>,
+    comments: NNDDREComment[],
     program: LiveProgramInfo,
     startTimeMs: number
   ): NNDDREComment[] {
     const base = program.vposBaseTimeMs;
     const out: NNDDREComment[] = [];
-    for (const c of comments.values()) {
+    for (const c of comments) {
       if (c.forwarded) continue;
       // vpos は番組の基準時刻からの位置。基準時刻が不明なら投稿時刻で代用する
       const absMs = base > 0 ? base + c.vposMs : c.date * 1000;

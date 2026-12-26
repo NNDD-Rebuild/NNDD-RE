@@ -55,6 +55,10 @@ let backupManager: BackupManager | null = null;
 let cmdApi: CmdApi | null = null;
 // before-quit 開始後は true。メインウィンドウの close でトレイ常駐に回さず、終了処理の二重実行も防ぐ。
 let quitCleanupStarted = false;
+// 終了の確認ダイアログを表示中か (二重に出さない)
+let quitDialogOpen = false;
+// 終了のために録画を保存している途中か
+let savingRecordings = false;
 
 // Windows: setZoomFactor後にGPUデコード動画が黒くなるバグ対策 (Electron 33 / Chromium 130)
 // setZoomFactorはniconico埋め込みプレイヤー (player.streamingMode: 'niconico') でのみ呼ばれるため、
@@ -152,6 +156,12 @@ function createMainWindow(): BrowserWindow {
     if (cfg.get('tray').minimizeToTray && !quitCleanupStarted) {
       e.preventDefault();
       win.hide();
+      return;
+    }
+    // 録画中は、ウィンドウを閉じる前に終了の確認を出す (before-quit)
+    if (!quitCleanupStarted && (cmdApi?.activeRecordings().length ?? 0) > 0) {
+      e.preventDefault();
+      app.quit();
     }
   });
 
@@ -351,15 +361,68 @@ app.on('window-all-closed', () => {
   }
 });
 
+/** 録画中なら、どう終了するかを確認する。終了してよければ true */
+async function confirmQuitWhileRecording(): Promise<boolean> {
+  const api = cmdApi;
+  const titles = api?.activeRecordings() ?? [];
+  if (!api || titles.length === 0) return true;
+
+  if (isHeadless) {
+    // 確認できないので、保存を待ってから終わる。間に合わない分は次回起動時に保存する
+    await Promise.race([api.stopRecordingsForQuit(), new Promise<void>((r) => setTimeout(r, 60_000))]);
+    return true;
+  }
+
+  const options: Electron.MessageBoxOptions = {
+    type: 'warning',
+    title: 'NNDD-RE',
+    message: savingRecordings ? '録画を保存しています' : '録画中の番組があります',
+    detail:
+      `${titles.join('\n')}\n\n` +
+      (savingRecordings
+        ? '保存が終わると自動で終了します。'
+        : '終了すると録画は止まります。') +
+      '「すぐに終了」を選ぶと、ここまでの録画は次回起動時に保存します。',
+    buttons: savingRecordings
+      ? ['保存を待つ', 'すぐに終了']
+      : ['録画を止めて保存してから終了', 'すぐに終了', 'キャンセル'],
+    defaultId: 0,
+    cancelId: savingRecordings ? 0 : 2,
+    noLink: true
+  };
+  quitDialogOpen = true;
+  let response: number;
+  try {
+    const parent = mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() ? mainWindow : null;
+    response = (parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options)).response;
+  } finally {
+    quitDialogOpen = false;
+  }
+  if (response === 1) return true;
+  if (savingRecordings) return false; // 保存を待っている最初の呼び出しが、終わりしだい終了する
+  if (response !== 0) {
+    getUpdateManager().cancelInstallRequest();
+    return false;
+  }
+  savingRecordings = true;
+  await api.stopRecordingsForQuit();
+  savingRecordings = false;
+  return true;
+}
+
 // before-quit はリスナーが Promise を返しても Electron 自身は完了を待たないため、
 // event.preventDefault() で一旦終了をキャンセルし、非同期クリーンアップ完了後に
 // 改めて app.quit() を呼ぶ (2回目の発火は quitCleanupStarted で素通りさせる)。
 app.on('before-quit', (event) => {
   if (quitCleanupStarted) return;
   event.preventDefault();
-  quitCleanupStarted = true;
+  if (quitDialogOpen) return;
 
   void (async () => {
+    if (!(await confirmQuitWhileRecording())) return;
+    if (quitCleanupStarted) return; // 保存を待っている間に「すぐに終了」が選ばれた
+    quitCleanupStarted = true;
+
     saveTelemetryQueue();
     stopStreamServer();
     PlayerManager.get().closeAll();
@@ -389,6 +452,13 @@ app.on('before-quit', (event) => {
 
     // 終了処理の待ち時間中に増えた分も残す (送れなかった操作イベントは次回起動時に送る)
     saveTelemetryQueue();
-    app.quit();
+    // ダウンロード済みの更新は、終了処理がすべて終わってから適用する
+    try {
+      getUpdateManager().installOnQuit();
+    } catch (e) {
+      log.warn('install on quit failed:', e);
+    }
+    // インストーラーの起動に失敗したときの再試行 (管理者権限での起動) が済んでから終わる
+    setImmediate(() => app.quit());
   })();
 });

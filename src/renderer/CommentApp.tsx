@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NNDDREComment } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { CommentList } from './components/player/CommentList';
-import { isLiveProgramId } from '@shared/utils/liveId';
+import { isSavedLiveId } from '@shared/utils/liveId';
 import { ensureCommandResolved } from './util/commentCommands';
 import { useNgList } from './hooks/player/useNgList';
 
@@ -139,7 +139,7 @@ export default function CommentApp(): JSX.Element {
     );
     const byNo = [...cs].sort((a, b) => b.no - a.no);
     // 生放送は全件出す
-    const recent = (isLiveProgramId(videoId) ? byNo : byNo.slice(0, 1000)).sort((a, b) => a.vposMs - b.vposMs);
+    const recent = (isSavedLiveId(videoId) ? byNo : byNo.slice(0, 1000)).sort((a, b) => a.vposMs - b.vposMs);
     setComments(recent.map(ensureCommandResolved));
     return `+${result.added} 件追加`;
   }, [videoId, localXmlPath]);
@@ -286,7 +286,7 @@ export default function CommentApp(): JSX.Element {
           onClick={() => setTab('comments')}
         />
         {/* 生放送は過去コメ/今コメの区別がなく、コメントリストに全件出すので過去コメントタブは出さない */}
-        {!isLiveProgramId(videoId) && (
+        {!isSavedLiveId(videoId) && (
           <TabButton
             label={`過去コメント${pastComments.length > 0 ? ` (${pastComments.length.toLocaleString()})` : ''}`}
             active={tab === 'pastComments'}

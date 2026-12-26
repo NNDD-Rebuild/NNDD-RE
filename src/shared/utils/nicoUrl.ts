@@ -1,5 +1,5 @@
 import { NicoApi } from '../constants/api';
-import { isLiveProgramId } from './liveId';
+import { isSavedLiveId, toLiveProgramId } from './liveId';
 
 /**
  * ニコニコのページ URL 組み立て。main / renderer 共通。
@@ -12,7 +12,7 @@ import { isLiveProgramId } from './liveId';
  */
 export function watchUrl(videoId: string | number): string {
   const id = String(videoId);
-  return isLiveProgramId(id) ? liveWatchUrl(id) : `${NicoApi.WATCH_PAGE}${id}`;
+  return isSavedLiveId(id) ? liveWatchUrl(toLiveProgramId(id)) : `${NicoApi.WATCH_PAGE}${id}`;
 }
 
 /** ユーザーページ: https://www.nicovideo.jp/user/{userId} */

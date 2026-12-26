@@ -63,6 +63,10 @@ export interface CmdApi {
   navigateMylist: (mylistId: string) => void;
   /** NG コメントを追加する (nndd-re-cmd://ngAdd)。追加できたら true、登録済みなら false。通知も出す */
   addNgComment: (item: NgListItem) => boolean;
+  /** 録画中 (放送開始待ち・保存中を含む) の番組の表示名 */
+  activeRecordings: () => string[];
+  /** アプリの終了前に、録画をすべて止めて保存が終わるまで待つ */
+  stopRecordingsForQuit: () => Promise<void>;
 }
 
 export function registerIpcHandlers(
@@ -146,6 +150,9 @@ export function registerIpcHandlers(
   registerHonkeImportHandlers(ctx);
   registerTelemetryHandlers();
 
+  // 前回の終了時などに保存できなかった録画を保存し直す (完了通知を出すため、ハンドラー登録後に行う)
+  dlManager.recoverRecordings();
+
   // セッションの定期チェック (起動直後に1回 + 30分ごと)
   startSessionCheck(ctx);
 
@@ -155,6 +162,8 @@ export function registerIpcHandlers(
     openPlayer,
     enqueueDownload: (opts) => dlManager.enqueue({ ...opts, source: 'cmd' }),
     navigateMylist,
+    activeRecordings: () => dlManager.activeRecordings(),
+    stopRecordingsForQuit: () => dlManager.stopRecordingsForQuit(),
     addNgComment: (item) => {
       const added = addNgComment(item);
       const label = NG_TYPE_LABEL[item.type];

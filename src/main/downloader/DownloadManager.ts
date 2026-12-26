@@ -12,7 +12,7 @@ import type {
 import { DownloadStatusType } from '@shared/types';
 import { VideoFileSuffix } from '@shared/constants/paths';
 import { isCommentOnlyUri } from '@shared/utils/commentOnly';
-import { isLiveProgramId } from '@shared/utils/liveId';
+import { isSavedLiveId, toLiveProgramId } from '@shared/utils/liveId';
 import { WatchInfoHandler } from '../nicovideo/watch/WatchInfoHandler';
 import { CommentClient } from '../nicovideo/comment/CommentClient';
 import { CommentDiffUpdater } from '../nicovideo/comment/CommentDiffUpdater';
@@ -20,7 +20,8 @@ import { saveComments } from '../nicovideo/comment/CommentXmlStore';
 import { YtDlpDownloader } from '../nicovideo/video/YtDlpDownloader';
 import { VideoDownloader } from '../nicovideo/video/VideoDownloader';
 import type { VideoDownloadPhase } from '../nicovideo/video/VideoDownloader';
-import { LiveDownloader, type LiveDownloadPhase } from '../nicovideo/live/LiveDownloader';
+import { LiveDownloader, type LiveDownloadOptions, type LiveDownloadPhase } from '../nicovideo/live/LiveDownloader';
+import { findUnsavedRecordings, isRecoverable, RECORDING_MANIFEST_FILE, recordingTempRoot } from '../nicovideo/live/RecordingStore';
 import { LivePlayerManager } from '../player/LivePlayerManager';
 import {
   LocalFileHandler,
@@ -155,6 +156,10 @@ export class DownloadManager extends EventEmitter {
   private pausingIds = new Set<string>();
   /** 録画中のジョブID → 停止要求 (abort すると、ここまでの録画を保存して終わる) */
   private recordStops = new Map<string, AbortController>();
+  /** 録画ジョブID → 保存が終わる (失敗を含む) と解決する Promise */
+  private recordJobs = new Map<string, Promise<void>>();
+  /** アプリの終了処理中: true の間は新規アイテムの実行を開始しない */
+  private shuttingDown = false;
   /** 全体一時停止中: true の間は新規アイテムの実行を開始しない */
   private globalPaused = false;
 
@@ -178,7 +183,9 @@ export class DownloadManager extends EventEmitter {
       }
     }
     const baseDir = opts.saveDir ?? (existingVideoPath ? path.dirname(existingVideoPath) : this.library.videoDir);
-    const isLive = isLiveProgramId(opts.videoId);
+    const isLive = isSavedLiveId(opts.videoId);
+    // ライブラリの2本目以降の録画 (lv123-2) から登録されたときも、取得するのは元の番組
+    const videoId = toLiveProgramId(opts.videoId);
     let saveDir = opts.subDir
       ? path.join(baseDir, LocalFileNaming.sanitize(opts.subDir) || opts.subDir)
       : baseDir;
@@ -187,8 +194,8 @@ export class DownloadManager extends EventEmitter {
     }
     const item: DownloadQueueItem = {
       id: uuidv4(),
-      videoId: opts.videoId,
-      videoName: opts.videoId,
+      videoId,
+      videoName: videoId,
       status: DownloadStatusType.WAIT,
       progress: 0,
       message: '',
@@ -257,6 +264,7 @@ export class DownloadManager extends EventEmitter {
     ) {
       return false; // 実行中は削除不可
     }
+    if (item.hasUnsavedRecording) void this.removeLiveTemp(item.id);
     this.queue.splice(idx, 1);
     this.emit('change', { ...item, status: DownloadStatusType.CANCELED });
     return true;
@@ -361,6 +369,67 @@ export class DownloadManager extends EventEmitter {
     this.tick();
   }
 
+  /** 録画中 (放送開始待ち・保存中を含む) の番組の表示名 */
+  activeRecordings(): string[] {
+    return [...this.recordJobs.keys()].map((id) => this.queue.find((q) => q.id === id)?.videoName ?? id);
+  }
+
+  /** アプリの終了前に、録画をすべて止めて保存が終わるまで待つ。以降は新しいダウンロードを始めない */
+  async stopRecordingsForQuit(): Promise<void> {
+    this.shuttingDown = true;
+    for (const id of this.recordStops.keys()) {
+      const ac = this.running.get(id);
+      if (ac) this.interrupt(id, ac);
+    }
+    await Promise.all(this.recordJobs.values());
+  }
+
+  /** 前回の終了時などに保存できなかった録画を、キューに入れて保存し直す (起動時に1回呼ぶ) */
+  recoverRecordings(): void {
+    for (const { id, manifest } of findUnsavedRecordings()) {
+      if (this.queue.some((q) => q.id === id)) continue;
+      log.info(`unsaved recording found: ${manifest.programId}`);
+      const item: DownloadQueueItem = {
+        id,
+        videoId: manifest.programId,
+        videoName: manifest.program.title || manifest.programId,
+        status: DownloadStatusType.WAIT,
+        progress: 0,
+        message: '前回保存できなかった録画',
+        retryCount: 0,
+        saveDir: manifest.saveDir,
+        isCommentOnly: false,
+        isCommentDiff: false,
+        isVideoOnly: false,
+        isAudioOnly: false,
+        isLive: true,
+        isRecording: true,
+        hasUnsavedRecording: true,
+        startTime: null,
+        endTime: null,
+        errorMessage: null
+      };
+      this.queue.push(item);
+      this.emit('change', item);
+    }
+    this.tick();
+  }
+
+  private liveTempDir(id: string): string {
+    return path.join(recordingTempRoot(), id);
+  }
+
+  private async removeLiveTemp(id: string): Promise<void> {
+    const dir = this.liveTempDir(id);
+    try {
+      // 先に録画の情報を消す。大きなフォルダの削除中に終了しても、次回起動時に同じ録画を保存し直さない
+      await fs.promises.rm(path.join(dir, RECORDING_MANIFEST_FILE), { force: true });
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    } catch (e) {
+      log.warn('live download tempDir cleanup failed:', e);
+    }
+  }
+
   /** 実行中のジョブを止める。録画は破棄せず、ここまでの録画を保存して終わらせる */
   private interrupt(id: string, ac: AbortController): void {
     const stop = this.recordStops.get(id);
@@ -381,7 +450,7 @@ export class DownloadManager extends EventEmitter {
    * キューを進める。
    */
   private async tick(): Promise<void> {
-    if (this.isProcessing || this.globalPaused) return;
+    if (this.isProcessing || this.globalPaused || this.shuttingDown) return;
     this.isProcessing = true;
     try {
       while (true) {
@@ -449,7 +518,17 @@ export class DownloadManager extends EventEmitter {
     item.startTime = new Date();
     try {
       if (item.isLive) {
-        await this.runLiveItem(item, ac);
+        const job = this.runLiveItem(item, ac);
+        if (item.isRecording) {
+          this.recordJobs.set(item.id, job.catch(() => {}));
+          try {
+            await job;
+          } finally {
+            this.recordJobs.delete(item.id);
+          }
+        } else {
+          await job;
+        }
         item.progress = 1;
         item.endTime = new Date();
         this.updateStatus(item, DownloadStatusType.SUCCESS);
@@ -668,6 +747,10 @@ export class DownloadManager extends EventEmitter {
         } else {
           this.updateStatus(item, DownloadStatusType.CANCELED);
         }
+      } else if (item.hasUnsavedRecording) {
+        // 録画し直しても同じ内容は録れないので、自動では繰り返さず、録画データを残してユーザーの操作を待つ
+        item.message = `録画を保存できませんでした (${msg})。録画データは残っています。原因を取り除いてからリトライしてください`;
+        this.updateStatus(item, DownloadStatusType.FAIL);
       } else if (
         item.retryCount < (getConfigStore().get('downloadRetryCount') ?? 3)
       ) {
@@ -695,9 +778,11 @@ export class DownloadManager extends EventEmitter {
    */
   private async runLiveItem(item: DownloadQueueItem, ac: AbortController): Promise<void> {
     const signal = ac.signal;
-    const tempDir = path.join(os.tmpdir(), 'nndd-live-dl', item.id);
+    const tempDir = this.liveTempDir(item.id);
     const record = item.isRecording ?? false;
-    if (LivePlayerManager.get().isWatching(item.videoId.toLowerCase())) {
+    // 録画は終わっているが保存できていないもの。番組には接続せず、結合からやり直す
+    const recover = record && isRecoverable(tempDir);
+    if (!recover && LivePlayerManager.get().isWatching(item.videoId.toLowerCase())) {
       // 同じ番組を視聴ウィンドウで開いていると、ダウンロード側の視聴開始で視聴ウィンドウが切断される
       // (録画側も切断されて途中で終わる) ので、始めない
       throw new Error('この番組を視聴ウィンドウで開いています。ウィンドウを閉じてからやり直してください。');
@@ -712,16 +797,15 @@ export class DownloadManager extends EventEmitter {
     const stop = new AbortController();
     if (record) this.recordStops.set(item.id, stop);
     let lastMergeEmit = 0;
+    let keepTemp = false;
+    const isFileIdTaken = (fileId: string): boolean => {
+      const uri = this.library.videoDao.getByKey(fileId, true)?.uri;
+      // フォルダごと見えないときは、ドライブが未接続なだけかもしれないので使用中とみなす
+      return !!uri && (fs.existsSync(uri) || !fs.existsSync(path.dirname(uri)));
+    };
     try {
-      const result = await LiveDownloader.download(item.videoId.toLowerCase(), {
-        mode: record ? 'record' : 'timeshift',
-        saveDir: item.saveDir,
-        tempDir,
-        signal,
-        stopSignal: stop.signal,
-        fromStart: item.recordFromStart ?? false,
-        thumbnailUrl: item.liveThumbnailUrl,
-        activateTimeshift: item.activateTimeshift ?? false,
+      const callbacks: Pick<LiveDownloadOptions, 'isFileIdTaken' | 'onProgram' | 'onPhaseChange' | 'onMergeProgress'> = {
+        isFileIdTaken,
         onProgram: (program) => {
           item.videoName = program.title;
           this.emit('change', item);
@@ -739,14 +823,6 @@ export class DownloadManager extends EventEmitter {
           else this.emit('change', item);
           if (p === 'merge') item.progress = 0.95;
         },
-        onProgress: (done, total) => {
-          if (total <= 0) return;
-          const pct = done / total;
-          // 映像→音声の順に 0〜0.45、0.45〜0.9 (結合・コメント・サムネは残り)
-          item.progress = phase === 'audio_segments' ? 0.45 + pct * 0.45 : pct * 0.45;
-          item.message = `${LIVE_PHASE_LABEL[phase]} ${(item.progress * 100).toFixed(1)}% (${done}/${total})`;
-          this.emit('change', item);
-        },
         onMergeProgress: (currentMs, totalMs) => {
           // 結合の進捗。呼ばれる回数が多いので、表示は一定間隔に間引く
           const now = Date.now();
@@ -755,17 +831,38 @@ export class DownloadManager extends EventEmitter {
           const base = muxImpl === 'mediabunny' ? 'mediabunnyで結合中' : LIVE_PHASE_LABEL.merge;
           item.message = totalMs && totalMs > 0 ? `${base} ${Math.min(100, Math.floor((currentMs / totalMs) * 100))}%` : base;
           this.emit('change', item);
-        },
-        onRecordProgress: (p) => {
-          if (stop.signal.aborted) return; // 停止要求後は「停止しています」の表示を上書きしない
-          // 長さの分からない処理なので進捗バーは動かさず、メッセージで経過を見せる
-          item.message = `${LIVE_PHASE_LABEL.recording} ${formatElapsed(p.elapsedSec)} (${(p.bytes / 1024 / 1024).toFixed(0)} MB) コメント${p.comments}件`;
-          this.emit('change', item);
         }
-      });
+      };
+      const result = recover
+        ? await LiveDownloader.recover({ tempDir, signal, ...callbacks })
+        : await LiveDownloader.download(item.videoId.toLowerCase(), {
+            ...callbacks,
+            mode: record ? 'record' : 'timeshift',
+            saveDir: item.saveDir,
+            tempDir,
+            signal,
+            stopSignal: stop.signal,
+            fromStart: item.recordFromStart ?? false,
+            thumbnailUrl: item.liveThumbnailUrl,
+            activateTimeshift: item.activateTimeshift ?? false,
+            onProgress: (done, total) => {
+              if (total <= 0) return;
+              const pct = done / total;
+              // 映像→音声の順に 0〜0.45、0.45〜0.9 (結合・コメント・サムネは残り)
+              item.progress = phase === 'audio_segments' ? 0.45 + pct * 0.45 : pct * 0.45;
+              item.message = `${LIVE_PHASE_LABEL[phase]} ${(item.progress * 100).toFixed(1)}% (${done}/${total})`;
+              this.emit('change', item);
+            },
+            onRecordProgress: (p) => {
+              if (stop.signal.aborted) return; // 停止要求後は「停止しています」の表示を上書きしない
+              // 長さの分からない処理なので進捗バーは動かさず、メッセージで経過を見せる
+              item.message = `${LIVE_PHASE_LABEL.recording} ${formatElapsed(p.elapsedSec)} (${(p.bytes / 1024 / 1024).toFixed(0)} MB) コメント${p.comments}件`;
+              this.emit('change', item);
+            }
+          });
 
       const durationSec = result.durationSec;
-      const existing = this.library.videoDao.getByKey(result.program.programId, true);
+      const existing = this.library.videoDao.getByKey(result.fileId, true);
       const now = new Date();
       const video: NNDDREVideo = {
         id: 0,
@@ -784,15 +881,17 @@ export class DownloadManager extends EventEmitter {
         description: result.program.description
       };
       this.library.videoDao.insertOrUpdate(video, this.library.videoDao.ensureFileDir(item.saveDir));
+      item.hasUnsavedRecording = false;
     } catch (e) {
       // 放送の開始前に停止した場合は、録画していないのでキャンセル扱いにする (失敗としてリトライさせない)
       if (record && stop.signal.aborted && phase === 'waiting') ac.abort();
+      // 録画できた分が残っているなら、中間ファイルを消さずに保存し直せるようにする
+      keepTemp = record && !signal.aborted && isRecoverable(tempDir);
+      item.hasUnsavedRecording = keepTemp;
       throw e;
     } finally {
       this.recordStops.delete(item.id);
-      fs.promises.rm(tempDir, { recursive: true, force: true }).catch((e) => {
-        log.warn('live download tempDir cleanup failed:', e);
-      });
+      if (!keepTemp) await this.removeLiveTemp(item.id);
     }
   }
 

@@ -40,6 +40,8 @@ export interface RecordContext {
   /** セグメント保存用の中間ディレクトリ */
   tempDir: string;
   onProgress?: (p: RecordProgress) => void;
+  /** セグメントを保存するたびに、録画の先頭の時刻 (unix ms) と長さ (秒) を知らせる */
+  onCheckpoint?: (p: { startTimeMs: number; durationSec: number }) => void;
 }
 
 export interface RecordResult {
@@ -213,8 +215,20 @@ export class LiveRecorder {
       log.info(`program ended: ${reason}`);
     });
 
-    const reportProgress = (): void =>
+    // 映像・音声のうち早い方の先頭が、結合後の先頭 (mediabunny で 0 に揃える) になる
+    const firstPdts = (): number[] =>
+      [video.firstProgramDateTimeMs, audio.firstProgramDateTimeMs].filter((t): t is number => t !== undefined);
+    const startTime = (): number => {
+      const pdts = firstPdts();
+      return pdts.length > 0 ? Math.min(...pdts) : Math.round(video.firstFetchWallMs - video.firstWindowSec * 1000);
+    };
+
+    const reportProgress = (): void => {
       ctx.onProgress?.({ elapsedSec: video.durationSec, bytes: video.bytes + audio.bytes });
+      if (video.files.length > 0 && audio.files.length > 0) {
+        ctx.onCheckpoint?.({ startTimeMs: startTime(), durationSec: video.durationSec });
+      }
+    };
 
     const runTrack = async (t: TrackRecorder): Promise<RecordResult['stopReason']> => {
       let failures = 0;
@@ -246,13 +260,8 @@ export class LiveRecorder {
       throw new Error('録画できた映像・音声がありません');
     }
 
-    // 映像・音声のうち早い方の先頭が、結合後の先頭 (mediabunny で 0 に揃える) になる
-    const pdts = [video.firstProgramDateTimeMs, audio.firstProgramDateTimeMs].filter((t): t is number => t !== undefined);
-    let startTimeMs: number;
-    if (pdts.length > 0) {
-      startTimeMs = Math.min(...pdts);
-    } else {
-      startTimeMs = Math.round(video.firstFetchWallMs - video.firstWindowSec * 1000);
+    const startTimeMs = startTime();
+    if (firstPdts().length === 0) {
       log.warn('PROGRAM-DATE-TIME が無いため、録画の開始時刻を取得時刻から推定します');
     }
     log.info(

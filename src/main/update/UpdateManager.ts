@@ -23,7 +23,8 @@ const log = createLogger('Update');
 export class UpdateManager {
   private initialized = false;
   private updateReady = false;
-  private quitInstallTriggered = false;
+  /** 画面から「再起動してインストール」を選んだか (終了時の自動適用と違い、インストーラーの画面を出す) */
+  private installRequested = false;
 
   initialize(): void {
     if (this.initialized) return;
@@ -32,7 +33,7 @@ export class UpdateManager {
     autoUpdater.autoDownload = false;
     // electron-updater の autoInstallOnAppQuit は終了時に install(true, false) を
     // 固定引数で呼ぶため isForceRunAfter が効かず、インストール後にアプリが
-    // 自動起動しない。before-quit で明示的に quitAndInstall(true, true) を
+    // 自動起動しない。main.ts の終了処理の最後に installOnQuit() を
     // 呼ぶことで代替する。
     autoUpdater.autoInstallOnAppQuit = false;
 
@@ -54,13 +55,6 @@ export class UpdateManager {
     autoUpdater.on('update-downloaded', (info) => {
       this.updateReady = true;
       this.broadcast({ event: 'downloaded', info });
-    });
-
-    app.on('before-quit', (event) => {
-      if (!this.updateReady || this.quitInstallTriggered) return;
-      this.quitInstallTriggered = true;
-      event.preventDefault();
-      autoUpdater.quitAndInstall(true, true);
     });
   }
 
@@ -101,8 +95,30 @@ export class UpdateManager {
     return autoUpdater.downloadUpdate();
   }
 
+  /**
+   * 再起動して更新を適用する。録画の保存や終了時の処理を飛ばさないよう通常の終了手順を通り、
+   * その最後に installOnQuit() がインストーラーを起動する
+   */
   install(): void {
-    autoUpdater.quitAndInstall(false, true);
+    if (!this.updateReady) {
+      log.warn('install requested, but no update is downloaded');
+      this.broadcast({ event: 'error', message: '更新がまだダウンロードされていません' });
+      return;
+    }
+    this.installRequested = true;
+    app.quit();
+  }
+
+  /** 終了が取りやめになったとき、「再起動してインストール」の指定も取り消す (次の終了時には自動適用される) */
+  cancelInstallRequest(): void {
+    this.installRequested = false;
+  }
+
+  /** 終了処理の最後に呼ぶ。ダウンロード済みの更新があればインストーラーを起動する (アプリの終了は呼び出し側で行う) */
+  installOnQuit(): void {
+    if (!this.updateReady) return;
+    this.updateReady = false;
+    autoUpdater.quitAndInstall(!this.installRequested, true);
   }
 
   /**
@@ -190,7 +206,7 @@ export class UpdateManager {
       title: 'アップデートの準備完了',
       message: 'アップデートのダウンロードが完了しました。'
     });
-    if (response === 0) autoUpdater.quitAndInstall(false, true);
+    if (response === 0) this.install();
   }
 
   private async confirm(

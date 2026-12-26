@@ -36,3 +36,13 @@ export function extractLiveIdFromInput(input: string): string | null {
 export function isLiveProgramId(s: string): boolean {
   return /^lv\d+$/i.test(s);
 }
+
+/** ライブラリに保存した生放送のIDか。同じ番組を複数回保存すると、2本目以降は枝番が付く (lv12345-2) */
+export function isSavedLiveId(s: string): boolean {
+  return /^lv\d+(?:-\d+)?$/i.test(s);
+}
+
+/** 保存した生放送のID (lv12345-2) から番組ID (lv12345) を取り出す。生放送のIDでなければそのまま返す */
+export function toLiveProgramId(id: string): string {
+  return isSavedLiveId(id) ? id.replace(/-\d+$/, '') : id;
+}

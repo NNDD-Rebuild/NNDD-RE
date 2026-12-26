@@ -215,6 +215,8 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 - **`NdgrClient.ts`**: コメントサーバー (NDGR) のクライアント。放送中の受信 (`start`)、過去コメントの全件取得 (`fetchArchive`)、指定時刻の周辺だけの取得 (`fetchBackwardAround`)
 - **`LiveChatConverter.ts`**: NDGR の Chat → `NNDDREComment` (位置・サイズ・色・フォント・184 をコマンド文字列に変換)
 - **`LiveListClient.ts`**: 番組一覧 (フォロー中・番組検索・ランキング・カテゴリ別・タイムシフト予約)
+- **`LiveDownloader.ts`** / **`LiveRecorder.ts`**: タイムシフトの保存と放送中の録画。同じ番組を保存済みなら上書きせず、`[lv123-2]` のように枝番を付ける。保存した生放送のIDの判定は `isSavedLiveId`、番組IDへの変換は `toLiveProgramId` (`src/shared/utils/liveId.ts`)
+- **`RecordingStore.ts`**: 録画の途中経過 (`recording.json` / `comments.json`)。録画の中間フォルダ (`%TEMP%/nndd-live-dl/{ジョブID}`) に定期的に書き出す。結合の失敗やアプリの終了で保存できなかった録画は消さずに残し、DLリストのリトライか次回起動時 (`DownloadManager.recoverRecordings`) に結合からやり直す
 - **`LivePoc.ts`**: 視聴フロー・番組一覧APIの調査用 PoC。設定 > デバッグ から番組ID または URL を指定して実行し、結果をログに出す
 - **`src/main/player/LivePlayerManager.ts`**: 生放送プレイヤーウィンドウの管理。ウィンドウごとにメモリ上の専用 partition を使い、HLS の署名Cookieを webRequest でリクエストヘッダーへ付与する。同じ番組は1ウィンドウのみ
 - **`src/main/player/LiveCommentWindowManager.ts`**: コメントリストの浮動ウィンドウ。コメントのデータはプレイヤー側が持ち、このクラスは中継だけ行う (プレイヤー → snapshot / append / position → 浮動ウィンドウ)

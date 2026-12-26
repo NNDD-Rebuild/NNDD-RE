@@ -218,6 +218,12 @@ export function DownloadView(): JSX.Element {
       .then(reload);
   };
   const handleRemove = (id: string): void => {
+    if (
+      items.find((it) => it.id === id)?.hasUnsavedRecording &&
+      !window.confirm('この録画はまだ動画として保存できていません。削除すると録画データも消えます。削除しますか?')
+    ) {
+      return;
+    }
     window.nndd
       .invoke(window.nndd.channels.DOWNLOAD_REMOVE, id)
       .then(reload);

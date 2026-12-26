@@ -8,7 +8,7 @@ import { TabButton } from './videoInfo/TabButton';
 import { InfoContent } from './videoInfo/InfoContent';
 import { SeriesTabContent } from './videoInfo/SeriesTabContent';
 import { RelatedTabContent } from './videoInfo/RelatedTabContent';
-import { isLiveProgramId } from '@shared/utils/liveId';
+import { isSavedLiveId } from '@shared/utils/liveId';
 import { PastCommentsPanel } from './videoInfo/PastCommentsPanel';
 
 // 説明文ヘルパーは LiveProgramInfo などが従来どおりこのファイルから import できるよう再 export する
@@ -89,7 +89,7 @@ export function VideoInfoView({
 }: Props): JSX.Element {
   const [tab, setTab] = useState<Tab>('info');
   // 生放送は過去コメ/今コメの区別がなく、コメントリストに全件出すので過去コメントタブは出さない
-  const isLiveVideo = !!videoId && isLiveProgramId(videoId);
+  const isLiveVideo = !!videoId && isSavedLiveId(videoId);
   const [controlUiSize] = useConfig<'small' | 'normal' | 'large'>('player.controlUiSize', 'small');
   const tabZoom = controlUiSize === 'large' ? 1.5 : controlUiSize === 'normal' ? 1.3 : 1;
   const [currentTimeMs, setCurrentTimeMs] = useState(0);
