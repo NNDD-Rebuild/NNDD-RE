@@ -55,6 +55,16 @@ interface StreamProgress {
 /** 連続再生中に再生できない動画を自動スキップする上限 */
 const MAX_CONSECUTIVE_SKIPS = 10;
 
+/** ストリームの復旧: URL の取り直しに失敗したときに、次を試すまでの待ち時間 */
+const STREAM_RECOVERY_DELAYS_MS = [0, 3_000, 10_000, 30_000];
+/** ストリームの復旧: 取り直した URL でもすぐ止まるとき、続けて取り直す上限 */
+const MAX_STREAM_RECOVERIES = 3;
+/** ストリームの復旧: 前回の復旧からこれだけ再生できていれば、回数を数え直す */
+const STREAM_RECOVERY_RESET_MS = 60_000;
+
+const streamErrorMessage = (detail: string): string =>
+  `動画の読み込みを続けられませんでした。通信の状態を確認して、開き直してください。(${detail})`;
+
 /** 履歴非表示のためゲスト扱いで取得し、視聴権限が足りなかったときのエラー。履歴を残して取り直せば再生できる可能性がある */
 class GuestRestrictedError extends Error {}
 
@@ -138,11 +148,17 @@ export default function PlayerApp(): JSX.Element {
   /** src切替後に再生位置を復元するためのRef (nndd-stream→nndd-re-local自動切替時、および画質変更時に使用) */
   const pendingSeekRef = useRef(0);
   const srcRef = useRef('');
+  /** src を作り直すたびに増える番号。同じ URL でも読み込み直させる */
+  const [srcSeq, setSrcSeq] = useState(0);
   /**
    * src に設定した動画の ID。playInfoRef は次の動画を開いた時点で変わるが、URL が取れるまでは
    * 前の動画が再生され続けるため、再生位置の保存ではこちらを使う
    */
   const srcOwnerRef = useRef<{ src: string; videoId: string } | null>(null);
+  /** 視聴履歴を残す形 (forceAllowHistory) で取得した動画か。URL の取り直しでも同じ形で取得する */
+  const forceAllowHistoryRef = useRef(false);
+  /** ストリームの復旧を試した回数 */
+  const streamRecoveryRef = useRef({ seq: 0, count: 0, atMs: 0, running: false });
   const playInfoRef = useRef<PlayInfo | null>(null);
 
   const currentVideoId = watch?.videoId ?? playInfoRef.current?.videoId;
@@ -241,6 +257,7 @@ export default function PlayerApp(): JSX.Element {
     srcOwnerRef.current = { src: url, videoId };
     setSrc(url);
     setIsHls(hls);
+    setSrcSeq((n) => n + 1);
   };
 
   /** 今 video 要素に載っている動画の ID (切り替えの途中なら前の動画。載っていなければ null) */
@@ -452,6 +469,7 @@ export default function PlayerApp(): JSX.Element {
     preloadRef.current = null;
 
     resetVideoState(false);
+    forceAllowHistoryRef.current = !!forceAllowHistory;
     playInfoRef.current = { videoId, title: videoId, thumbnailUrl: '', isLocal: false, isNiconicoVideo: true };
     // 1. WatchPageInfo を取得（プリロードキャッシュ優先）
     const w = cached?.watchInfo
@@ -539,6 +557,63 @@ export default function PlayerApp(): JSX.Element {
     if (seq !== initSeqRef.current || selectedQualityIdRef.current !== qualityId) return;
     if (!stream.error && stream.contentUrl) {
       showSource(stream.contentUrl, stream.isHls ?? false, vid);
+    }
+  };
+
+  /**
+   * ストリーミングが続けられなくなったとき (URL の期限切れ・通信の切断など)、URL を取り直して同じ位置から再開する。
+   * 一時停止中は、再生を始めるまで取り直さない。何度も続くときは諦める
+   */
+  const handleStreamError = async (msg: string): Promise<void> => {
+    const seq = initSeqRef.current;
+    const vid = getLoadedVideoId();
+    if (!vid || vid !== playInfoRef.current?.videoId) return; // 次の動画を読み込み中
+    const rec = streamRecoveryRef.current;
+    if (rec.seq !== seq || Date.now() - rec.atMs > STREAM_RECOVERY_RESET_MS) {
+      streamRecoveryRef.current = { seq, count: 0, atMs: 0, running: false };
+    }
+    const state = streamRecoveryRef.current;
+    if (state.running) return;
+    if (state.count >= MAX_STREAM_RECOVERIES) {
+      giveUpPlayback(vid, streamErrorMessage(msg));
+      return;
+    }
+    state.running = true;
+    const isCurrent = (): boolean => seq === initSeqRef.current && getLoadedVideoId() === vid;
+    try {
+      const v = videoElementRef.current;
+      // 読み込む前に失敗したとき (readyState 0) も paused だが、こちらは待たずに取り直す
+      if (v?.paused && v.readyState > 0) await new Promise((resolve) => v.addEventListener('play', resolve, { once: true }));
+      let lastError = msg;
+      for (const delayMs of STREAM_RECOVERY_DELAYS_MS) {
+        if (delayMs > 0) await new Promise((resolve) => window.setTimeout(resolve, delayMs));
+        if (!isCurrent()) return;
+        try {
+          const w = await window.nndd.invoke<WatchPageInfo>(
+            window.nndd.channels.VIDEO_GET_WATCH_INFO, vid, forceAllowHistoryRef.current
+          );
+          if (!isCurrent()) return;
+          const stream = await window.nndd.invoke<StreamUrlResult>(
+            window.nndd.channels.VIDEO_GET_STREAM_URL, vid, w, audioOnlyRef.current, selectedQualityIdRef.current
+          );
+          if (!isCurrent()) return;
+          if (stream.error || !stream.contentUrl) throw new Error(stream.error ?? msg);
+          setWatch(w);
+          const el = videoElementRef.current;
+          // 読み込む前に失敗したときは、開始位置の指定 (続きから再生など) をそのまま使う
+          if (el && el.readyState > 0) pendingSeekRef.current = el.currentTime;
+          showSource(stream.contentUrl, stream.isHls ?? false, vid);
+          state.count++;
+          state.atMs = Date.now();
+          return;
+        } catch (e) {
+          lastError = toUserFriendlyErrorMessage(e);
+          console.warn('[Player] ストリームの復旧に失敗:', lastError);
+        }
+      }
+      if (isCurrent()) giveUpPlayback(vid, streamErrorMessage(lastError));
+    } finally {
+      state.running = false;
     }
   };
 
@@ -940,6 +1015,8 @@ export default function PlayerApp(): JSX.Element {
               className="w-0 h-0"
               audioOnly
               onVideoError={(code) => { handleVideoError(code).catch(console.error); }}
+              onStreamError={(msg) => { handleStreamError(msg).catch(console.error); }}
+              srcSeq={srcSeq}
               onEnded={handleEnded}
             />
           )}
@@ -1046,6 +1123,8 @@ export default function PlayerApp(): JSX.Element {
                   videoId={watch?.videoId ?? playInfoRef.current?.videoId}
                   className="w-full h-full"
                   onVideoError={(code) => { handleVideoError(code).catch(console.error); }}
+                  onStreamError={(msg) => { handleStreamError(msg).catch(console.error); }}
+                  srcSeq={srcSeq}
                   audioOnly={audioOnly}
                   onEnded={handleEnded}
                   onVideoClick={isMobileTouch ? handleVideoTap : undefined}

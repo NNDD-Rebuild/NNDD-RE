@@ -8,6 +8,8 @@ import type { CommentRenderConfig } from './CommentRenderer';
 
 interface Props {
   src: string;
+  /** 増えると、src が同じでも読み込み直す */
+  srcSeq?: number;
   isHls?: boolean;
   comments: NNDDREComment[];
   commentConfig?: Partial<CommentRenderConfig>;
@@ -20,6 +22,8 @@ interface Props {
   className?: string;
   /** 再生エラー時コールバック (code: MediaError.code) */
   onVideoError?: (code: number, message: string) => void;
+  /** HLS の再生を続けられなくなったときのコールバック。URL を取り直して src を差し替える想定 */
+  onStreamError?: (message: string) => void;
   /** 動画終了時コールバック */
   onEnded?: () => void;
   /** 音声のみ再生モード (映像非表示) */
@@ -40,6 +44,9 @@ export interface VideoPlayerHandle {
   togglePip: () => Promise<void>;
 }
 
+/** 復号エラーで作り直した直後 (この時間内) にまた起きたら、作り直しでは直らないとみなす */
+const MEDIA_RECOVERY_INTERVAL_MS = 5_000;
+
 /** PiP 用に合成する映像の最大幅 (px)。大きいほど綺麗だが合成コストが上がる */
 const PIP_MAX_WIDTH = 1280;
 
@@ -53,6 +60,7 @@ const PIP_MAX_WIDTH = 1280;
  */
 export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPlayer({
   src,
+  srcSeq,
   isHls,
   comments,
   commentConfig,
@@ -63,6 +71,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
   videoId,
   className,
   onVideoError,
+  onStreamError,
   onEnded,
   audioOnly,
   onPipChange,
@@ -79,6 +88,8 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
   const playCountedRef = useRef(false);
   const onEndedRef = useRef(onEnded);
   onEndedRef.current = onEnded;
+  const onStreamErrorRef = useRef(onStreamError);
+  onStreamErrorRef.current = onStreamError;
   const onPipChangeRef = useRef(onPipChange);
   onPipChangeRef.current = onPipChange;
   // PiP 中は本画面を「PiP 中」表示にして二重表示を避ける
@@ -295,6 +306,10 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
         let hls: Hls;
         let manifestReady = false;
         let rebuilding = false;
+        // 復号エラーからの作り直し中か / 最後に作り直した時刻
+        let recovering = false;
+        let recoveredAt = 0;
+        let lost = false;
 
         const buildHls = (startAt: number): Hls => {
           const h = new Hls({
@@ -308,20 +323,50 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           h.attachMedia(video);
           h.loadSource(src);
           h.on(Hls.Events.MANIFEST_PARSED, () => {
-            if (cancelled) return;
+            if (cancelled || h !== hls) return;
             manifestReady = true;
             video.play().catch(() => {});
           });
           h.on(Hls.Events.ERROR, (_e, data) => {
-            if (cancelled) return;
-            if (data.fatal) {
-              setError(`HLS error: ${data.type} / ${data.details}`);
-            }
+            if (cancelled || h !== hls || !data.fatal) return;
+            onFatal(data.type === Hls.ErrorTypes.MEDIA_ERROR, `HLS error: ${data.type} / ${data.details}`);
           });
           return h;
         };
 
+        /**
+         * 復号などのエラーは、同じ URL で作り直して同じ位置から再開する (続けて起きたら諦める)。
+         * 通信エラーは hls.js が再試行を使い切った後なので、URL の取り直しを呼び出し元に任せる
+         */
+        const onFatal = (isMediaError: boolean, message: string): void => {
+          if (recovering || lost) return;
+          console.warn('[VideoPlayer]', message);
+          if (isMediaError && Date.now() - recoveredAt > MEDIA_RECOVERY_INTERVAL_MS) {
+            recovering = true;
+            recoveredAt = Date.now();
+            const at = video.currentTime;
+            // hls.js のイベント処理の途中で破棄しないよう、抜けてから作り直す
+            setTimeout(() => {
+              if (cancelled) return;
+              manifestReady = false;
+              hls.destroy();
+              hls = buildHls(at);
+              recovering = false;
+            }, 0);
+            return;
+          }
+          lost = true;
+          if (onStreamErrorRef.current) onStreamErrorRef.current(message);
+          else setError(message);
+        };
+
         hls = buildHls(resumeAt);
+
+        const onMediaElementError = (): void => {
+          if (cancelled || video.error?.code !== MediaError.MEDIA_ERR_DECODE) return;
+          onFatal(true, `再生エラー (code=${video.error.code}): ${video.error.message}`);
+        };
+        video.addEventListener('error', onMediaElementError);
 
         const onSeekingRebuild = (): void => {
           if (!manifestReady || rebuilding || cancelled) return;
@@ -337,6 +382,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
         return () => {
           cancelled = true;
           video.removeEventListener('seeking', onSeekingRebuild);
+          video.removeEventListener('error', onMediaElementError);
           hls.destroy();
           hlsRef.current = null;
         };
@@ -402,7 +448,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
       video.play().catch(() => {});
       return () => listeners.abort();
     }
-  }, [src, isHls]);
+  }, [src, isHls, srcSeq]);
 
   // 動画の読み込み後、映像の比に合わせてウィンドウの縦幅を調整し上下の黒帯をなくす。
   // 幅は変えない (ユーザーが決めた幅と、横のコメント一覧の幅を尊重)。
