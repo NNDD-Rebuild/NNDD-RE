@@ -67,6 +67,9 @@ export class VideoDownloader {
     opts: VideoDownloadOptions
   ): Promise<void> {
     const session = new WatchSession(watch);
+    // 失敗やキャンセルで保存済みの動画を失わないよう、別の拡張子で書き、できあがってから置き換える
+    const partPath = `${opts.outputPath}.part`;
+    const partOpts: VideoDownloadOptions = { ...opts, outputPath: partPath };
     try {
       opts.onPhaseChange?.('session');
       const sessionResult = await session.ensure(opts.audioOnly);
@@ -78,12 +81,17 @@ export class VideoDownloader {
       const master = M3U8Parser.parseMaster(masterText, sessionResult.contentUrl);
 
       if (opts.audioOnly) {
-        await this.downloadAudioOnly(master, masterText, sessionResult.contentUrl, opts);
+        await this.downloadAudioOnly(master, masterText, sessionResult.contentUrl, partOpts);
       } else {
-        await this.downloadWithVideo(master, opts);
+        await this.downloadWithVideo(master, partOpts);
       }
+      if (opts.signal?.aborted) throw new Error('aborted');
+      await fs.promises.rename(partPath, opts.outputPath);
 
       opts.onPhaseChange?.('done');
+    } catch (e) {
+      await fs.promises.rm(partPath, { force: true }).catch((err) => log.warn('part file cleanup failed:', err));
+      throw e;
     } finally {
       session.dispose();
     }

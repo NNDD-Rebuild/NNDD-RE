@@ -18,11 +18,23 @@ export class LocalFileNaming {
    * ファイル名として使えない文字をエスケープ。
    */
   static sanitize(name: string): string {
-    return name
+    let s = name
       .replace(/[\\/:*?"<>|\r\n\t]/g, '_')
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 100);
+    // Linux は 1 つの名前が 255 バイトまで。後ろに付く ID とサフィックスの分を空ける
+    const maxBytes = process.platform === 'linux' ? 190 : Infinity;
+    // 絵文字などのサロゲートペアの途中で切れたら、残った半分も落とす
+    while (Buffer.byteLength(s) > maxBytes || /[\uD800-\uDBFF]$/.test(s)) s = s.slice(0, -1);
+    return s;
+  }
+
+  /** フォルダ名として使えるようにする。Windows では末尾の空白・ドットと予約名が使えない */
+  static sanitizeDirName(name: string): string {
+    const s = this.sanitize(name).replace(/[. ]+$/, '');
+    if (!s) return '_';
+    return /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(s) ? `_${s}` : s;
   }
 
   /**

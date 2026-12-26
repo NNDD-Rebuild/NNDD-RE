@@ -98,7 +98,9 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - `downloadMuxImplementation: 'ffmpeg'`: ネイティブでセグメント取得 → FFmpeg で mux。ネイティブが失敗したら yt-dlp にフォールバックする (この場合のみ)
 - `useNativeVideoDownloader: false`: 常に yt-dlp (mux は yt-dlp が行い、FFmpeg バイナリを使う)。トラブル時の緊急回避用
 - 音声のみ (`isAudioOnly`) はネイティブ必須。`useNativeVideoDownloader: false` だとエラー
-- `commentOnly: true` は動画DLをスキップ (コメントのみ)
+- `commentOnly: true` は動画DLをスキップ (コメントのみ)。コメントを取得できなければジョブの失敗になる (動画と一緒に取るときは、失敗しても動画の保存を続ける)
+- どの経路でも `{保存先}.part` に書き、できあがってから置き換える。失敗・中断しても保存済みの動画は残る。中間ファイルは `%TEMP%/nndd-video-dl/{ジョブID}`
+- ライブラリの登録は 1 動画につき 1 ファイル。映像のあるファイルを登録済みなら、音声のみの保存では置き換えない (`mediaFilePriority`)。再生回数・登録日は引き継ぐ
 
 - **再生** (`VIDEO_GET_STREAM_URL`): `getConfigStore().get('player').streamingMode` (`'native' | 'hls' | 'niconico'`、デフォルト `native`) に応じて分岐。`native`/`hls` はどちらも `ensureStreamSession()` → `WatchSession.ensure()` で HLS URL を取得し、`native` は hls.js が直接、`hls` は `StreamServer`/`HlsProxy` 経由でプロキシ再生。`niconico` は公式プレイヤーの webview 埋め込み。**いずれも yt-dlp・FFmpeg 不要**。既にキャッシュ済みファイル (`YtDlpStreamer.getCachedPath()`) があれば最優先でそれを再生
 - **`BinaryInstaller.ts`** (`src/main/util/BinaryInstaller.ts`): yt-dlp/FFmpeg/ffplay のパス解決・バージョン確認・オンデマンドインストールを一元管理。`userData/bin/` に配置。yt-dlpはGitHub Releases本家、ffmpeg/ffplayは `yt-dlp/FFmpeg-Builds` から取得 (Windowsはwinget優先、macOSのffmpeg自動取得は非対応でbrew案内)。バイナリが見つからない場合、`YtDlpDownloader.findExe()` は `ytDlpPath`設定 → `userData/bin/` → PATH上の `yt-dlp` の順にフォールバックし、最終的に見つからなければDL項目が `FAIL` になるだけでアプリはクラッシュしない
@@ -157,7 +159,9 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 ### ダウンロード
 
 - **`DownloadManager`** (`EventEmitter`): キュー・進捗 emit
-  - `enqueue(opts: EnqueueOptions)` (`videoId`・`commentOnly`・`saveDir` など) でキューに追加
+  - `enqueue(opts: EnqueueOptions)` (`videoId`・`commentOnly`・`saveDir` など) でキューに追加。同じ動画・種類・保存先の項目が未完了なら、追加せずそれを返す (録画は保存先が違っても重複とみなす)
+  - 同じ動画を同じフォルダへ書く項目は同時に実行しない
+  - 「全て一時停止」は今ある項目を `PAUSED` にする。`PAUSED` が残っている間は、新しい項目も `PAUSED` で追加する。録画は対象外で、常に始まる
   - `on('change', item)` / `on('changeAll', list)` を購読して `DOWNLOAD_PROGRESS_EVENT` で renderer へ通知
 - **`MyListAutoDownloader`** / **`SeriesAutoDownloader`** / **`FollowUserAutoDownloader`**: マイリスト・シリーズ・フォローユーザーの新着を取得 + enqueue
 - **`ScheduleManager`**: 曜日・時刻指定のスケジュール実行 (上記3つの自動DLを呼ぶ)。失敗したら実行済みにせず、間隔を空けて最大 5 回やり直す

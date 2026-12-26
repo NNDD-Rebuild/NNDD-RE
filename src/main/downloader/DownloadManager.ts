@@ -13,6 +13,7 @@ import { DownloadStatusType } from '@shared/types';
 import { VideoFileSuffix } from '@shared/constants/paths';
 import { isCommentOnlyUri } from '@shared/utils/commentOnly';
 import { isSavedLiveId, toLiveProgramId } from '@shared/utils/liveId';
+import { mediaFilePriority } from '@shared/utils/mediaPriority';
 import { toNowCommentIds } from '@shared/utils/nowComment';
 import { WatchInfoHandler } from '../nicovideo/watch/WatchInfoHandler';
 import { CommentClient } from '../nicovideo/comment/CommentClient';
@@ -22,7 +23,7 @@ import { YtDlpDownloader } from '../nicovideo/video/YtDlpDownloader';
 import { VideoDownloader } from '../nicovideo/video/VideoDownloader';
 import type { VideoDownloadPhase } from '../nicovideo/video/VideoDownloader';
 import { LiveDownloader, type LiveDownloadOptions, type LiveDownloadPhase } from '../nicovideo/live/LiveDownloader';
-import { findUnsavedRecordings, isRecoverable, RECORDING_MANIFEST_FILE, recordingTempRoot } from '../nicovideo/live/RecordingStore';
+import { cleanupStaleTempDirs, findUnsavedRecordings, isRecoverable, RECORDING_MANIFEST_FILE, recordingTempRoot } from '../nicovideo/live/RecordingStore';
 import { LivePlayerManager } from '../player/LivePlayerManager';
 import {
   LocalFileHandler,
@@ -112,6 +113,17 @@ export type EnqueueSource =
 /** 生放送 (タイムシフト) の保存先サブフォルダ名 (設定 downloadLiveToSubfolder が有効なとき) */
 const LIVE_SUBDIR = 'live';
 
+/** 通常動画のダウンロードの中間ファイルを置くフォルダ */
+const videoTempRoot = (): string => path.join(os.tmpdir(), 'nndd-video-dl');
+
+/** 終わった (これ以上進まない) 状態 */
+const FINISHED_STATUSES = new Set<DownloadStatusTypeValue>([
+  DownloadStatusType.SUCCESS,
+  DownloadStatusType.SKIPPED,
+  DownloadStatusType.FAIL,
+  DownloadStatusType.CANCELED
+]);
+
 /** 秒 → H:MM:SS */
 function formatElapsed(sec: number): string {
   const s = Math.floor(sec);
@@ -155,13 +167,15 @@ export class DownloadManager extends EventEmitter {
   private isProcessing = false;
   /** 実行中に一時停止要求されたアイテムID (abort後 CANCELED ではなく PAUSED にするため) */
   private pausingIds = new Set<string>();
+  /** 一時停止が済む前に再開されたアイテムID (abort後 PAUSED ではなく WAIT に戻すため) */
+  private resumingIds = new Set<string>();
   /** 録画中のジョブID → 停止要求 (abort すると、ここまでの録画を保存して終わる) */
   private recordStops = new Map<string, AbortController>();
   /** 録画ジョブID → 保存が終わる (失敗を含む) と解決する Promise */
   private recordJobs = new Map<string, Promise<void>>();
   /** アプリの終了処理中: true の間は新規アイテムの実行を開始しない */
   private shuttingDown = false;
-  /** 全体一時停止中: true の間は新規アイテムの実行を開始しない */
+  /** 「全て一時停止」された。一時停止中のアイテムが残っている間は、新しいアイテムも一時停止の状態で登録する */
   private globalPaused = false;
 
   constructor(private readonly library: LibraryManager) {
@@ -188,7 +202,7 @@ export class DownloadManager extends EventEmitter {
     // ライブラリの2本目以降の録画 (lv123-2) から登録されたときも、取得するのは元の番組
     const videoId = toLiveProgramId(opts.videoId);
     let saveDir = opts.subDir
-      ? path.join(baseDir, LocalFileNaming.sanitize(opts.subDir) || opts.subDir)
+      ? path.join(baseDir, LocalFileNaming.sanitizeDirName(opts.subDir))
       : baseDir;
     if (isLive && (getConfigStore().get('downloadLiveToSubfolder') ?? false)) {
       saveDir = path.join(saveDir, LIVE_SUBDIR);
@@ -215,6 +229,27 @@ export class DownloadManager extends EventEmitter {
       endTime: null,
       errorMessage: null
     };
+    // 同じ内容がまだ終わっていなければ、重ねて登録しない (同じファイルへ同時に書いて壊さないため)
+    const duplicate = this.queue.find(
+      (q) =>
+        !FINISHED_STATUSES.has(q.status) &&
+        q.videoId === item.videoId &&
+        Boolean(q.isRecording) === Boolean(item.isRecording) &&
+        // 同じ番組は同時に 1 つしか視聴できないので、録画は保存先が違っても重複とみなす
+        (item.isRecording ||
+          (q.saveDir === item.saveDir &&
+            Boolean(q.isCommentOnly) === Boolean(item.isCommentOnly) &&
+            Boolean(q.isCommentDiff) === Boolean(item.isCommentDiff) &&
+            Boolean(q.isVideoOnly) === Boolean(item.isVideoOnly) &&
+            Boolean(q.isAudioOnly) === Boolean(item.isAudioOnly)))
+    );
+    if (duplicate) {
+      log.info(`already in the queue: ${item.videoId}`);
+      return duplicate;
+    }
+    this.globalPaused &&= this.pausingIds.size > 0 || this.queue.some((q) => q.status === DownloadStatusType.PAUSED);
+    // 録画は待たせると放送を録り逃すので、一時停止の対象にしない
+    if (this.globalPaused && !item.isRecording) item.status = DownloadStatusType.PAUSED;
     this.queue.push(item);
     this.emit('change', item);
     this.tick();
@@ -239,11 +274,16 @@ export class DownloadManager extends EventEmitter {
   cancel(id: string): boolean {
     const ac = this.running.get(id);
     if (ac) {
+      this.pausingIds.delete(id);
+      this.resumingIds.delete(id);
       this.interrupt(id, ac);
       return true;
     }
     const idx = this.queue.findIndex((q) => q.id === id);
-    if (idx >= 0 && this.queue[idx].status === DownloadStatusType.WAIT) {
+    if (
+      idx >= 0 &&
+      (this.queue[idx].status === DownloadStatusType.WAIT || this.queue[idx].status === DownloadStatusType.PAUSED)
+    ) {
       this.updateStatus(this.queue[idx], DownloadStatusType.CANCELED);
       return true;
     }
@@ -254,17 +294,7 @@ export class DownloadManager extends EventEmitter {
     const idx = this.queue.findIndex((q) => q.id === id);
     if (idx < 0) return false;
     const item = this.queue[idx];
-    if (
-      item.status === DownloadStatusType.LOGIN ||
-      item.status === DownloadStatusType.WATCH ||
-      item.status === DownloadStatusType.VIDEO ||
-      item.status === DownloadStatusType.MASTER_PLAYLIST ||
-      item.status === DownloadStatusType.KEY ||
-      item.status === DownloadStatusType.SEGMENT ||
-      item.status === DownloadStatusType.MERGE
-    ) {
-      return false; // 実行中は削除不可
-    }
+    if (this.running.has(id)) return false; // 実行中は削除不可
     if (item.hasUnsavedRecording) void this.removeLiveTemp(item.id);
     this.queue.splice(idx, 1);
     this.emit('change', { ...item, status: DownloadStatusType.CANCELED });
@@ -301,11 +331,13 @@ export class DownloadManager extends EventEmitter {
 
   /** キュー全体をキャンセルする (実行中は中断、待機中はCANCELED化) */
   cancelAll(): void {
+    this.pausingIds.clear();
+    this.resumingIds.clear();
     for (const [id, ac] of this.running) {
       this.interrupt(id, ac);
     }
     for (const item of this.queue) {
-      if (item.status === DownloadStatusType.WAIT) {
+      if (item.status === DownloadStatusType.WAIT || item.status === DownloadStatusType.PAUSED) {
         this.updateStatus(item, DownloadStatusType.CANCELED);
       }
     }
@@ -322,8 +354,7 @@ export class DownloadManager extends EventEmitter {
       if (!item) return false;
       // 録画は一時停止できない (止めている間の放送は録れない)。止めるときはキャンセル (停止) を使う
       if (item.isRecording) return false;
-      this.pausingIds.add(id);
-      ac.abort();
+      this.abortForPause(id, ac);
       return true;
     }
     const item = this.queue.find((q) => q.id === id);
@@ -336,6 +367,12 @@ export class DownloadManager extends EventEmitter {
 
   /** 個別アイテムを再開する (PAUSED → WAIT) */
   resume(id: string): boolean {
+    // 一時停止の処理中なら、止まりしだい始め直す
+    if (this.pausingIds.delete(id)) {
+      this.resumingIds.add(id);
+      this.setMessage(id, '止まりしだい再開します…');
+      return true;
+    }
     const item = this.queue.find((q) => q.id === id);
     if (!item || item.status !== DownloadStatusType.PAUSED) return false;
     item.status = DownloadStatusType.WAIT;
@@ -344,16 +381,15 @@ export class DownloadManager extends EventEmitter {
     return true;
   }
 
-  /** キュー全体を一時停止する (実行中/待機中いずれも PAUSED にし、新規実行開始を止める) */
+  /** キュー全体を一時停止する (実行中/待機中いずれも PAUSED にする。録画は対象外) */
   pauseAll(): void {
     this.globalPaused = true;
     for (const [id, ac] of this.running) {
       if (this.recordStops.has(id)) continue; // 録画は一時停止しない
-      this.pausingIds.add(id);
-      ac.abort();
+      this.abortForPause(id, ac);
     }
     for (const item of this.queue) {
-      if (item.status === DownloadStatusType.WAIT) {
+      if (item.status === DownloadStatusType.WAIT && !item.isRecording) {
         this.updateStatus(item, DownloadStatusType.PAUSED);
       }
     }
@@ -362,6 +398,7 @@ export class DownloadManager extends EventEmitter {
   /** キュー全体の一時停止を解除する (PAUSED → WAIT にして再開) */
   resumeAll(): void {
     this.globalPaused = false;
+    for (const id of [...this.pausingIds]) this.resume(id);
     for (const item of this.queue) {
       if (item.status === DownloadStatusType.PAUSED) {
         item.status = DownloadStatusType.WAIT;
@@ -388,6 +425,7 @@ export class DownloadManager extends EventEmitter {
 
   /** 前回の終了時などに保存できなかった録画を、キューに入れて保存し直す (起動時に1回呼ぶ) */
   recoverRecordings(): void {
+    cleanupStaleTempDirs([videoTempRoot(), recordingTempRoot()]);
     for (const { id, manifest } of findUnsavedRecordings()) {
       if (this.queue.some((q) => q.id === id)) continue;
       log.info(`unsaved recording found: ${manifest.programId}`);
@@ -438,28 +476,41 @@ export class DownloadManager extends EventEmitter {
     if (stop) {
       stop.abort();
       // 停止してから結合に入るまで数秒かかるので、受け付けたことをすぐ見せる
-      const item = this.queue.find((q) => q.id === id);
-      if (item) {
-        item.message = '録画を停止しています…';
-        this.emit('change', item);
-      }
+      this.setMessage(id, '録画を停止しています…');
     } else {
       ac.abort();
     }
+  }
+
+  /** 実行中のアイテムを一時停止のために止める。止まるまで時間がかかることがあるので、受け付けたことをすぐ見せる */
+  private abortForPause(id: string, ac: AbortController): void {
+    this.pausingIds.add(id);
+    this.resumingIds.delete(id);
+    ac.abort();
+    this.setMessage(id, '一時停止しています…');
+  }
+
+  private setMessage(id: string, message: string): void {
+    const item = this.queue.find((q) => q.id === id);
+    if (!item) return;
+    item.message = message;
+    this.emit('change', item);
   }
 
   /**
    * キューを進める。
    */
   private async tick(): Promise<void> {
-    if (this.isProcessing || this.globalPaused || this.shuttingDown) return;
+    if (this.isProcessing || this.shuttingDown) return;
     this.isProcessing = true;
     try {
       while (true) {
         // 録画は放送を待たせると内容が欠けるため、同時実行数の枠に数えず、空きを待たずに始める
         const active = [...this.running.keys()].filter((id) => !this.queue.find((q) => q.id === id)?.isRecording).length;
         const next = this.queue.find(
-          (q) => q.status === DownloadStatusType.WAIT && (q.isRecording || active < this.maxConcurrent)
+          (q) =>
+            q.status === DownloadStatusType.WAIT &&
+            (q.isRecording || (active < this.maxConcurrent && !this.isSameFileRunning(q)))
         );
         if (!next) break;
         // WAIT → WATCH に先行して変更し、同一アイテムの重複起動を防ぐ
@@ -471,6 +522,13 @@ export class DownloadManager extends EventEmitter {
     } finally {
       this.isProcessing = false;
     }
+  }
+
+  /** 同じ動画を同じフォルダへ書くジョブが実行中か (動画とコメントなど、種類が違っても同じファイルに触れる) */
+  private isSameFileRunning(item: DownloadQueueItem): boolean {
+    return this.queue.some(
+      (q) => this.running.has(q.id) && q.videoId === item.videoId && q.saveDir === item.saveDir
+    );
   }
 
   /** ライブラリ上の動画ファイル名から拡張子を除いたもの。同じフォルダにない・未登録なら null */
@@ -489,7 +547,8 @@ export class DownloadManager extends EventEmitter {
     watch: WatchPageInfo,
     baseDir: string,
     baseName: string,
-    commentXmlPath: string
+    commentXmlPath: string,
+    thumbImagePath: string
   ): void {
     const existing = this.library.videoDao.getByKey(watch.videoId, true);
     if (existing && !isCommentOnlyUri(existing.uri)) return;
@@ -502,7 +561,7 @@ export class DownloadManager extends EventEmitter {
       tagStrings: watch.tags,
       modificationDate: now,
       creationDate: existing?.creationDate ?? now,
-      thumbUrl: path.join(baseDir, LocalFileNaming.thumbImageFileName(watch.title, watch.videoId)),
+      thumbUrl: thumbImagePath,
       playCount: existing?.playCount ?? 0,
       time: watch.duration,
       lastPlayDate: existing?.lastPlayDate ?? null,
@@ -546,24 +605,27 @@ export class DownloadManager extends EventEmitter {
 
       const baseDir = item.saveDir;
       fs.mkdirSync(baseDir, { recursive: true });
-      // 動画のみ指定 (「コメントのみ」取得済みへの動画追加) は、動画の改題でファイル名がずれていても
-      // 既存のコメントXML等と同じベース名で保存し、再生時に付帯ファイルが見つかるようにする
-      const baseName = (item.isVideoOnly ? this.existingBaseName(watch.videoId, baseDir) : null)
-        ?? LocalFileNaming.baseName(watch.title, watch.videoId);
-      // 差分取得は、動画の改題でファイル名がずれていても既存のコメントXMLへマージできるよう
-      // ライブラリ上の動画ファイル名 (拡張子除く) を基準にする
-      const diffBaseName = item.isCommentDiff
-        ? this.existingBaseName(watch.videoId, baseDir)
-        : null;
-      const commentXmlPath = path.join(baseDir, diffBaseName ? `${diffBaseName}${VideoFileSuffix.COMMENT_XML}` : LocalFileNaming.commentXmlFileName(watch.title, watch.videoId));
-      const ownerXmlPath = path.join(baseDir, diffBaseName ? `${diffBaseName}${VideoFileSuffix.OWNER_COMMENT_XML}` : LocalFileNaming.ownerCommentXmlFileName(watch.title, watch.videoId));
-      const nowCommentJsonPath = path.join(baseDir, diffBaseName ? `${diffBaseName}${VideoFileSuffix.NOW_COMMENT_JSON}` : LocalFileNaming.nowCommentJsonFileName(watch.title, watch.videoId));
+      // 動画のみ指定 (「コメントのみ」取得済みへの動画追加)・コメントのみ・差分取得は、動画の改題でファイル名が
+      // ずれていても、再生時に付帯ファイルが見つかるよう、ライブラリ上のファイルと同じベース名で保存する
+      const baseName =
+        (item.isVideoOnly || item.isCommentOnly ? this.existingBaseName(watch.videoId, baseDir) : null) ??
+        LocalFileNaming.baseName(watch.title, watch.videoId);
+      const filePath = (suffix: string): string => path.join(baseDir, `${baseName}${suffix}`);
+      const commentXmlPath = filePath(VideoFileSuffix.COMMENT_XML);
+      const ownerXmlPath = filePath(VideoFileSuffix.OWNER_COMMENT_XML);
+      const nowCommentJsonPath = filePath(VideoFileSuffix.NOW_COMMENT_JSON);
+      const thumbImagePath = filePath(VideoFileSuffix.THUMB_IMAGE);
+      const thumbInfoPath = filePath(VideoFileSuffix.THUMB_INFO_XML);
       const skipComments = item.isVideoOnly || (item.isAudioOnly && (getConfigStore().get('skipCommentsOnAudioOnly') ?? false));
       // DL途中で設定が変わっても取得処理と完了検証の判定がずれないよう、ここで1回だけ読む
       const downloadAllComments = getConfigStore().get('downloadAllComments') ?? false;
 
       // コメント取得
       this.updateStatus(item, DownloadStatusType.COMMENT);
+      /** コメントを取得・保存できなかった理由 */
+      let commentError: { error: unknown } | null = null;
+      /** コメントを最後まで取得できなかった (取得できた分は保存済み) */
+      let commentIncomplete = false;
 
       // 今コメは全量取得より先に取る。全量取得は数分〜数時間かかり、その間に threadKey の期限が
       // 切れて失敗し、DL後検証が今コメJSON不足で commentOnly を再投入してしまうため
@@ -585,7 +647,8 @@ export class DownloadManager extends EventEmitter {
             }
           );
         } catch (e) {
-          log.warn('comment diff failed (continuing):', e);
+          log.warn('comment diff failed:', e);
+          commentError = { error: e };
         }
       } else if (!skipComments) {
       try {
@@ -599,16 +662,17 @@ export class DownloadManager extends EventEmitter {
         }
       } catch (e) {
         log.warn('now comment fetch failed (continuing):', e);
+        // 全件取得オンなら、このあとの全件取得の結果で判断する
+        if (!downloadAllComments) commentError = { error: e };
       }
       } // skipComments
 
       // コメント全量取得 (過去ログ含む — fetchAllComments でループ遡り)
       if (!skipComments && !item.isCommentDiff && downloadAllComments) {
       try {
-        let complete = true;
         const comments = await CommentClient.fetchAllComments(watch, {
           onIncomplete: () => {
-            complete = false;
+            commentIncomplete = true;
           },
           includeEasy: getConfigStore().get('downloadEasyComments') ?? false,
           comment429RetryWaitSec: getConfigStore().get('comment429RetryWaitSec') ?? 60,
@@ -621,16 +685,22 @@ export class DownloadManager extends EventEmitter {
           }
         });
         if (!ac.signal.aborted) {
-          if (!complete) log.warn(`comments fetched partially, merging into the existing file (${watch.videoId})`);
-          saveComments(watch, { commentXml: commentXmlPath, ownerXml: ownerXmlPath }, comments, { replace: complete });
+          if (commentIncomplete) log.warn(`comments fetched partially, merging into the existing file (${watch.videoId})`);
+          saveComments(watch, { commentXml: commentXmlPath, ownerXml: ownerXmlPath }, comments, { replace: !commentIncomplete });
         }
       } catch (e) {
-        log.warn('comment download failed (continuing):', e);
+        log.warn('comment download failed:', e);
+        commentError = { error: e };
       }
       } // downloadAllComments
 
       // コメント取得中のキャンセル・一時停止は、取得処理が例外にせず途中で返る。ここで止めないと完了扱いになる
       if (ac.signal.aborted) throw new Error('aborted');
+      // コメントだけの取得では、コメントの失敗がジョブの失敗になる (動画の取得では、動画を優先して続ける)
+      if (item.isCommentOnly) {
+        if (commentError) throw commentError.error;
+        if (commentIncomplete) item.warning = 'コメントを一部しか取得できませんでした';
+      }
 
       // サムネ取得 (動画のみ指定では取り直さない)
       if (!item.isVideoOnly) {
@@ -639,21 +709,13 @@ export class DownloadManager extends EventEmitter {
           const thumbUrl = watch.thumbnail.largeUrl || watch.thumbnail.url;
           await LocalFileHandler.downloadThumbnail(
             thumbUrl,
-            path.join(
-              baseDir,
-              LocalFileNaming.thumbImageFileName(watch.title, watch.videoId)
-            )
+            thumbImagePath
           );
-          LocalFileHandler.writeThumbInfoXml(
-            path.join(
-              baseDir,
-              LocalFileNaming.thumbInfoXmlFileName(watch.title, watch.videoId)
-            ),
-            watch
-          );
+          LocalFileHandler.writeThumbInfoXml(thumbInfoPath, watch);
         } catch (e) {
           log.warn('thumb download failed (continuing):', e);
         }
+        if (ac.signal.aborted) throw new Error('aborted');
       }
 
       // 動画ダウンロード (コメントのみモードでなければ)
@@ -667,28 +729,36 @@ export class DownloadManager extends EventEmitter {
         this.updateStatus(item, DownloadStatusType.VIDEO);
         await this.downloadVideoWithFallback(item, watch, outputPath, ac.signal);
 
-        // ライブラリに登録
-        const video: NNDDREVideo = {
-          id: 0,
-          uri: outputPath,
-          videoName: `${baseName}.${ext}`,
-          tagStrings: watch.tags,
-          modificationDate: new Date(),
-          creationDate: new Date(),
-          thumbUrl: path.join(
-            baseDir,
-            LocalFileNaming.thumbImageFileName(watch.title, watch.videoId)
-          ),
-          playCount: 0,
-          time: watch.duration,
-          lastPlayDate: null,
-          yetReading: true,
-          pubDate: watch.registeredAt ? new Date(watch.registeredAt) : null,
-          isFavorite: false,
-          description: watch.description ?? ''
-        };
-        const dirId = this.library.videoDao.ensureFileDir(baseDir);
-        this.library.videoDao.insertOrUpdate(video, dirId);
+        // ライブラリに登録。再生の記録と登録日は、登録済みのものを引き継ぐ
+        const existing = this.library.videoDao.getByKey(watch.videoId, true);
+        if (
+          existing &&
+          !isCommentOnlyUri(existing.uri) &&
+          mediaFilePriority(existing.uri) > mediaFilePriority(outputPath) &&
+          fs.existsSync(existing.uri)
+        ) {
+          // 映像のあるファイルを、音声のみのファイルで置き換えない (1 つの動画につき 1 ファイルしか登録できない)
+          log.info(`keep the registered video: ${existing.uri}`);
+        } else {
+          const now = new Date();
+          const video: NNDDREVideo = {
+            id: 0,
+            uri: outputPath,
+            videoName: `${baseName}.${ext}`,
+            tagStrings: watch.tags,
+            modificationDate: now,
+            creationDate: existing?.creationDate ?? now,
+            thumbUrl: thumbImagePath,
+            playCount: existing?.playCount ?? 0,
+            time: watch.duration,
+            lastPlayDate: existing?.lastPlayDate ?? null,
+            yetReading: existing?.yetReading ?? true,
+            pubDate: watch.registeredAt ? new Date(watch.registeredAt) : null,
+            isFavorite: existing?.isFavorite ?? false,
+            description: watch.description ?? ''
+          };
+          this.library.videoDao.insertOrUpdate(video, this.library.videoDao.ensureFileDir(baseDir));
+        }
       }
 
       // コメントのみ: 動画ファイルが無い動画をライブラリの「コメントのみ」タブに出すため、
@@ -698,8 +768,9 @@ export class DownloadManager extends EventEmitter {
           this.registerCommentOnly(
             watch,
             baseDir,
-            diffBaseName ?? baseName,
-            commentXmlPath
+            baseName,
+            commentXmlPath,
+            thumbImagePath
           );
         } catch (e) {
           log.warn('comment-only library register failed (continuing):', e);
@@ -719,15 +790,11 @@ export class DownloadManager extends EventEmitter {
         const missingSecondary: string[] = [];
         if (!skipComments) {
           if (downloadAllComments) {
-            const p = path.join(baseDir, LocalFileNaming.commentXmlFileName(watch.title, watch.videoId));
-            if (!fs.existsSync(p)) missingSecondary.push('コメントXML');
+            if (!fs.existsSync(commentXmlPath)) missingSecondary.push('コメントXML');
           }
-          const nowCommentPath = path.join(baseDir, `${baseName}${VideoFileSuffix.NOW_COMMENT_JSON}`);
-          if (!fs.existsSync(nowCommentPath)) missingSecondary.push('今コメJSON');
+          if (!fs.existsSync(nowCommentJsonPath)) missingSecondary.push('今コメJSON');
         }
-        const thumbInfoPath = path.join(baseDir, `${baseName}${VideoFileSuffix.THUMB_INFO_XML}`);
         if (!fs.existsSync(thumbInfoPath)) missingSecondary.push('ThumbInfo');
-        const thumbImagePath = path.join(baseDir, `${baseName}${VideoFileSuffix.THUMB_IMAGE}`);
         if (!fs.existsSync(thumbImagePath)) missingSecondary.push('サムネ');
 
         if (missingSecondary.length > 0) {
@@ -738,6 +805,7 @@ export class DownloadManager extends EventEmitter {
 
       item.progress = 1;
       item.endTime = new Date();
+      if (item.warning) item.message = item.warning;
       this.updateStatus(item, DownloadStatusType.SUCCESS);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -745,7 +813,12 @@ export class DownloadManager extends EventEmitter {
       if (ac.signal.aborted) {
         if (this.pausingIds.delete(item.id)) {
           item.errorMessage = null;
+          item.message = '';
           this.updateStatus(item, DownloadStatusType.PAUSED);
+        } else if (this.resumingIds.delete(item.id)) {
+          item.errorMessage = null;
+          item.message = '';
+          this.updateStatus(item, DownloadStatusType.WAIT);
         } else {
           this.updateStatus(item, DownloadStatusType.CANCELED);
         }
@@ -765,6 +838,8 @@ export class DownloadManager extends EventEmitter {
       }
     } finally {
       this.running.delete(item.id);
+      this.pausingIds.delete(item.id);
+      this.resumingIds.delete(item.id);
       // 成功完了時はクールダウン待機してから次のアイテムを開始
       const cooldownMs = getConfigStore().get('downloadCooldownMs') ?? 0;
       if (cooldownMs > 0 && item.status === DownloadStatusType.SUCCESS) {
@@ -914,13 +989,19 @@ export class DownloadManager extends EventEmitter {
   ): Promise<void> {
     const useNative = getConfigStore().get('useNativeVideoDownloader') ?? true;
 
+    const tempDir = path.join(videoTempRoot(), item.id);
+    // 再試行は同じフォルダを使うので、消し終わるまで待つ
+    const removeTemp = (): Promise<void> =>
+      fs.promises.rm(tempDir, { recursive: true, force: true }).catch((e) => {
+        log.warn('download tempDir cleanup failed:', e);
+      });
+
     if (item.isAudioOnly) {
       if (!useNative) {
         throw new Error(
           '音声のみダウンロードは yt-dlp フォールバックに対応していません。設定の「ネイティブ動画ダウンローダーを使用」を有効にしてください。'
         );
       }
-      const tempDir = path.join(os.tmpdir(), 'nndd-video-dl', item.id);
       try {
         await VideoDownloader.download(watch, {
           outputPath,
@@ -946,15 +1027,12 @@ export class DownloadManager extends EventEmitter {
           }
         });
       } finally {
-        fs.promises.rm(tempDir, { recursive: true, force: true }).catch((e) => {
-          log.warn('native audio download tempDir cleanup failed:', e);
-        });
+        await removeTemp();
       }
       return;
     }
 
     if (useNative) {
-      const tempDir = path.join(os.tmpdir(), 'nndd-video-dl', item.id);
       const muxImpl = getConfigStore().get('downloadMuxImplementation') ?? 'mediabunny';
       let currentPhase: VideoDownloadPhase = 'session';
       try {
@@ -995,23 +1073,25 @@ export class DownloadManager extends EventEmitter {
         item.message = `ネイティブDL失敗 (${msg}) → yt-dlpにフォールバック`;
         item.progress = 0;
         this.updateStatus(item, DownloadStatusType.VIDEO);
-        try { fs.unlinkSync(outputPath); } catch { /* なければ無視 */ }
       } finally {
-        fs.promises.rm(tempDir, { recursive: true, force: true }).catch((e) => {
-          log.warn('native download tempDir cleanup failed:', e);
-        });
+        await removeTemp();
       }
     }
 
-    await YtDlpDownloader.download(watch.videoId, {
-      outputPath,
-      signal,
-      onProgress: (percent, speed, eta) => {
-        item.progress = percent / 100;
-        item.message = speed ? `${percent.toFixed(1)}% ${speed} ETA ${eta}` : `${percent.toFixed(1)}%`;
-        this.emit('change', item);
-      }
-    });
+    try {
+      await YtDlpDownloader.download(watch.videoId, {
+        outputPath,
+        tempDir,
+        signal,
+        onProgress: (percent, speed, eta) => {
+          item.progress = percent / 100;
+          item.message = speed ? `${percent.toFixed(1)}% ${speed} ETA ${eta}` : `${percent.toFixed(1)}%`;
+          this.emit('change', item);
+        }
+      });
+    } finally {
+      await removeTemp();
+    }
   }
 
   private updateStatus(

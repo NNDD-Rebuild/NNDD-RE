@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -12,8 +12,20 @@ const log = createLogger('YtDlpDownloader');
 
 export interface YtDlpDownloadOptions {
   outputPath: string;
+  /** 中間ファイルを置く専用フォルダ。終わったら呼び出し側で消す */
+  tempDir: string;
   onProgress?: (percent: number, speed: string, eta: string) => void;
   signal?: AbortSignal;
+}
+
+/** プロセスを、起動した子プロセス (ffmpeg など) ごと止める */
+function killTree(proc: ChildProcess): void {
+  if (process.platform === 'win32' && proc.pid) {
+    spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+      .on('error', () => proc.kill());
+  } else {
+    proc.kill('SIGTERM');
+  }
 }
 
 export class YtDlpDownloader {
@@ -33,13 +45,20 @@ export class YtDlpDownloader {
     const netscape = await cookieStore.exportNetscape();
     fs.writeFileSync(cookiesPath, Buffer.from(netscape, 'utf8'));
 
+    // 書きかけを保存先に残さず、保存済みの動画も成功するまで残すため、一時フォルダへ保存してから置き換える
+    const workDir = path.join(opts.tempDir, 'yt-dlp');
+    const workPath = path.join(workDir, 'video.mp4');
+    const partPath = `${opts.outputPath}.part`;
     try {
       fs.mkdirSync(path.dirname(opts.outputPath), { recursive: true });
+      // 前回の残りがあると「ダウンロード済み」とみなされる
+      await fs.promises.rm(workDir, { recursive: true, force: true });
+      fs.mkdirSync(workDir, { recursive: true });
 
       const url = watchUrl(videoId);
       const args = [
         '--cookies', cookiesPath,
-        '--output', opts.outputPath,
+        '--output', workPath,
         '--format', 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best',
         '--merge-output-format', 'mp4',
         '--no-playlist',
@@ -53,6 +72,9 @@ export class YtDlpDownloader {
         // yt-dlp の --limit-rate はバイト/秒。Mbps → バイト/秒 (÷8)
         args.push('--limit-rate', `${Math.round((rateLimitMbps * 1_000_000) / 8)}`);
       }
+      // 設定や自動インストールの ffmpeg は PATH に無いので、場所を渡す
+      const ffmpegPath = BinaryInstaller.findFfmpeg();
+      if (path.isAbsolute(ffmpegPath)) args.push('--ffmpeg-location', ffmpegPath);
       args.push(url);
 
       log.info('yt-dlp start:', exePath, url);
@@ -65,14 +87,10 @@ export class YtDlpDownloader {
       await new Promise<void>((resolve, reject) => {
         const proc = spawn(exePath, args, { windowsHide: true });
 
-        if (opts.signal) {
-          const onAbort = (): void => {
-            proc.kill('SIGTERM');
-            reject(new Error('ダウンロードがキャンセルされました'));
-          };
-          if (opts.signal.aborted) { onAbort(); return; }
-          opts.signal.addEventListener('abort', onAbort, { once: true });
-        }
+        // 止めたあと、プロセスの終了 (close) を待ってから戻る。待たずに再開すると同じファイルへ同時に書いてしまう
+        const onAbort = (): void => killTree(proc);
+        opts.signal?.addEventListener('abort', onAbort, { once: true });
+        if (opts.signal?.aborted) onAbort();
 
         proc.stdout.on('data', (data: Buffer) => {
           const text = data.toString();
@@ -101,18 +119,27 @@ export class YtDlpDownloader {
         });
 
         proc.on('error', (err) => {
+          opts.signal?.removeEventListener('abort', onAbort);
           reject(new Error(`yt-dlp 起動失敗: ${err.message}`));
         });
 
         proc.on('close', (code) => {
-          if (code === 0 || code === null) {
-            opts.onProgress?.(100, '', '');
+          opts.signal?.removeEventListener('abort', onAbort);
+          if (opts.signal?.aborted) {
+            reject(new Error('ダウンロードがキャンセルされました'));
+          } else if (code === 0) {
             resolve();
           } else {
-            reject(new Error(`yt-dlp が終了コード ${code} で失敗しました`));
+            reject(new Error(`yt-dlp が終了コード ${code ?? '不明'} で失敗しました`));
           }
         });
       });
+      await fs.promises.copyFile(workPath, partPath);
+      await fs.promises.rename(partPath, opts.outputPath);
+      opts.onProgress?.(100, '', '');
+    } catch (e) {
+      await fs.promises.rm(partPath, { force: true }).catch(() => {});
+      throw e;
     } finally {
       try { fs.unlinkSync(cookiesPath); } catch { /* ignore */ }
     }

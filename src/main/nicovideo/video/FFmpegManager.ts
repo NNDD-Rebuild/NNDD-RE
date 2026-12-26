@@ -73,6 +73,8 @@ export class FFmpegManager {
       '-c:v', 'copy',
       '-c:a', 'copy',
       '-movflags', '+faststart',
+      // 出力先は一時的な拡張子 (.part) なので、形式を拡張子から判断させない
+      '-f', 'mp4',
       opts.outputPath
     ];
     await this.runFfmpeg(args, opts.signal, opts.onProgress);

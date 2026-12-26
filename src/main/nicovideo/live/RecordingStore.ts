@@ -134,6 +134,35 @@ export function isRecoverable(dir: string): boolean {
   return readManifest(dir) !== null && listRecordedSegments(dir) !== null;
 }
 
+/**
+ * 強制終了などで残った一時フォルダを消す (起動時に呼ぶ)。
+ * 一時フォルダは別の環境 (開発版など) と共用なので、1 日以上更新が無いものに限る。録画の情報があるものは残す
+ */
+export function cleanupStaleTempDirs(roots: string[]): void {
+  const limit = Date.now() - 24 * 60 * 60_000;
+  const mtime = (p: string): number => fs.statSync(p).mtimeMs;
+  for (const root of roots) {
+    let names: string[];
+    try {
+      names = fs.readdirSync(root);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const dir = path.join(root, name);
+      try {
+        const children = fs.readdirSync(dir);
+        if (children.includes(RECORDING_MANIFEST_FILE)) continue;
+        if (Math.max(mtime(dir), ...children.map((c) => mtime(path.join(dir, c)))) > limit) continue;
+      } catch {
+        continue;
+      }
+      log.info(`stale temp dir removed: ${dir}`);
+      fs.promises.rm(dir, { recursive: true, force: true }).catch((e) => log.warn('cleanup failed:', e));
+    }
+  }
+}
+
 /** 前回までに保存できなかった録画 (アプリの終了・結合の失敗で残ったもの) */
 export function findUnsavedRecordings(): Array<{ id: string; manifest: RecordingManifest }> {
   const root = recordingTempRoot();

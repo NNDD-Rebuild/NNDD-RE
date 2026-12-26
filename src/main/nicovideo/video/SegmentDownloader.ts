@@ -68,16 +68,20 @@ export class SegmentDownloader {
           opts.key && opts.iv
             ? Aes128Decryptor.decrypt(ciphertext, opts.key, opts.iv)
             : ciphertext;
-        await fs.promises.writeFile(dest, plaintext);
+        // 書きかけを取得済みとみなさないよう、別名で書いてから名前を変える
+        const tmp = `${dest}.tmp`;
+        await fs.promises.writeFile(tmp, plaintext);
+        await fs.promises.rename(tmp, dest);
         return;
       } catch (e) {
+        if (opts.signal?.aborted) throw new Error('aborted');
         lastErr = e;
         log.warn(
           `segment ${seg.filename} download attempt ${attempt + 1}/${maxRetries + 1} failed:`,
           e
         );
         if (attempt < maxRetries) {
-          await this.delay(retryWait);
+          await this.delay(retryWait, opts.signal);
         }
       }
     }
@@ -87,7 +91,8 @@ export class SegmentDownloader {
   }
 
   /**
-   * セグメント群を並列ダウンロード。
+   * セグメント群を並列ダウンロード。1 つでも取得できなければ残りを止め、すべて止まってから例外にする。
+   * 中断されたときも例外にする。
    */
   static async downloadAll(
     segments: HlsSegment[],
@@ -102,6 +107,10 @@ export class SegmentDownloader {
       }
     }
 
+    const stop = new AbortController();
+    const signal = opts.signal ? AbortSignal.any([opts.signal, stop.signal]) : stop.signal;
+    const segOpts: SegmentDownloadOptions = { ...opts, signal };
+
     const concurrency = Math.max(1, opts.concurrency ?? 3);
     let done = 0;
     let idx = 0;
@@ -109,23 +118,40 @@ export class SegmentDownloader {
 
     const worker = async (): Promise<void> => {
       while (true) {
-        if (opts.signal?.aborted) return;
+        if (signal.aborted) return;
         const i = idx++;
         if (i >= segments.length) return;
-        await this.downloadOne(segments[i], opts);
+        await this.downloadOne(segments[i], segOpts);
         done++;
         opts.onProgress?.(done, total);
       }
     };
 
-    const workers: Promise<void>[] = [];
-    for (let w = 0; w < concurrency; w++) {
-      workers.push(worker());
-    }
-    await Promise.all(workers);
+    let failure: { error: unknown } | null = null;
+    await Promise.all(
+      Array.from({ length: concurrency }, () =>
+        worker().catch((error) => {
+          failure ??= { error };
+          stop.abort();
+        })
+      )
+    );
+    if (opts.signal?.aborted) throw new Error('aborted');
+    const failed = failure as { error: unknown } | null;
+    if (failed) throw failed.error;
   }
 
-  private static delay(ms: number): Promise<void> {
-    return new Promise((r) => setTimeout(r, ms));
+  /** 待つ。中断されたら早く戻る */
+  private static delay(ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+      if (signal?.aborted) return resolve();
+      const done = (): void => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', done);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      signal?.addEventListener('abort', done);
+    });
   }
 }
