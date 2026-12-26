@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Playlist } from '@shared/types';
 import { IpcChannel } from '@shared/types';
+import { compareText } from '../../util/compareText';
 import { lengthToSec } from '../../util/videoLength';
 import type { VideoCardData } from './VideoCard';
 import { isPlainKey } from '@renderer/util/keyboard';
@@ -63,7 +64,7 @@ export function AddToPlaylistMenuItem({ data }: Props): JSX.Element {
     const name = newName.trim();
     if (!name) return;
     const created = await window.nndd.invoke<Playlist>(IpcChannel.PLAYLIST_CREATE, name);
-    setPlaylists((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'ja')));
+    setPlaylists((prev) => [...prev, created].sort((a, b) => compareText(a.name, b.name)));
     setNewName('');
     await toggleVideo(created.id);
   };

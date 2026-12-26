@@ -1,3 +1,5 @@
+import { compareText } from '../../util/compareText';
+
 export interface FolderNode {
   path: string;
   name: string;
@@ -28,7 +30,7 @@ export function buildFolderTree(paths: string[]): FolderNode[] {
     else roots.push(node);
   }
   const sortChildren = (nodes: FolderNode[]): void => {
-    nodes.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+    nodes.sort((a, b) => compareText(a.name, b.name));
     for (const n of nodes) sortChildren(n.children);
   };
   sortChildren(roots);

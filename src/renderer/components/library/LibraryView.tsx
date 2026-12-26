@@ -4,6 +4,7 @@ import { IpcChannel } from '@shared/types';
 import { tagDictionaryUrl, watchUrl } from '@shared/utils/nicoUrl';
 import { ContextMenuPopup, MenuItem } from '../common/VideoCard';
 import { useAppStore } from '@renderer/store/useAppStore';
+import { compareText } from '../../util/compareText';
 import { enqueueDownload } from '../../util/enqueueDownload';
 import { useLibraryVideos } from '@renderer/hooks/library/useLibraryVideos';
 import { useLibraryFolderTree } from '@renderer/hooks/library/useLibraryFolderTree';
@@ -177,7 +178,7 @@ export function LibraryView(): JSX.Element {
     return [...filtered].sort((a, b) => {
       let cmp = 0;
       if (sortCol === 'videoName') {
-        cmp = a.videoName.localeCompare(b.videoName, 'ja');
+        cmp = compareText(a.videoName, b.videoName);
       } else if (sortCol === 'time') {
         cmp = a.time - b.time;
       } else if (sortCol === 'playCount') {

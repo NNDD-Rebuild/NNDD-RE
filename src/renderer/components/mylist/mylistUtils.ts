@@ -1,6 +1,7 @@
 import type { MyList, MyListItem, Playlist, PlaylistItem, RssTypeValue } from '@shared/types';
 import { RssType } from '@shared/types';
 import type { VideoCardData } from '../common/VideoCard';
+import { compareText } from '../../util/compareText';
 import { lengthToSec } from '../../util/videoLength';
 
 /** 右ペインに表示中のリスト (リモートマイリスト / ローカルプレイリスト / サーバー側のあとで見る) */
@@ -144,7 +145,7 @@ export function sortMylistItems(items: VideoCardData[], sort: MylistSort): Video
     const va = value(a.it);
     const vb = value(b.it);
     let cmp = 0;
-    if (typeof va === 'string' && typeof vb === 'string') cmp = va.localeCompare(vb, 'ja');
+    if (typeof va === 'string' && typeof vb === 'string') cmp = compareText(va, vb);
     else cmp = (va as number) - (vb as number);
     if (cmp !== 0) return sort.desc ? -cmp : cmp;
     return sort.key === 'default' && sort.desc ? b.i - a.i : a.i - b.i; // 同値は取得順を保つ (取得順の逆順だけは逆に並べる)
