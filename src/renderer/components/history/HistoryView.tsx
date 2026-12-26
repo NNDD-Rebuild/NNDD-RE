@@ -93,6 +93,7 @@ export function HistoryView(): JSX.Element {
   }, [activeAccountId]);
 
   const handleClear = async (): Promise<void> => {
+    if (!window.confirm('アプリ内の視聴履歴をすべて消去します。元に戻せません。\nよろしいですか？')) return;
     await window.nndd.invoke(window.nndd.channels.HISTORY_CLEAR);
     reload();
   };
