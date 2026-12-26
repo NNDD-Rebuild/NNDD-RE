@@ -46,16 +46,24 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
   /** 自動同期が ON でログイン済みのときだけ、ローカルの NG 変更をサーバーへ反映する */
   const serverSyncEnabled = async (): Promise<boolean> =>
     getConfigStore().get('ngServerSync') === true && (await NicoContext.get().isLoggedIn());
+  /** 変更した時点のアカウントの NG として、同期と並走しないようにサーバーへ反映する */
+  const pushNg = (push: typeof pushNgAdd, item: NgListItem): void => {
+    const dao = library.ngListDao;
+    const store = {
+      localAccount: AccountManager.key,
+      getBase: (account: string) => dao.getSyncBase(account),
+      setBase: (account: string, items: NgListItem[]) => dao.setSyncBase(account, items)
+    };
+    void runExclusive('ng-sync', async () => {
+      if (await serverSyncEnabled()) await push(store, item);
+    }).catch((e) => log.warn('NG push failed:', e));
+  };
   /** NG コメントを追加して全ウィンドウへ通知する。追加できたら true、登録済みなら false */
   const addNgComment = (item: NgListItem): boolean => {
     const added = library.ngListDao.addComment(AccountManager.key, item);
     broadcastNgChanged();
     // ローカルを先に確定し、サーバー反映は失敗してもブロックしない (ログのみ)
-    if (added) {
-      void serverSyncEnabled().then((on) => {
-        if (on) return pushNgAdd(item);
-      });
-    }
+    if (added) pushNg(pushNgAdd, item);
     return added;
   };
   ipcMain.handle(IpcChannel.NG_ADD_COMMENT, (_e, item: NgListItem) => {
@@ -65,9 +73,7 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
   ipcMain.handle(IpcChannel.NG_REMOVE_COMMENT, (_e, item: NgListItem) => {
     library.ngListDao.removeComment(AccountManager.key, item);
     broadcastNgChanged();
-    void serverSyncEnabled().then((on) => {
-      if (on) return pushNgRemove(item);
-    });
+    pushNg(pushNgRemove, item);
     return true;
   });
   // サーバー側NGとのマージ (手動の同期ボタン)。ローカルの変更は broadcast で他ウィンドウへ通知する

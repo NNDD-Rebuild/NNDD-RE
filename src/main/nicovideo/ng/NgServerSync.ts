@@ -5,6 +5,7 @@ import { NicoEndpoint } from '@shared/constants';
 import { NicoContext } from '../NicoContext';
 import { NicoApiError } from '../NicoHttp';
 import { getMyUserId } from '../follow/FollowFeedClient';
+import { AccountManager } from '../auth/AccountManager';
 import { createLogger } from '../../util/Logger';
 
 const log = createLogger('NgServerSync');
@@ -98,6 +99,8 @@ export class NgServerClient {
   }
 }
 
+const SWITCHED_MESSAGE = 'ログイン中のアカウントが切り替わったため、NGの同期を中止しました';
+
 /** 同期で使うローカルの入出力 (NgListDao の一部) */
 export interface LocalNgStore {
   /** list / add / remove が対象にしているローカルのアカウント。サーバー側のアカウントと一致しなければ同期しない */
@@ -141,9 +144,12 @@ export async function mergeNgWithServer(
 
   const account = await getMyUserId();
   if (account !== local.localAccount) {
-    throw new Error('ログイン中のアカウントが切り替わったため、NGの同期を中止しました');
+    throw new Error(SWITCHED_MESSAGE);
   }
   const serverItems = await NgServerClient.list(); // 失敗時はここで例外 → 何も変更しない
+  // 追加・削除は 1 件ずつ送るので時間がかかる。途中で切り替わったら、残りを別アカウントへ送らないよう毎回確かめる
+  const switched = (): boolean => AccountManager.key !== local.localAccount;
+  if (switched()) throw new Error(SWITCHED_MESSAGE);
 
   const serverMap = new Map<string, NgListItem>();
   for (const s of serverItems) {
@@ -202,6 +208,10 @@ export async function mergeNgWithServer(
   for (const item of deleteServer) {
     const mapped = toServerNg(item);
     if (!mapped) continue;
+    if (switched()) {
+      deleteRetry.push(item);
+      continue;
+    }
     try {
       await NgServerClient.remove(mapped);
       finalServer.delete(key(item));
@@ -218,6 +228,7 @@ export async function mergeNgWithServer(
   for (const item of pushServer) {
     const mapped = toServerNg(item);
     if (!mapped) continue;
+    if (switched()) break;
     try {
       await NgServerClient.add(mapped);
       finalServer.set(key(item), item);
@@ -242,6 +253,7 @@ export async function mergeNgWithServer(
   const newBase: NgListItem[] = [];
   for (const [k, item] of finalLocal) if (finalServer.has(k)) newBase.push(item);
   local.setBase(account, [...newBase, ...deleteRetry]);
+  if (switched()) throw new Error(SWITCHED_MESSAGE);
 
   result.serverCount = finalServer.size;
   return result;
@@ -269,23 +281,44 @@ export async function pullNgFromServer(local: LocalNgStore): Promise<{ pulled: n
   return { pulled, serverCount };
 }
 
-/** 自動同期 ON のとき、ローカルでの NG 追加をサーバーへ即時反映する (失敗してもローカル操作は成功扱い) */
-export async function pushNgAdd(item: NgListItem): Promise<void> {
+/** 即時反映で使う、基準 (前回同期した時点の一覧) の入出力 */
+export type NgBaseStore = Pick<LocalNgStore, 'localAccount' | 'getBase' | 'setBase'>;
+
+/** 基準に 1 件だけ足す / 基準から 1 件だけ外す */
+function updateBase(local: NgBaseStore, item: NgListItem, present: boolean): void {
+  const rest = local.getBase(local.localAccount).filter((i) => key(i) !== key(item));
+  local.setBase(local.localAccount, present ? [...rest, item] : rest);
+}
+
+/**
+ * 自動同期 ON のとき、ローカルでの NG 追加をサーバーへ即時反映する (失敗してもローカル操作は成功扱い)。
+ * 基準も合わせて更新する。先に基準から外すのは、登録し直した NG の反映に失敗したとき、
+ * 次回の同期で「サーバーで削除された」とみなしてローカルから消さないため。
+ * 同期と並走しないよう、呼び出し側で直列にすること
+ */
+export async function pushNgAdd(local: NgBaseStore, item: NgListItem): Promise<void> {
   const mapped = toServerNg(item);
-  if (!mapped) return;
+  if (!mapped || AccountManager.key !== local.localAccount) return;
+  updateBase(local, item, false);
   try {
     await NgServerClient.add(mapped);
+    updateBase(local, item, true);
   } catch (e) {
     log.warn('NG push (add) failed:', e);
   }
 }
 
-/** 自動同期 ON のとき、ローカルでの NG 削除をサーバーへ即時反映する */
-export async function pushNgRemove(item: NgListItem): Promise<void> {
+/**
+ * 自動同期 ON のとき、ローカルでの NG 削除をサーバーへ即時反映する。
+ * 先に基準へ入れるのは、反映に失敗したとき、次回の同期で「ローカルで削除した」とみなして消し直すため
+ */
+export async function pushNgRemove(local: NgBaseStore, item: NgListItem): Promise<void> {
   const mapped = toServerNg(item);
-  if (!mapped) return;
+  if (!mapped || AccountManager.key !== local.localAccount) return;
+  updateBase(local, item, true);
   try {
     await NgServerClient.remove(mapped);
+    updateBase(local, item, false);
   } catch (e) {
     log.warn('NG push (remove) failed:', e);
   }
