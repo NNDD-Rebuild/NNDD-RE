@@ -14,6 +14,7 @@ import { LibraryManager } from '../db/LibraryManager';
 import { isPathAllowed } from '../player/LocalVideoProtocol';
 import { getConfigStore, resolveBindMode, type HttpBindMode } from '../config/ConfigStore';
 import { parseByteRange } from '../util/httpRange';
+import { isInsideDir } from '../util/pathInside';
 import { createLogger } from '../util/Logger';
 import { forceAllowExternal, forcePort } from '../util/headless';
 import QRCode from 'qrcode';
@@ -64,13 +65,11 @@ export class NnddHttpServer {
   private app: Express;
   private server: http.Server | null = null;
   private port: number;
-  private allowVideo: boolean;
   private bindMode: HttpBindMode;
   private running = false;
   /** tailscale-node: 127.0.0.1 待受をさらに Tailscale へ公開する仕組み (サイドカー) */
   private exposure: Exposure | null = null;
   private refreshTimer: NodeJS.Timeout | null = null;
-  private allowMyList: boolean;
   private readonly stats = new ServerStats();
 
   constructor(private readonly library: LibraryManager) {
@@ -87,7 +86,6 @@ export class NnddHttpServer {
     const cfg = getConfigStore();
     const httpCfg = cfg.get('httpServer');
     this.port = forcePort ?? httpCfg.port ?? 12345;
-    this.allowVideo = httpCfg.allowVideo ?? true;
     // --allow-external は「このPCのみ」を LAN 公開に引き上げる
     const configured = resolveBindMode(httpCfg);
     this.bindMode = forceAllowExternal && configured === 'loopback' ? 'lan' : configured;
@@ -98,7 +96,6 @@ export class NnddHttpServer {
         hostname: /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name) ? name : 'nndd-re'
       });
     }
-    this.allowMyList = httpCfg.allowMyList ?? true;
   }
 
   /** サーバー起動。サイドカー の起動は待たずに進め、状態は getExposureStatus で見せる */
@@ -185,8 +182,13 @@ export class NnddHttpServer {
     return this.exposure ? this.exposure.getStatus() : null;
   }
 
-  setAllowVideo(allow: boolean): void {
-    this.allowVideo = allow;
+  // 共有の許可は、起動中に変えてもすぐ効くよう、要求のたびに設定から読む
+  private get allowVideo(): boolean {
+    return getConfigStore().get('httpServer').allowVideo ?? true;
+  }
+
+  private get allowMyList(): boolean {
+    return getConfigStore().get('httpServer').allowMyList ?? true;
   }
 
   getPort(): number {
@@ -252,11 +254,15 @@ export class NnddHttpServer {
     this.app.get('/api/library', (_req, res) => {
       const videoDir = this.library.videoDir;
       const videos = this.library.videoDao.listWithTags()
-        .filter((v) => v.uri.startsWith(videoDir));
+        .filter((v) => isInsideDir(videoDir, v.uri));
       res.json(videos.map((v) => this.toClientVideo(v)));
     });
 
     this.app.get('/api/mylist', (_req, res) => {
+      if (!this.allowMyList) {
+        res.status(403).json({ error: 'mylist sharing disabled' });
+        return;
+      }
       res.json(this.library.myListDao.list(AccountManager.key).filter((m) => !m.isDir));
     });
 
@@ -580,12 +586,14 @@ export class NnddHttpServer {
         qrSvg: i === 0 ? await QRCode.toString(url, { type: 'svg', margin: 1 }) : ''
       }))
     );
+    const exposure = this.getExposureStatus();
     return {
       ...this.stats.snapshot(),
       urls,
       allowExternal: this.bindMode === 'lan',
       bindMode: this.bindMode,
-      exposure: this.getExposureStatus()
+      // ログイン用 URL は、開いた人がこの端末を自分の tailnet に参加させられるため、LAN には出さない
+      exposure: exposure && { ...exposure, authUrl: undefined }
     };
   }
 
