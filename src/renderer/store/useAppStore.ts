@@ -99,6 +99,8 @@ interface AppState {
   setMaintenance: (state: MaintenanceState) => void;
 }
 
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
 export const useAppStore = create<AppState>((set) => ({
   activeTab: 'ranking',
   setActiveTab: (tab) => set({ activeTab: tab }),
@@ -131,8 +133,10 @@ export const useAppStore = create<AppState>((set) => ({
   setLibraryViewMode: (mode) => set({ libraryViewMode: mode }),
   toastMessage: null,
   showToast: (msg, durationMs = 2500) => {
+    // 前のメッセージのタイマーで、新しいメッセージを早く消さない
+    clearTimeout(toastTimer);
     set({ toastMessage: msg });
-    setTimeout(() => set({ toastMessage: null }), durationMs);
+    toastTimer = setTimeout(() => set({ toastMessage: null }), durationMs);
   },
   maintenance: { video: false, live: false },
   setMaintenance: (state) => set({ maintenance: state }),
