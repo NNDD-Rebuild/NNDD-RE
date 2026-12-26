@@ -147,6 +147,16 @@ export function LibraryView(): JSX.Element {
     });
   }, [videos, commentOnlyVideos, mode, selectedTag, selectedFolder, folderScope, favoriteOnly, searchText]);
 
+  // 表示から外れた動画は選択からも外す (見えていない動画が、ドラッグでの移動などに巻き込まれないように)
+  useEffect(() => {
+    setSelectedVideoIds((prev) => {
+      if (prev.size === 0) return prev;
+      const visible = new Set(filtered.map((v) => v.id));
+      const next = new Set([...prev].filter((id) => visible.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [filtered]);
+
   const sorted = useMemo(() => {
     return [...filtered].sort((a, b) => {
       let cmp = 0;
@@ -191,7 +201,7 @@ export function LibraryView(): JSX.Element {
         return next;
       });
       lastClickedIdRef.current = v.id;
-    } else if (e.shiftKey && lastClickedIdRef.current !== null) {
+    } else if (e.shiftKey && sorted.some((x) => x.id === lastClickedIdRef.current)) {
       const lastIdx = sorted.findIndex((x) => x.id === lastClickedIdRef.current);
       const currIdx = sorted.findIndex((x) => x.id === v.id);
       const [from, to] = lastIdx <= currIdx ? [lastIdx, currIdx] : [currIdx, lastIdx];
@@ -203,7 +213,8 @@ export function LibraryView(): JSX.Element {
   };
 
   const handleVideoDragStart = (e: React.DragEvent, v: NNDDREVideo): void => {
-    const ids = selectedVideoIds.size > 0 ? [...selectedVideoIds] : [v.id];
+    // 選択していない動画をドラッグしたときは、その動画だけを対象にする
+    const ids = selectedVideoIds.has(v.id) ? [...selectedVideoIds] : [v.id];
     e.dataTransfer.setData('application/nndd-video-ids', JSON.stringify(ids));
     e.dataTransfer.effectAllowed = 'move';
   };
