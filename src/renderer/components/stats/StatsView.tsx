@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NNDDREVideo, HistoryItem } from '@shared/types';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { useAppStore } from '@renderer/store/useAppStore';
 
 /**
  * 統計タブ。
@@ -11,17 +13,31 @@ export function StatsView(): JSX.Element {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [error, setError] = useState<string | null>(null);
+
+  // 他のタブへ移ってもアンマウントされないため、統計タブを開くたびに集計し直す
+  const activeTab = useAppStore((s) => s.activeTab);
+  const seqRef = useRef(0);
   useEffect(() => {
+    if (activeTab !== 'stats') return;
+    const seq = ++seqRef.current;
     Promise.all([
       window.nndd.invoke<NNDDREVideo[]>(window.nndd.channels.LIBRARY_LIST),
       window.nndd.invoke<HistoryItem[]>(window.nndd.channels.HISTORY_LIST, 1000)
     ])
       .then(([v, h]) => {
+        if (seq !== seqRef.current) return;
         setVideos(v ?? []);
         setHistory(h ?? []);
+        setError(null);
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .catch((e: unknown) => {
+        if (seq === seqRef.current) setError(toUserFriendlyErrorMessage(e));
+      })
+      .finally(() => {
+        if (seq === seqRef.current) setLoading(false);
+      });
+  }, [activeTab]);
 
   const stats = useMemo(() => {
     const totalCount = videos.length;
@@ -72,6 +88,10 @@ export function StatsView(): JSX.Element {
 
   if (loading) {
     return <div className="p-6 text-sm text-nndd-subtext">読み込み中…</div>;
+  }
+
+  if (error) {
+    return <div className="p-6 text-sm text-red-500 dark:text-red-400">集計できませんでした: {error}</div>;
   }
 
   return (
