@@ -101,13 +101,16 @@ export class LocalFileHandler {
    * </packet>
    *
    * vpos は元の単位 (1/100秒) に戻して書く。
+   *
+   * @param completeUntil この時刻 (Unix秒) より新しいコメントに抜けがあるとき指定する
    */
   static writeCommentXml(
     filePath: string,
     comments: NNDDREComment[],
     threadId: string,
     videoId?: string,
-    fork?: string
+    fork?: string,
+    completeUntil?: number
   ): void {
     // 投稿者フィルターは今の API からは取得できないため、本家 NNDD などで保存した分を引き継ぐ
     const ngups = fork === 'owner' ? this.readNgupsElement(filePath) : null;
@@ -117,6 +120,8 @@ export class LocalFileHandler {
     if (videoId) {
       lines.push(`<!--BoonSutazioData=${videoId}-->`);
     }
+    // 途中で切れた取得をつなぎ直すための印 (CommentXmlStore)。XML のコメントなので他のアプリには影響しない
+    if (completeUntil !== undefined) lines.push(`<!--NNDDRE-CompleteUntil=${completeUntil}-->`);
     lines.push('<packet>');
 
     // <thread> 要素 (本家 NNDD 互換)

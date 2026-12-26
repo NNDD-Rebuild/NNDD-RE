@@ -195,7 +195,7 @@ export function VideoInfoView({
     if (!videoId) return;
     if (localCommentXmlPath) {
       // ローカル再生: 差分取得 + 今コメ更新 → XML 再読み込み
-      const result = await window.nndd.invoke<{ added: number }>(
+      const result = await window.nndd.invoke<{ added: number; incomplete: boolean }>(
         IpcChannel.PAST_COMMENT_REFETCH,
         videoId,
         localCommentXmlPath
@@ -210,7 +210,7 @@ export function VideoInfoView({
         .slice(0, 1000)
         .sort((a, b) => a.vposMs - b.vposMs);
       onCommentsUpdated?.(recent.map(ensureCommandResolved));
-      return `+${result.added} 件追加`;
+      return `+${result.added} 件追加${result.incomplete ? ' (途中で切れました。もう一度実行すると続きを取得します)' : ''}`;
     } else {
       // ストリーミング再生: 通常のコメント再取得
       const cs = await window.nndd.invoke<NNDDREComment[]>(

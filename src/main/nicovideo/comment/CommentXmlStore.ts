@@ -32,6 +32,35 @@ export function mergeComments(
   return { merged: [...byKey.values()].sort((a, b) => a.no - b.no), added: byKey.size - before };
 }
 
+/**
+ * コメントが途切れなくそろっている最後の時刻 (Unix秒)。記録が無ければ、最も新しいコメントまでそろっているとみなす。
+ * 取得は新しい方から過去へ遡るため、途中で切れると「最新側だけ」が加わり、保存済みの分との間に穴ができる。
+ * 差分取得の打ち切り位置に最新の時刻を使うと、その穴に気付けない
+ */
+export function readCompleteUntil(filePath: string, existing: NNDDREComment[]): number {
+  const newest = existing.reduce((m, c) => Math.max(m, c.date), 0);
+  const mark = readMark(filePath);
+  return mark === undefined ? newest : Math.min(mark, newest);
+}
+
+/**
+ * 直近だけ取得したコメントが、保存済みのコメントに途切れなくつながるか。
+ * 保存済みのコメントが無ければ、つなぐ相手が無いので true
+ */
+export function connectsToSaved(filePath: string, fresh: NNDDREComment[]): boolean {
+  const existing = CommentXmlReader.readFile(filePath);
+  if (existing.length === 0) return true;
+  const main = fresh.filter((c) => c.fork === 'main');
+  if (main.length === 0) return false;
+  return main.reduce((m, c) => Math.min(m, c.date), Infinity) <= readCompleteUntil(filePath, existing);
+}
+
+function readMark(filePath: string): number | undefined {
+  if (!fs.existsSync(filePath)) return undefined;
+  const m = /<!--NNDDRE-CompleteUntil=(\d+)-->/.exec(fs.readFileSync(filePath, 'utf-8'));
+  return m ? Number(m[1]) : undefined;
+}
+
 /** 既存のコメントXMLを読む。中身があるのにコメントXMLとして読めないときは、上書きで失わないよう例外にする */
 function readExisting(filePath: string): NNDDREComment[] {
   const comments = CommentXmlReader.readFile(filePath);
@@ -55,28 +84,38 @@ function threadIdOf(watch: WatchPageInfo, kind: CommentFileKind): string {
  * @param replace true なら既存の内容を置き換える (全件を最後まで取得できたとき)。
  *   false なら既存のコメントを残して追記する (一部しか取得していないとき)。
  *   置き換えの指定でも、取得が0件のファイルは既存の内容を残す
+ * @param complete 取得した範囲が、保存済みのコメントに途切れなくつながっているか。
+ *   false のときは抜けがありうる位置を XML に記録し、次の差分取得でそこまで遡る
  * @returns 新たに加わったコメント件数 (通常 + 投稿者)。置き換えたファイルは数えない
  */
 export function saveComments(
   watch: WatchPageInfo,
   paths: { commentXml: string; ownerXml: string },
   comments: NNDDREComment[],
-  opts: { replace: boolean }
+  opts: { replace: boolean; complete: boolean }
 ): { added: number } {
   let total = 0;
   const save = (filePath: string, fresh: NNDDREComment[], kind: CommentFileKind): void => {
     const threadId = threadIdOf(watch, kind);
     if (!fs.existsSync(filePath) || (opts.replace && fresh.length > 0)) {
-      LocalFileHandler.writeCommentXml(filePath, fresh, threadId, watch.videoId, kind);
+      // 新しく作るファイルで途中までしか取れていなければ、次の差分取得で最初まで遡る
+      const mark = kind === 'main' && !opts.replace && !opts.complete && fresh.length > 0 ? 0 : undefined;
+      LocalFileHandler.writeCommentXml(filePath, fresh, threadId, watch.videoId, kind, mark);
       if (!opts.replace) total += fresh.length;
       return;
     }
     if (fresh.length === 0) return;
-    const { merged, added } = mergeComments(readExisting(filePath), fresh, kind);
+    const existing = readExisting(filePath);
+    const { merged, added } = mergeComments(existing, fresh, kind);
     total += added;
+    const oldMark = kind === 'main' ? readMark(filePath) : undefined;
+    let mark: number | undefined;
+    if (kind === 'main' && !opts.complete) {
+      mark = added > 0 ? readCompleteUntil(filePath, existing) : oldMark;
+    }
     // 増えていなければファイルを触らない
-    if (added === 0) return;
-    LocalFileHandler.writeCommentXml(filePath, merged, threadId, watch.videoId, kind);
+    if (added === 0 && mark === oldMark) return;
+    LocalFileHandler.writeCommentXml(filePath, merged, threadId, watch.videoId, kind, mark);
     log.verbose(`merged ${kind} comments: +${added} (${merged.length} total, ${watch.videoId})`);
   };
   save(paths.commentXml, comments.filter((c) => c.fork !== 'owner'), 'main');

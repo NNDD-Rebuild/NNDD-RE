@@ -18,7 +18,7 @@ import { toNowCommentIds } from '@shared/utils/nowComment';
 import { WatchInfoHandler } from '../nicovideo/watch/WatchInfoHandler';
 import { CommentClient } from '../nicovideo/comment/CommentClient';
 import { CommentDiffUpdater } from '../nicovideo/comment/CommentDiffUpdater';
-import { saveComments } from '../nicovideo/comment/CommentXmlStore';
+import { connectsToSaved, saveComments } from '../nicovideo/comment/CommentXmlStore';
 import { YtDlpDownloader } from '../nicovideo/video/YtDlpDownloader';
 import { VideoDownloader } from '../nicovideo/video/VideoDownloader';
 import type { VideoDownloadPhase } from '../nicovideo/video/VideoDownloader';
@@ -637,7 +637,7 @@ export class DownloadManager extends EventEmitter {
       if (!skipComments && item.isCommentDiff) {
         // 差分取得: 設定「全コメントDL」に関わらず、既存XMLの最新コメントに届くまで遡ってマージする
         try {
-          await CommentDiffUpdater.update(
+          const { incomplete } = await CommentDiffUpdater.update(
             watch,
             { commentXml: commentXmlPath, ownerXml: ownerXmlPath, nowJson: nowCommentJsonPath },
             {
@@ -649,6 +649,7 @@ export class DownloadManager extends EventEmitter {
               }
             }
           );
+          commentIncomplete = incomplete;
         } catch (e) {
           log.warn('comment diff failed:', e);
           commentError = { error: e };
@@ -661,7 +662,10 @@ export class DownloadManager extends EventEmitter {
         // 生成されないため、今コメの内容をそのまま通常コメントXMLとしても書き出す
         if (!downloadAllComments) {
           // 取得したのは直近の一部だけなので、保存済みのコメントは残して追記する
-          saveComments(watch, { commentXml: commentXmlPath, ownerXml: ownerXmlPath }, nowComments, { replace: false });
+          saveComments(watch, { commentXml: commentXmlPath, ownerXml: ownerXmlPath }, nowComments, {
+            replace: false,
+            complete: connectsToSaved(commentXmlPath, nowComments)
+          });
         }
       } catch (e) {
         log.warn('now comment fetch failed (continuing):', e);
@@ -689,7 +693,10 @@ export class DownloadManager extends EventEmitter {
         });
         if (!ac.signal.aborted) {
           if (commentIncomplete) log.warn(`comments fetched partially, merging into the existing file (${watch.videoId})`);
-          saveComments(watch, { commentXml: commentXmlPath, ownerXml: ownerXmlPath }, comments, { replace: !commentIncomplete });
+          saveComments(watch, { commentXml: commentXmlPath, ownerXml: ownerXmlPath }, comments, {
+            replace: !commentIncomplete,
+            complete: !commentIncomplete
+          });
         }
       } catch (e) {
         log.warn('comment download failed:', e);

@@ -119,6 +119,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - **`RankingClient`**: ニコニコ動画本体のランキングページの BFF (`/ranking/genre/{featuredKey}?term=…&responseType=json`) を取得。ジャンルは新体系の `featuredKey`、期間は `RankingTerm` (`hour` / `24h` / `week` / `month` / `total`)
 - **`MyListClient`**: nvapi (`/v2/mylists/{id}` 公開マイリスト、`/v1/users/me/mylists` 自分のマイリスト)。取得は `MylistFetcher`、サーバー側プレイリスト同期は `PlaylistServerSync`
 - **`FollowFeedClient`**: フォロー情報・新着動画の取得
+- **コメントXMLの `NNDDRE-CompleteUntil`**: 途中で切れた取得や直近だけの取得で抜けがありうるとき、抜けなくそろっている最後の時刻を XML コメントとして残す。差分取得はそこまで遡り、最後まで取れたら印を消す (`CommentXmlStore`)
 - **Pマーク (プレミアム会員向けの動画)**: 動画カードの右上に出す。判定元は watch ページの `payment.video.isPremium` と一致することを実測した一覧側の値で、検索 (nvapi) とランキングは各項目の `acf68865` (難読化されたキー名で、仕様ではないため変わる可能性あり)、検索 (スナップショット) はタグ「プレミアム限定動画（プレミアム）」。同じ「…（お試し）」タグは無料動画に付くので対象外。マイリスト・フォローの一覧には判定できる値が無く、Pマークは出ない
 
 ### DB（src/main/db）

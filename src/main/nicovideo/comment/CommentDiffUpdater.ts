@@ -7,7 +7,7 @@ import { createLogger } from '../../util/Logger';
 import { LocalFileHandler } from '../video/LocalFileHandler';
 import { CommentClient } from './CommentClient';
 import { CommentXmlReader } from './CommentXmlReader';
-import { saveComments } from './CommentXmlStore';
+import { readCompleteUntil, saveComments } from './CommentXmlStore';
 
 const log = createLogger('CommentDiffUpdater');
 
@@ -45,15 +45,17 @@ export class CommentDiffUpdater {
     };
   }
 
-  /** @returns 新たに追記したコメント件数 (通常 + 投稿者) */
+  /** @returns added: 新たに追記したコメント件数 (通常 + 投稿者)。incomplete: 途中で切れ、一部しか取得できなかった */
   static async update(
     watch: WatchPageInfo,
     paths: CommentDiffPaths,
     opts: CommentDiffOptions = {}
-  ): Promise<{ added: number }> {
+  ): Promise<{ added: number; incomplete: boolean }> {
     const config = getConfigStore();
     const existingMain = CommentXmlReader.readFile(paths.commentXml);
-    const stopAtUnixSec = existingMain.reduce((m, c) => Math.max(m, c.date), 0) || undefined;
+    // 前回の取得が途中で切れていたら、最新のコメントではなく、途切れずそろっている位置まで遡る
+    const stopAtUnixSec = readCompleteUntil(paths.commentXml, existingMain) || undefined;
+    let complete = true;
 
     // 今コメは全量取得より先に取る (全量取得は時間がかかり、その間に threadKey が切れうる)
     try {
@@ -67,6 +69,9 @@ export class CommentDiffUpdater {
       includeEasy: config.get('downloadEasyComments') ?? false,
       comment429RetryWaitSec: config.get('comment429RetryWaitSec') ?? 60,
       stopAtUnixSec,
+      onIncomplete: () => {
+        complete = false;
+      },
       refreshWatch: opts.refreshWatch,
       signal: opts.signal,
       onProgress: opts.onProgress
@@ -74,8 +79,8 @@ export class CommentDiffUpdater {
 
     if (opts.signal?.aborted) throw new Error('aborted');
 
-    const { added } = saveComments(watch, paths, fresh, { replace: false });
+    const { added } = saveComments(watch, paths, fresh, { replace: false, complete });
     log.verbose(`comment diff: +${added} (${watch.videoId})`);
-    return { added };
+    return { added, incomplete: !complete };
   }
 }

@@ -127,7 +127,7 @@ export default function CommentApp(): JSX.Element {
   const handleRefetch = useCallback(async (): Promise<string | undefined> => {
     if (!videoId || !localXmlPath) return;
     // 差分取得 + 今コメ更新
-    const result = await window.nndd.invoke<{ added: number }>(
+    const result = await window.nndd.invoke<{ added: number; incomplete: boolean }>(
       IpcChannel.PAST_COMMENT_REFETCH,
       videoId,
       localXmlPath
@@ -141,7 +141,7 @@ export default function CommentApp(): JSX.Element {
     // 生放送は全件出す
     const recent = (isSavedLiveId(videoId) ? byNo : byNo.slice(0, 1000)).sort((a, b) => a.vposMs - b.vposMs);
     setComments(recent.map(ensureCommandResolved));
-    return `+${result.added} 件追加`;
+    return `+${result.added} 件追加${result.incomplete ? ' (途中で切れました。もう一度実行すると続きを取得します)' : ''}`;
   }, [videoId, localXmlPath]);
 
   const getWhenUnixSec = useCallback((): number => {
