@@ -510,7 +510,7 @@ window.nndd.on(
 
 2. **検索** (`components/search/SearchView.tsx`)
    - キーワード / タグ検索
-   - ページネーション
+   - ページネーション。ページ送りと除外の切り替えは、入力欄ではなく結果を取得したときの条件 (`applied`) で行う
 
 3. **マイリスト** (`components/mylist/MyListView.tsx`)
    - 登録マイリスト一覧

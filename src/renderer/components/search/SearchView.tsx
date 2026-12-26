@@ -31,6 +31,12 @@ const EXCLUDE_PAID_KEY = 'nndd:search:excludePaid';
 
 type DisplayMode = 'grid' | 'list';
 
+interface SearchCondition {
+  word: string;
+  type: NNDDRESearchTypeValue;
+  sortType: NNDDRESearchSortTypeValue;
+}
+
 interface PersistedState {
   word: string;
   type: NNDDRESearchTypeValue;
@@ -43,6 +49,8 @@ interface PersistedState {
   excludedCount?: number;
   /** pageStarts[n] = n+1 ページ目の取得開始位置 (除外ありだとページごとに変わる) */
   pageStarts?: number[];
+  /** 表示中の結果を取得したときの検索条件 (入力欄は検索後に書き換えられていることがある) */
+  applied?: SearchCondition | null;
 }
 
 interface SearchResponse {
@@ -95,6 +103,12 @@ export function SearchView(): JSX.Element {
   const [excludePaid, setExcludePaid] = useState(() => localStorage.getItem(EXCLUDE_PAID_KEY) === '1');
   const [appliedExclude, setAppliedExclude] = useState(persisted?.appliedExclude ?? false);
   const [excludedCount, setExcludedCount] = useState(persisted?.excludedCount ?? 0);
+  const [applied, setApplied] = useState<SearchCondition | null>(
+    persisted?.applied ??
+      (persisted && persisted.total > 0
+        ? { word: persisted.word.trim(), type: persisted.type, sortType: persisted.sortType }
+        : null)
+  );
   const [pageStarts, setPageStarts] = useState<number[]>(persisted?.pageStarts ?? [0]);
   const videoIds = useMemo(() => results.map((r) => r.videoId), [results]);
   const watchedIds = useWatchedIds(videoIds);
@@ -119,15 +133,16 @@ export function SearchView(): JSX.Element {
   // sessionStorage に保存
   useEffect(() => {
     const state: PersistedState = {
-      word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts
+      word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts, applied
     };
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(state));
     } catch { /* ignore */ }
-  }, [word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts]);
+  }, [word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts, applied]);
 
   /** 検索結果を画面の状態へ反映する */
-  const applyResponse = (r: SearchResponse, targetPage: number, exclude: boolean): void => {
+  const applyResponse = (r: SearchResponse, targetPage: number, exclude: boolean, cond: SearchCondition): void => {
+    setApplied(cond);
     setResults(r.items);
     setTotal(r.totalCount);
     setPage(targetPage);
@@ -148,6 +163,8 @@ export function SearchView(): JSX.Element {
   // 検索実行 (handleSearch / プレイヤーからのタグ検索 共通) の連番。
   // 検索中に Enter・保存済み検索・タグ検索で次の検索を始めた場合、最後に投げた検索の結果だけを反映する
   const searchSeqRef = useRef(0);
+  /** 最後に投げた検索の条件 (結果が届く前に除外を切り替えたときに引き継ぐ) */
+  const requestedRef = useRef<SearchCondition | null>(null);
 
   // プレイヤーからのタグ検索
   useEffect(() => {
@@ -157,17 +174,19 @@ export function SearchView(): JSX.Element {
     setWord(tag);
     setType(NNDDRESearchType.TAG);
     setPage(1);
+    const cond: SearchCondition = { word: tag, type: NNDDRESearchType.TAG, sortType };
+    requestedRef.current = cond;
     const seq = ++searchSeqRef.current;
     setLoading(true);
     setError(null);
     window.nndd
       .invoke<SearchResponse>(
         window.nndd.channels.SEARCH_EXECUTE,
-        { word: tag, type: NNDDRESearchType.TAG, sortType, offset: 0, limit: LIMIT, excludePaid }
+        { ...cond, offset: 0, limit: LIMIT, excludePaid }
       )
       .then((r) => {
         if (seq !== searchSeqRef.current) return;
-        applyResponse(r, 1, excludePaid);
+        applyResponse(r, 1, excludePaid, cond);
       })
       .catch((e) => {
         if (seq === searchSeqRef.current) setError(toUserFriendlyErrorMessage(e));
@@ -205,34 +224,34 @@ export function SearchView(): JSX.Element {
 
   const handleSearch = async (
     targetPage = 1,
-    overrides?: { word: string; type: NNDDRESearchTypeValue; sortType: NNDDRESearchSortTypeValue },
+    overrides?: SearchCondition,
     // 除外チェックの切り替えによる再検索 (画面遷移・履歴追加・自動再生はしない)
     toggledExclude?: boolean
   ): Promise<void> => {
     const toggled = toggledExclude !== undefined;
     const exclude = toggledExclude ?? (targetPage === 1 ? excludePaid : appliedExclude);
-    const w = overrides?.word ?? word;
-    const t = overrides?.type ?? type;
-    const st = overrides?.sortType ?? sortType;
-    const trimmed = w.trim();
+    // ページ送りと除外の切り替えは、入力欄ではなく表示中の結果 (検索中ならその検索) の条件で続ける
+    const continued = toggled && loading ? requestedRef.current : toggled || targetPage > 1 ? applied : null;
+    const base = overrides ?? continued ?? { word, type, sortType };
+    const trimmed = base.word.trim();
     if (!trimmed) return;
     // マイリスト/シリーズURLならナビゲーション
     if (targetPage === 1 && !toggled && handleNavigate(trimmed)) return;
     if (targetPage === 1 && !toggled) void addSearchHistory(trimmed);
+    const cond: SearchCondition = { ...base, word: trimmed };
+    requestedRef.current = cond;
     const seq = ++searchSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const r = await window.nndd.invoke<SearchResponse>(window.nndd.channels.SEARCH_EXECUTE, {
-        word: trimmed,
-        type: t,
-        sortType: st,
+        ...cond,
         offset: targetPage === 1 ? 0 : pageStarts[targetPage - 1] ?? (targetPage - 1) * LIMIT,
         limit: LIMIT,
         excludePaid: exclude
       });
       if (seq !== searchSeqRef.current) return;
-      applyResponse(r, targetPage, exclude);
+      applyResponse(r, targetPage, exclude, cond);
       scrollRef.current?.scrollTo({ top: 0 });
       // 動画ID/URL を入力した検索で1件だけ見つかった場合は自動で再生する
       if (targetPage === 1 && !toggled && r.items.length === 1 && extractVideoIdFromInput(trimmed)) {
