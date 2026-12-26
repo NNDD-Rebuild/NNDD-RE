@@ -4,6 +4,7 @@ import { is } from '@electron-toolkit/utils';
 import { IpcChannel } from '@shared/types';
 import type { NNDDREComment } from '@shared/types';
 import { createLogger } from '../util/Logger';
+import { guardWindowNavigation } from '../util/ExternalLinkOpener';
 import { forwardRendererConsole } from '../util/RendererConsole';
 import { getConfigStore } from '../config/ConfigStore';
 import { revealWindow, visibleBoundsOrUndefined } from '../util/windowBounds';
@@ -105,6 +106,7 @@ export class CommentWindowManager {
       latestBounds = win.getNormalBounds();
     });
 
+    guardWindowNavigation(win);
     forwardRendererConsole(win.webContents, log, 'comment-renderer');
 
     // ready-to-show は「初回描画完了」のタイミングで発火するが、React 側の

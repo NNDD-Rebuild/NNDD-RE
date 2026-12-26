@@ -10,7 +10,7 @@ import { registerIpcHandlers } from './ipc/registerIpc';
 import { shutdownHttpServer } from './ipc/handlers/http';
 import { createLogger, markSessionStart, setLogLevel } from './util/Logger';
 import { forwardRendererConsole } from './util/RendererConsole';
-import { openLink } from './util/ExternalLinkOpener';
+import { guardWindowNavigation } from './util/ExternalLinkOpener';
 import { isHeadless } from './util/headless';
 import { NicoContext } from './nicovideo/NicoContext';
 import { AccountManager } from './nicovideo/auth/AccountManager';
@@ -180,10 +180,7 @@ function createMainWindow(): BrowserWindow {
     if (mainWindow === win) mainWindow = null;
   });
 
-  win.webContents.setWindowOpenHandler((details) => {
-    void openLink(details.url);
-    return { action: 'deny' };
-  });
+  guardWindowNavigation(win);
 
   // レンダラーのコンソールログをメインプロセスのログに転送
   forwardRendererConsole(win.webContents, log, 'renderer');

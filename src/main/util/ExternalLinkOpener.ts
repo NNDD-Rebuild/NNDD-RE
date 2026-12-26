@@ -116,3 +116,21 @@ export async function openLink(url: string): Promise<void> {
   }
   await shell.openExternal(url);
 }
+
+/**
+ * preload を持つアプリのウィンドウが、リンクなどで外部のページへ移動しないようにする。
+ * http(s) のリンクは openLink で開き、それ以外は無視する。同じページの再読み込みは通す
+ */
+export function guardWindowNavigation(win: BrowserWindow): void {
+  const wc = win.webContents;
+  wc.setWindowOpenHandler((details) => {
+    void openLink(details.url);
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (details) => {
+    const samePage = (url: string): string => url.replace(/[?#].*$/, '');
+    if (samePage(details.url) === samePage(wc.getURL())) return;
+    details.preventDefault();
+    void openLink(details.url);
+  });
+}

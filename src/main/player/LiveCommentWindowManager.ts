@@ -4,6 +4,7 @@ import { is } from '@electron-toolkit/utils';
 import { IpcChannel, type LiveCommentWindowEvent, type LiveCommentWindowMessage } from '@shared/types';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
+import { guardWindowNavigation } from '../util/ExternalLinkOpener';
 import { forwardRendererConsole } from '../util/RendererConsole';
 import { revealWindow, visibleBoundsOrUndefined } from '../util/windowBounds';
 
@@ -112,6 +113,7 @@ export class LiveCommentWindowManager {
       }
     }, 5000);
     win.once('closed', () => clearTimeout(showTimer));
+    guardWindowNavigation(win);
     forwardRendererConsole(win.webContents, log, 'renderer', 'warning');
 
     // プレイヤーが閉じたらコメントウィンドウも閉じる

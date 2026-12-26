@@ -5,7 +5,7 @@ import { is } from '@electron-toolkit/utils';
 import { IpcChannel, type LiveCommentRange, type LiveEvent, type LiveStartResult, type LivePostCommentRequest, type LivePostCommentResult } from '@shared/types';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
-import { openLink } from '../util/ExternalLinkOpener';
+import { guardWindowNavigation } from '../util/ExternalLinkOpener';
 import { forwardRendererConsole } from '../util/RendererConsole';
 import { getDiscordRpcManager } from '../discord/DiscordRpcManager';
 import { LiveDownloader } from '../nicovideo/live/LiveDownloader';
@@ -166,10 +166,7 @@ export class LivePlayerManager {
       }
     });
 
-    win.webContents.setWindowOpenHandler((details) => {
-      void openLink(details.url);
-      return { action: 'deny' };
-    });
+    guardWindowNavigation(win);
     this.setupSession(win.webContents.session);
 
     forwardRendererConsole(win.webContents, log, 'renderer', 'warning');
