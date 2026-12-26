@@ -249,15 +249,17 @@ export function CommentList({
     });
   }, [filtered, sortKey, sortDir]);
 
-  // 現在位置に最も近い行 index (sorted 内)
+  // 現在位置に最も近い行 index (sorted 内)。並び順によらず、現在位置を過ぎていない中で最も後の時間の行
   const activeIndex = useMemo(() => {
     if (currentTimeMs == null || sorted.length === 0) return -1;
-    let best = 0;
-    for (let i = 1; i < sorted.length; i++) {
-      if (sorted[i].vposMs <= currentTimeMs) best = i;
-      else break;
+    let best = -1;
+    let earliest = 0;
+    for (let i = 0; i < sorted.length; i++) {
+      const v = sorted[i].vposMs;
+      if (v <= currentTimeMs && (best < 0 || v >= sorted[best].vposMs)) best = i;
+      if (v < sorted[earliest].vposMs) earliest = i;
     }
-    return best;
+    return best >= 0 ? best : earliest;
   }, [sorted, currentTimeMs]);
 
   // activeComment を O(1) で参照
@@ -292,14 +294,17 @@ export function CommentList({
     return visibleRows.indexOf(activeComment);
   }, [activeComment, visibleRows]);
 
+  // 番号順・日時順では、再生位置の行が一覧のあちこちに飛ぶため追従しない
+  const canFollow = sortKey === 'vposMs';
+
   // ── 自動スクロール ────────────────────────────────────
   useEffect(() => {
-    if (!autoScroll || visibleActiveIdx < 0) return;
+    if (!autoScroll || !canFollow || visibleActiveIdx < 0) return;
     const el = scrollBoxRef.current;
     if (!el) return;
     const target = visibleActiveIdx * ROW_HEIGHT - containerH / 2 + ROW_HEIGHT / 2;
     el.scrollTop = Math.max(0, target);
-  }, [currentTimeMs, autoScroll, visibleActiveIdx, containerH]);
+  }, [currentTimeMs, autoScroll, canFollow, visibleActiveIdx, containerH]);
 
   // ── 仮想ウィンドウ計算 ────────────────────────────────
   const firstIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
@@ -355,8 +360,11 @@ export function CommentList({
           onChange={(e) => setFilter(e.target.value)}
           className="flex-1 min-w-0 text-xs bg-nndd-bg border border-nndd-border rounded px-2 py-0.5 text-nndd-text placeholder-nndd-subtext focus:outline-none"
         />
-        <label className="flex items-center gap-0.5 text-xs text-nndd-subtext shrink-0 cursor-pointer">
-          <input type="checkbox" checked={autoScroll} onChange={(e) => setAutoScroll(e.target.checked)} />
+        <label
+          className={`flex items-center gap-0.5 text-xs text-nndd-subtext shrink-0 ${canFollow ? 'cursor-pointer' : 'opacity-50'}`}
+          title={canFollow ? undefined : '時間で並べているときだけ追従します'}
+        >
+          <input type="checkbox" checked={autoScroll} disabled={!canFollow} onChange={(e) => setAutoScroll(e.target.checked)} />
           追従
         </label>
         <label
