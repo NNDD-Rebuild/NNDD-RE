@@ -1,7 +1,7 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import type { WatchPageInfo } from '@shared/types';
 import { IpcChannel } from '@shared/types';
-import { pickDefaultQualityId, type PlayInfo, type PreloadEntry, type StreamUrlResult } from './playerUtils';
+import { isPreloadUsable, pickDefaultQualityId, type PlayInfo, type PreloadEntry, type StreamUrlResult } from './playerUtils';
 
 /** レジューム保存: これ未満の視聴では保存しない */
 const RESUME_MIN_WATCH_SEC = 30;
@@ -14,7 +14,7 @@ const RESUME_SAVE_INTERVAL_MS = 5000;
  * 250ms ごとの定期処理 (マウント時に1回だけ登録)。
  *  - コメントウィンドウへ再生位置をプッシュ
  *  - レジューム位置の保存 / 終了間際のクリア
- *  - 残り5秒で次の動画をプリロード (preloadRef に格納し、initStreaming が消費する)
+ *  - 残り5秒で次の動画をプリロード (リピート中はしない。preloadRef に格納し、initStreaming が消費する)
  *
  * 渡す値はすべて ref か、ref だけを読む関数であること (タイマーはマウント時の値を握り続けるため)。
  */
@@ -25,6 +25,7 @@ export function usePlaybackTicker({
   playInfoRef,
   resumeFinishedRef,
   preloadRef,
+  repeatRef,
   defaultQualityRef,
   getNextVideoId,
   getLoadedVideoId
@@ -36,6 +37,7 @@ export function usePlaybackTicker({
   /** レジューム位置クリア (終了間際判定) を1回だけ発行するためのフラグ */
   resumeFinishedRef: MutableRefObject<boolean>;
   preloadRef: MutableRefObject<PreloadEntry | null>;
+  repeatRef: MutableRefObject<boolean>;
   defaultQualityRef: MutableRefObject<'highest' | number>;
   getNextVideoId: () => string | null;
   /** 今 video 要素に載っている動画の ID (切り替えの途中なら前の動画) */
@@ -81,7 +83,9 @@ export function usePlaybackTicker({
 
       // 次の動画を読み込み中 (前の動画がまだ流れている) と一時停止中は、プリロードしない
       const isCurrent = loadedId !== null && loadedId === playInfoRef.current?.videoId;
-      if (v && !v.paused && isCurrent && !isLocalRef.current && preloadRef.current === null && v.duration > 0) {
+      const canPreload = v && !v.paused && isCurrent && !isLocalRef.current && !repeatRef.current;
+      const preloaded = preloadRef.current !== null && isPreloadUsable(preloadRef.current, audioOnlyRef.current);
+      if (canPreload && !preloaded && v.duration > 0) {
         const remaining = v.duration - t;
         if (remaining > 0 && remaining <= 5) {
           const nextId = getNextVideoId();
@@ -89,7 +93,7 @@ export function usePlaybackTicker({
           if (nextId && !(failed?.from === loadedId && failed.videoId === nextId)) {
             // 取得中の目印。initStreaming が消費 (null 化) した後に結果が届いた場合は
             // 書き戻さない (古いプリロードが残って次回のプリロードを塞ぐのを防ぐ)
-            const pending: PreloadEntry = { videoId: nextId };
+            const pending: PreloadEntry = { videoId: nextId, audioOnly: audioOnlyRef.current, startedAt: Date.now() };
             preloadRef.current = pending;
             (async () => {
               try {
@@ -101,11 +105,11 @@ export function usePlaybackTicker({
                   .sort((a, b) => b.qualityLevel - a.qualityLevel);
                 const qualityId = pickDefaultQualityId(avail, defaultQualityRef.current);
                 const stream = await window.nndd.invoke<StreamUrlResult>(
-                  window.nndd.channels.VIDEO_GET_STREAM_URL, nextId, watchInfo, audioOnlyRef.current, qualityId
+                  window.nndd.channels.VIDEO_GET_STREAM_URL, nextId, watchInfo, pending.audioOnly, qualityId
                 );
                 if (preloadRef.current !== pending) return;
                 if (!stream.error) {
-                  preloadRef.current = { videoId: nextId, watchInfo, stream };
+                  preloadRef.current = { ...pending, watchInfo, stream };
                 } else {
                   preloadRef.current = null;
                   preloadFailedRef.current = { from: loadedId, videoId: nextId };

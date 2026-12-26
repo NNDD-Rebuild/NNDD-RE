@@ -20,6 +20,7 @@ import { extractVideoIdFromPath, isVideoId } from '@shared/utils/videoId';
 import { describeAccessRestriction } from '@shared/utils/watchAccess';
 import { isSavedLiveId } from '@shared/utils/liveId';
 import {
+  isPreloadUsable,
   pickDefaultQualityId,
   readLocalComments,
   type InitParams,
@@ -497,7 +498,9 @@ export default function PlayerApp(): JSX.Element {
     forceAllowHistory?: boolean
   ): Promise<void> => {
     const seq = initSeqRef.current;
-    const cached = preloadRef.current?.videoId === videoId ? preloadRef.current : null;
+    const preloaded = preloadRef.current;
+    const cached =
+      preloaded?.videoId === videoId && isPreloadUsable(preloaded, !!isAudioOnly) ? preloaded : null;
     preloadRef.current = null;
 
     resetVideoState(false);
@@ -959,6 +962,7 @@ export default function PlayerApp(): JSX.Element {
     playInfoRef,
     resumeFinishedRef,
     preloadRef,
+    repeatRef,
     defaultQualityRef,
     getNextVideoId,
     getLoadedVideoId

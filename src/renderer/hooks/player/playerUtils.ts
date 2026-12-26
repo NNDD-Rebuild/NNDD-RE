@@ -41,6 +41,18 @@ export interface PreloadEntry {
   videoId: string;
   watchInfo?: WatchPageInfo;
   stream?: StreamUrlResult;
+  /** 音声のみの URL か */
+  audioOnly: boolean;
+  /** 取得を始めた時刻 */
+  startedAt: number;
+}
+
+/** プリロードした結果を使う期限。配信 URL には有効期限があるため、古いものは取り直す */
+const PRELOAD_MAX_AGE_MS = 10 * 60 * 1000;
+
+/** プリロードした結果 (取得中を含む) を、今から開く動画に使えるか */
+export function isPreloadUsable(entry: PreloadEntry, audioOnly: boolean): boolean {
+  return entry.audioOnly === audioOnly && Date.now() - entry.startedAt < PRELOAD_MAX_AGE_MS;
 }
 
 /**
