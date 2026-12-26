@@ -17,6 +17,9 @@ const SSO_ARIA_LABEL: Record<SsoProvider, string> = {
   facebook: 'Facebookでログイン'
 };
 
+/** ログインウィンドウの結果。closed = ユーザーがウィンドウを閉じた */
+export type LoginWindowResult = 'ok' | 'failed' | 'closed';
+
 export interface LoginWindowOptions {
   parent?: BrowserWindow;
   ssoProvider?: SsoProvider;
@@ -25,7 +28,7 @@ export interface LoginWindowOptions {
   /** false でウィンドウ非表示 (自動再ログイン等のサイレント試行用)。既定 true */
   show?: boolean;
   /**
-   * サイレント試行時のタイムアウト(ms)。この時間内に user_session が取れなければ false。
+   * サイレント試行時のタイムアウト(ms)。この時間内に user_session が取れなければ failed。
    * 指定しない場合はタイムアウトせず、ユーザーがウィンドウを閉じるまで待つ。
    */
   timeoutMs?: number;
@@ -60,7 +63,7 @@ export class LoginWindow {
   static async openAndCaptureCookie(
     cookieStore: CookieStore,
     options: LoginWindowOptions = {}
-  ): Promise<boolean> {
+  ): Promise<LoginWindowResult> {
     const { parent, ssoProvider, credentials, show = true, timeoutMs, requestMfaCode } = options;
     // 専用のpartitionでセッションを分離 (メインのwebContentsと干渉させない)
     const partition = 'persist:nndd-login';
@@ -72,7 +75,7 @@ export class LoginWindow {
       await ses.clearStorageData();
       await MfaTrustStore.restoreToSession(ses, credentials.email);
     }
-    return new Promise<boolean>((resolve) => {
+    return new Promise<LoginWindowResult>((resolve) => {
 
       const win = new BrowserWindow({
         width: 480,
@@ -91,16 +94,16 @@ export class LoginWindow {
 
       let resolved = false;
       let timer: NodeJS.Timeout | undefined;
-      const finish = (success: boolean): void => {
+      const finish = (result: LoginWindowResult): void => {
         if (resolved) return;
         resolved = true;
         if (timer) clearTimeout(timer);
         if (!win.isDestroyed()) win.close();
-        resolve(success);
+        resolve(result);
       };
 
       if (timeoutMs) {
-        timer = setTimeout(() => finish(false), timeoutMs);
+        timer = setTimeout(() => finish('failed'), timeoutMs);
       }
 
       let mfaSeen = false;
@@ -134,7 +137,7 @@ export class LoginWindow {
             await MfaTrustStore.captureFromSession(ses, credentials.email, mfaSeen ? 3000 : 0);
           }
           log.info('Login cookies captured');
-          finish(true);
+          finish('ok');
         } catch (e) {
           capturing = false;
           log.warn('Cookie capture error:', e);
@@ -233,7 +236,8 @@ export class LoginWindow {
         });
       }
 
-      win.on('closed', () => finish(resolved));
+      // finish から閉じたときは、すでに結果が決まっている
+      win.on('closed', () => finish('closed'));
 
       win.loadURL(NicoApi.LOGIN);
     });

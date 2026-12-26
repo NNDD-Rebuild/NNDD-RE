@@ -2,7 +2,7 @@ import { BrowserWindow, safeStorage, session } from 'electron';
 import { NicoApi, NicoEndpoint } from '@shared/constants';
 import type { AutoReloginResult } from '@shared/types';
 import { NicoContext } from '../NicoContext';
-import { LoginWindow, type LoginWindowOptions, type SsoProvider } from './LoginWindow';
+import { LoginWindow, type LoginWindowOptions, type LoginWindowResult, type SsoProvider } from './LoginWindow';
 import { AccountManager } from './AccountManager';
 import { CookieStore } from './CookieStore';
 import { tempLoginCookiePath } from './accountPaths';
@@ -118,7 +118,7 @@ export class AuthManager {
   static async login(parent?: BrowserWindow, ssoProvider?: SsoProvider): Promise<boolean> {
     return runExclusive(LOGIN_WINDOW_LOCK, async () => {
       await session.fromPartition('persist:nndd-login').clearStorageData();
-      return this.captureAndAdopt({ parent, ssoProvider });
+      return (await this.captureAndAdopt({ parent, ssoProvider })) === 'ok';
     });
   }
 
@@ -130,25 +130,25 @@ export class AuthManager {
    * @param onlyIfActive 自動再ログイン用。終わったときにこのアカウントが選ばれたままのときだけアクティブにする
    *   (途中で別のアカウントへ切り替えたユーザーを、元のアカウントへ戻さない)
    */
-  private static async captureAndAdopt(opts: LoginWindowOptions, onlyIfActive?: string): Promise<boolean> {
+  private static async captureAndAdopt(opts: LoginWindowOptions, onlyIfActive?: string): Promise<LoginWindowResult> {
     const temp = await CookieStore.load(tempLoginCookiePath());
-    const ok = await LoginWindow.openAndCaptureCookie(temp, opts);
-    if (!ok) {
+    const result = await LoginWindow.openAndCaptureCookie(temp, opts);
+    if (result !== 'ok') {
       await temp.clear();
-      return false;
+      return result;
     }
     if (onlyIfActive !== undefined && this._loggedOut) {
       await temp.clear();
-      return false;
+      return 'failed';
     }
     const adopted = await AccountManager.adopt(temp, onlyIfActive);
     if (!adopted) {
       await temp.clear();
-      return false;
+      return 'failed';
     }
-    if (adopted === 'saved') return false;
+    if (adopted === 'saved') return 'failed';
     this._loggedOut = false;
-    return true;
+    return 'ok';
   }
 
   /** アクティブアカウントの保存済み認証情報 (アカウント未登録なら旧形式) */
@@ -205,13 +205,15 @@ export class AuthManager {
     const credentials = { email, password };
     const requestMfaCode = (error?: string): Promise<string | null> => this.requestMfaCode(error);
 
-    const hiddenOk = await this.tryLoginWindow(credentials, { show: false, requestMfaCode });
-    if (hiddenOk) return { ok: true };
+    const hidden = await this.tryLoginWindow(credentials, { show: false, requestMfaCode });
+    if (hidden === 'ok') return { ok: true };
+    // 2段階認証をキャンセルして表示されたウィンドウを、ユーザーが閉じた。やめたいので、次のウィンドウは開かない
+    if (hidden === 'closed') return { ok: false, error: 'ログインをキャンセルしました' };
 
     // 表示ウィンドウでは 2段階認証コードをページ上で直接入力できる。アプリ内フォームも出すと
     // 入力欄が二重になるため requestMfaCode は渡さない (アプリ内フォームは隠しウィンドウ用)
-    const visibleOk = await this.tryLoginWindow(credentials, { show: true, parent });
-    if (visibleOk) return { ok: true };
+    const visible = await this.tryLoginWindow(credentials, { show: true, parent });
+    if (visible === 'ok') return { ok: true };
     return { ok: false, error: 'ログインがキャンセルされたか、完了しませんでした' };
   }
 
@@ -223,14 +225,22 @@ export class AuthManager {
       parent?: BrowserWindow;
       requestMfaCode?: (error?: string) => Promise<string | null>;
     }
-  ): Promise<boolean> {
-    return runExclusive(LOGIN_WINDOW_LOCK, () => this.captureAndAdopt({
-      credentials,
-      show: opts.show,
-      parent: opts.parent,
-      timeoutMs: opts.show ? undefined : SILENT_RELOGIN_TIMEOUT_MS,
-      requestMfaCode: opts.requestMfaCode
-    }));
+  ): Promise<LoginWindowResult> {
+    return runExclusive(LOGIN_WINDOW_LOCK, async () => {
+      try {
+        return await this.captureAndAdopt({
+          credentials,
+          show: opts.show,
+          parent: opts.parent,
+          timeoutMs: opts.show ? undefined : SILENT_RELOGIN_TIMEOUT_MS,
+          requestMfaCode: opts.requestMfaCode
+        });
+      } finally {
+        // コードの入力待ちのままウィンドウが終わったら、待ちを捨てる (後から入力したコードを受理したことにしない)
+        this.pendingMfa?.(null);
+        this.pendingMfa = null;
+      }
+    });
   }
 
   /**
@@ -317,9 +327,9 @@ export class AuthManager {
     try {
       password = safeStorage.decryptString(Buffer.from(enc, 'base64'));
     } catch (e) {
+      // キーリングが未解錠など、一時的に読めないこともあるため、保存した情報は消さない
       log.warn('failed to decrypt saved password:', e);
-      this.clearCredentials();
-      return { ok: false, error: '保存済みパスワードの復号に失敗しました' };
+      return { ok: false, error: '保存したパスワードを読み出せませんでした。手動でログインしてください' };
     }
 
     log.verbose('auto relogin for:', email);
@@ -330,10 +340,11 @@ export class AuthManager {
         // 手動のログインが終わるのを待っていた場合は、もう必要ないことがある
         if (switched() || this._loggedOut) return false;
         if ((await this.checkLoginState()) === 'ok') return true;
-        return this.captureAndAdopt(
+        const result = await this.captureAndAdopt(
           { credentials: { email, password }, show: false, timeoutMs: SILENT_RELOGIN_TIMEOUT_MS },
           account
         );
+        return result === 'ok';
       });
       if (switched()) return switchedResult;
       if (hiddenOk) return { ok: true };
@@ -359,9 +370,9 @@ export class AuthManager {
     try {
       password = safeStorage.decryptString(Buffer.from(enc, 'base64'));
     } catch (e) {
+      // キーリングが未解錠など、一時的に読めないこともあるため、保存した情報は消さない
       log.warn('failed to decrypt saved password:', e);
-      this.clearCredentials();
-      return { ok: false, error: '保存済みパスワードの復号に失敗しました' };
+      return { ok: false, error: '保存したパスワードを読み出せませんでした。手動でログインしてください' };
     }
     return this.loginWithCredentials(email, password, parent);
   }
