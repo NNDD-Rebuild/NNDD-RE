@@ -42,10 +42,13 @@ export function useMylistAccountImport({
   };
 
   const handleImportOne = async (ml: MyList): Promise<void> => {
+    setAccountError(null);
     setImportingIds((prev) => new Set(prev).add(ml.myListUrl));
     try {
       await window.nndd.invoke(IpcChannel.MYLIST_ADD, ml);
       reloadMylists();
+    } catch (e) {
+      setAccountError(`「${ml.myListName}」を登録できませんでした: ${toUserFriendlyErrorMessage(e)}`);
     } finally {
       setImportingIds((prev) => {
         const next = new Set(prev);
@@ -58,12 +61,20 @@ export function useMylistAccountImport({
   const handleImportAll = async (): Promise<void> => {
     if (!accountMylists) return;
     const registeredSet = new Set(mylists.map((m) => m.myListUrl));
-    for (const ml of accountMylists) {
-      if (!registeredSet.has(ml.myListUrl)) {
+    const targets = accountMylists.filter((ml) => !registeredSet.has(ml.myListUrl));
+    setAccountError(null);
+    let failed = 0;
+    let firstError = '';
+    // 登録できないものがあっても、残りの登録を続ける
+    for (const ml of targets) {
+      try {
         await window.nndd.invoke(IpcChannel.MYLIST_ADD, ml);
+      } catch (e) {
+        if (failed++ === 0) firstError = toUserFriendlyErrorMessage(e);
       }
     }
     reloadMylists();
+    if (failed > 0) setAccountError(`${targets.length}件中${failed}件を登録できませんでした: ${firstError}`);
   };
 
   return {

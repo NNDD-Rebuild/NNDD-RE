@@ -39,7 +39,7 @@ import { MyListFilterBar } from './MyListFilterBar';
 import { MyListPagination } from './MyListPagination';
 import { MyListItemCell } from './MyListItemCell';
 import type { DownloadKind } from '@shared/types/download';
-import { enqueueDownload } from '../../util/enqueueDownload';
+import { enqueueDownload, enqueueMany } from '../../util/enqueueDownload';
 
 /**
  * マイリストタブ。
@@ -832,14 +832,13 @@ export function MyListView(): JSX.Element {
         showToast('選択した動画は全てDL済みです');
         return;
       }
-      for (const it of targets) {
-        await window.nndd.invoke(IpcChannel.DOWNLOAD_ENQUEUE, { videoId: it.videoId, subDir });
+      const r = await enqueueMany(targets.map((it) => it.videoId), subDir);
+      const skippedNote = skipped > 0 ? `(DL済み${skipped}件はスキップ)` : '';
+      if (r.failed > 0) {
+        showToast(`${r.added}件をDLリストに追加しました${skippedNote}。${r.failed}件は追加できませんでした: ${r.error}`, 6000);
+      } else {
+        showToast(`${r.added}件をDLリストに追加しました${skippedNote}`);
       }
-      showToast(
-        skipped > 0
-          ? `${targets.length}件をDLリストに追加しました(DL済み${skipped}件はスキップ)`
-          : `${targets.length}件をDLリストに追加しました`
-      );
     } finally {
       setBulkDling(false);
     }

@@ -4,7 +4,8 @@ import { DownloadStatusType, IpcChannel, RssType } from '@shared/types';
 import { extractLiveIdFromInput } from '@shared/utils/liveId';
 import { extractVideoIdFromInput } from '@shared/utils/videoId';
 import { useAppStore } from '@renderer/store/useAppStore';
-import { enqueueLiveDownload } from '@renderer/util/enqueueDownload';
+import { enqueueLiveDownload, enqueueMany } from '@renderer/util/enqueueDownload';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useFreeSpace } from '@renderer/hooks/useFreeSpace';
 
 /**
@@ -46,111 +47,66 @@ export function DownloadView(): JSX.Element {
     return off;
   }, []);
 
-  /** @param override 入力欄ではなくこの文字列を追加する (ドロップ用。入力欄の内容は消さない) */
-  const handleAdd = async (override?: string): Promise<void> => {
-    const id = (override ?? videoId).trim();
-    if (!id) return;
-    const clearInput = (): void => {
-      if (override === undefined) setVideoId('');
-    };
-
-    // マイリストURL検出: nicovideo.jp/.../mylist/数字 を含む場合
+  /** URL・ID 1件分の追加。マイリスト・シリーズ・投稿者のURLなら、その中の動画をすべて追加する */
+  const addOne = async (id: string): Promise<'added' | 'declined'> => {
+    let videoIds: string[];
+    let subDir: string | undefined;
     const mylistMatch = id.match(/nicovideo\.jp(?:\/user\/\d+)?\/mylist\/(\d+)/);
-    if (mylistMatch) {
-      setMylistAdding(true);
-      setMylistError(null);
-      try {
-        const mlItems = await window.nndd.invoke<MyListItem[]>(
-          window.nndd.channels.MYLIST_RENEW,
-          id
-        );
-        const subDir = makeSubfolder
-          ? (await window.nndd.invoke<{ name: string } | null>(
-              window.nndd.channels.MYLIST_FETCH_INFO,
-              id
-            ))?.name
-          : undefined;
-        for (const it of mlItems) {
-          await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId: it.videoId, subDir });
-        }
-        clearInput();
-        reload();
-      } catch (e) {
-        setMylistError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setMylistAdding(false);
-      }
-      return;
-    }
-
-    // シリーズURL検出: nicovideo.jp/.../series/数字 を含む場合
     const seriesMatch = id.match(/nicovideo\.jp(?:\/user\/\d+)?\/series\/(\d+)/);
-    if (seriesMatch) {
-      setMylistAdding(true);
-      setMylistError(null);
-      try {
-        const seriesData = await window.nndd.invoke<{ name: string; items: { videoId: string; title: string }[] }>(
-          IpcChannel.SERIES_FETCH,
-          seriesMatch[1]
-        );
-        const subDir = makeSubfolder ? seriesData.name : undefined;
-        for (const it of seriesData.items) {
-          await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId: it.videoId, subDir });
-        }
-        clearInput();
-        reload();
-      } catch (e) {
-        setMylistError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setMylistAdding(false);
-      }
-      return;
-    }
-
-    // 投稿者ページURL検出: nicovideo.jp/user/数字 単体 (mylist/seriesが続かない場合)
+    // 投稿者ページは nicovideo.jp/user/数字 単体のとき (mylist/seriesが続かない場合)
     const userMatch = id.match(/nicovideo\.jp\/user\/(\d+)\/?(?:[?#].*)?$/);
-    if (userMatch) {
-      setMylistAdding(true);
-      setMylistError(null);
-      try {
-        const userArgs = { url: userMatch[1], type: RssType.USER_UPLOAD_VIDEO };
-        const userItems = await window.nndd.invoke<MyListItem[]>(
-          window.nndd.channels.MYLIST_RENEW,
-          userArgs
-        );
-        const subDir = makeSubfolder
-          ? (await window.nndd.invoke<{ name: string } | null>(
-              window.nndd.channels.MYLIST_FETCH_INFO,
-              userArgs
-            ))?.name
-          : undefined;
-        for (const it of userItems) {
-          await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId: it.videoId, subDir });
-        }
-        clearInput();
-        reload();
-      } catch (e) {
-        setMylistError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setMylistAdding(false);
+    if (mylistMatch || (userMatch && !seriesMatch)) {
+      const target = mylistMatch ? id : { url: userMatch![1], type: RssType.USER_UPLOAD_VIDEO };
+      const list = await window.nndd.invoke<MyListItem[]>(window.nndd.channels.MYLIST_RENEW, target);
+      videoIds = list.map((it) => it.videoId);
+      if (makeSubfolder) {
+        const info = await window.nndd.invoke<{ name: string } | null>(window.nndd.channels.MYLIST_FETCH_INFO, target);
+        subDir = info?.name;
       }
-      return;
+    } else if (seriesMatch) {
+      const series = await window.nndd.invoke<{ name: string; items: { videoId: string }[] } | null>(
+        IpcChannel.SERIES_FETCH,
+        seriesMatch[1]
+      );
+      if (!series) throw new Error('シリーズの情報を取得できませんでした');
+      videoIds = series.items.map((it) => it.videoId);
+      if (makeSubfolder) subDir = series.name;
+    } else {
+      // 生放送 (lv12345 / 生放送のURL) はタイムシフトのダウンロード
+      const liveId = extractLiveIdFromInput(id);
+      if (liveId) return enqueueLiveDownload(liveId, liveId) === null ? 'declined' : 'added';
+      await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId: id });
+      return 'added';
     }
+    const r = await enqueueMany(videoIds, subDir);
+    if (r.failed > 0) throw new Error(`${videoIds.length}件中${r.failed}件を追加できませんでした (${r.error})`);
+    return 'added';
+  };
 
-    // 生放送 (lv12345 / 生放送のURL) はタイムシフトのダウンロード
-    const liveId = extractLiveIdFromInput(id);
-    if (liveId) {
-      if (enqueueLiveDownload(liveId, liveId) === null) return;
-      clearInput();
+  /** 1行ずつ順に追加する。失敗した行があっても残りを続け、最後にまとめて表示する。戻り値はすべて追加できたか */
+  const addLines = async (lines: string[]): Promise<boolean> => {
+    setMylistAdding(true);
+    setMylistError(null);
+    const errors: string[] = [];
+    let declined = false;
+    for (const line of lines) {
+      try {
+        if ((await addOne(line)) === 'declined') declined = true;
+      } catch (e) {
+        const message = toUserFriendlyErrorMessage(e);
+        errors.push(lines.length > 1 ? `${line}: ${message}` : message);
+      }
       reload();
-      return;
     }
+    setMylistAdding(false);
+    if (errors.length > 0) setMylistError(errors.join(' / '));
+    return errors.length === 0 && !declined;
+  };
 
-    await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, {
-      videoId: id
-    });
-    clearInput();
-    reload();
+  /** 入力欄の内容を追加する。追加できなかったときは、やり直せるよう入力を残す */
+  const handleAdd = async (): Promise<void> => {
+    const id = videoId.trim();
+    if (id && (await addLines([id]))) setVideoId('');
   };
 
   const [dragOver, setDragOver] = useState(false);
@@ -165,14 +121,14 @@ export function DownloadView(): JSX.Element {
     e.preventDefault();
     const raw = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
     const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
-    for (const line of lines) await handleAdd(line);
+    await addLines(lines);
   };
 
   // Ctrl+V (貼り付け) で、クリップボードの動画URL・動画ID・マイリストURLをそのまま追加する (元: 本家の「クリップボード自動貼付」)。
   // 入力欄などに貼り付けるときは何もしない。DLリストタブを開いている間だけ有効
   const activeTab = useAppStore((s) => s.activeTab);
-  const handleAddRef = useRef(handleAdd);
-  handleAddRef.current = handleAdd;
+  const addLinesRef = useRef(addLines);
+  addLinesRef.current = addLines;
   useEffect(() => {
     if (activeTab !== 'download') return;
     const onPaste = (e: ClipboardEvent): void => {
@@ -184,9 +140,7 @@ export function DownloadView(): JSX.Element {
         .filter((l) => l && (extractVideoIdFromInput(l) || extractLiveIdFromInput(l) || /nicovideo\.jp(?:\/user\/\d+)?\/mylist\/\d+/.test(l)));
       if (lines.length === 0) return;
       e.preventDefault();
-      void (async () => {
-        for (const line of lines) await handleAddRef.current(line);
-      })();
+      void addLinesRef.current(lines);
     };
     document.addEventListener('paste', onPaste);
     return () => document.removeEventListener('paste', onPaste);
@@ -291,7 +245,7 @@ export function DownloadView(): JSX.Element {
           title="入力した動画ID・URLを追加します。動画やマイリストのURLをこの画面にドロップしても追加できます"
           className="text-xs px-3 py-1 bg-nndd-accent text-white rounded hover:opacity-80 disabled:opacity-50"
         >
-          {mylistAdding ? 'マイリスト取得中…' : 'DLリストに追加'}
+          {mylistAdding ? '追加中…' : 'DLリストに追加'}
         </button>
         {mylistError && (
           <span className="text-xs text-red-500 dark:text-red-400 truncate max-w-xs" title={mylistError}>

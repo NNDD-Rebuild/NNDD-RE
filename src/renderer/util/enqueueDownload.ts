@@ -1,4 +1,5 @@
 import type { DownloadKind } from '@shared/types/download';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 /**
  * 動画カードの DL ボタンからダウンロードをキューに積む。
@@ -16,6 +17,28 @@ export function enqueueDownload(videoId: string, isDownloaded: boolean, kind?: D
   if (commentDiff) return 'コメント差分取得をDLリストに追加しました';
   if (commentOnly) return 'コメントのみDLリストに追加しました';
   return 'DLリストに追加しました';
+}
+
+export interface EnqueueManyResult {
+  added: number;
+  failed: number;
+  /** 最初の失敗の理由。失敗が無ければ null */
+  error: string | null;
+}
+
+/** 複数の動画をまとめてキューに積む。途中で追加できない動画があっても、残りの追加を続ける */
+export async function enqueueMany(videoIds: string[], subDir?: string): Promise<EnqueueManyResult> {
+  const result: EnqueueManyResult = { added: 0, failed: 0, error: null };
+  for (const videoId of videoIds) {
+    try {
+      await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId, subDir });
+      result.added++;
+    } catch (e) {
+      result.failed++;
+      result.error ??= toUserFriendlyErrorMessage(e);
+    }
+  }
+  return result;
 }
 
 /**
