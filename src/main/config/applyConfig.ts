@@ -1,4 +1,4 @@
-import { setLogLevel } from '../util/Logger';
+import { setLogLevel, setLogRotation } from '../util/Logger';
 import { ImageCache } from '../util/ImageCache';
 import { getConfigStore } from './ConfigStore';
 
@@ -9,6 +9,7 @@ import { getConfigStore } from './ConfigStore';
 export function applyConfigToMain(): void {
   const config = getConfigStore();
   setLogLevel(config.get('logLevel'));
+  setLogRotation(config.get('logRotation'));
   const { enabled, maxSizeMb } = config.get('imageCache');
   ImageCache.setEnabled(enabled);
   ImageCache.setMaxSizeMb(maxSizeMb);

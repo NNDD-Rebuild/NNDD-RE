@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
-import { getConfigStore } from '../config/ConfigStore';
 import { SESSION_START_MARK } from './LogExtract';
 import { format } from './LogFormat';
 
@@ -22,6 +21,9 @@ let logFilePath: string | null = null;
 let initialized = false;
 let currentLogLevel: 'standard' | 'verbose' = 'standard';
 
+/** 上限サイズと保持世代数。設定を読み終えるまでは null (ローテートしない) */
+let rotation: { maxSizeMb: number; maxFiles: number } | null = null;
+
 /** 開発実行 (未パッケージ) か。app 未取得時は false 扱い */
 function isDevRun(): boolean {
   return app ? !app.isPackaged : false;
@@ -33,6 +35,10 @@ export function setLogLevel(level: 'standard' | 'verbose'): void {
 
 export function getLogLevel(): 'standard' | 'verbose' {
   return currentLogLevel;
+}
+
+export function setLogRotation(value: { maxSizeMb: number; maxFiles: number }): void {
+  rotation = value;
 }
 
 function writeSessionMarker(): void {
@@ -103,15 +109,12 @@ function writeToFile(level: string, tag: string, message: string): void {
   if (!initialized) ensureInit();
   if (!logFilePath) return;
   try {
-    if (fs.existsSync(logFilePath)) {
-      const stat = fs.statSync(logFilePath);
-      const rotation = getConfigStore().get('logRotation') ?? { maxSizeMb: 1, maxFiles: 3 };
-      if (stat.size > rotation.maxSizeMb * 1_000_000) {
-        try {
-          rotateLogFile(logFilePath, Math.max(1, rotation.maxFiles));
-        } catch {
-          // 世代をずらせなくても、今回の行は本体に書く
-        }
+    const size = fs.statSync(logFilePath, { throwIfNoEntry: false })?.size ?? 0;
+    if (rotation && size > rotation.maxSizeMb * 1_000_000) {
+      try {
+        rotateLogFile(logFilePath, Math.max(1, rotation.maxFiles));
+      } catch {
+        // 世代をずらせなくても、今回の行は本体に書く
       }
     }
     const line = `${formatLocalTimestamp(new Date())} [${level}][${tag}] ${message}\n`;

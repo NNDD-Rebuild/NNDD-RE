@@ -11,7 +11,7 @@ import {
 import { isValidConfigValue } from '../../config/configValue';
 import { autoConfigureAllowedRoots } from '../../player/LocalVideoProtocol';
 import { getDiscordRpcManager } from '../../discord/DiscordRpcManager';
-import { createLogger, setLogLevel } from '../../util/Logger';
+import { createLogger, setLogLevel, setLogRotation } from '../../util/Logger';
 import type { IpcHandlerContext } from './context';
 
 const log = createLogger('IPC');
@@ -97,6 +97,9 @@ export function registerConfigHandlers(ctx: IpcHandlerContext): void {
     }
     if (key === 'logLevel') {
       setLogLevel(value as 'standard' | 'verbose');
+    }
+    if (key === 'logRotation' || key.startsWith('logRotation.')) {
+      setLogRotation(getConfigStore().get('logRotation'));
     }
     if (key === 'live.followNotify' || key === 'live.followNotifyIntervalMin') {
       liveFollowNotifier.apply();
