@@ -124,28 +124,26 @@ export class MediabunnyMuxer {
 
       // 先頭のタイムスタンプを 0 に揃える場合は、映像・音声のうち早い方を基準に同じだけ引く
       // (両トラックの相対的な位置は保つ)
+      const firstTimestamp = Math.min(await videoTrack.getFirstTimestamp(), await audioTrack.getFirstTimestamp());
       let startBase = 0;
       if (opts.normalizeStart) {
-        startBase = Math.min(await videoTrack.getFirstTimestamp(), await audioTrack.getFirstTimestamp());
+        startBase = firstTimestamp;
         log.info('normalize start timestamp, base (sec):', startBase);
+      } else if (firstTimestamp + REORDER_MARGIN_SEC < 0) {
+        // AACのエンコーダ遅延(priming samples)等で先頭がマージンを超えて負になる場合。
+        // 片方だけをずらすと音ずれするので、両トラックを同じだけずらす
+        startBase = firstTimestamp + REORDER_MARGIN_SEC;
+        log.warn('first packet still negative after margin, shifting both tracks by', -startBase);
       }
 
-      // AACのエンコーダ遅延(priming samples)等で先頭パケットのtimestampが
-      // マージンを超えて負になる場合に備え、追加のシフトも行う。
       let videoPacketCount = 0;
       let videoIsFirst = true;
-      let videoTimestampOffset = 0;
       for await (const packet of videoSink.packets()) {
         if (opts.signal?.aborted) {
           await output.cancel();
           throw new Error('mediabunny mux aborted');
         }
-        const shifted = packet.timestamp - startBase + REORDER_MARGIN_SEC;
-        if (videoIsFirst && shifted < 0) {
-          videoTimestampOffset = shifted;
-          log.warn('video first packet still negative after margin, shifting by', -videoTimestampOffset);
-        }
-        const adjusted = packet.clone({ timestamp: shifted - videoTimestampOffset });
+        const adjusted = packet.clone({ timestamp: packet.timestamp - startBase + REORDER_MARGIN_SEC });
         await videoSource.add(
           adjusted,
           videoIsFirst && videoDecoderConfig ? { decoderConfig: videoDecoderConfig } : undefined
@@ -161,18 +159,12 @@ export class MediabunnyMuxer {
 
       let audioPacketCount = 0;
       let audioIsFirst = true;
-      let audioTimestampOffset = 0;
       for await (const packet of audioSink.packets()) {
         if (opts.signal?.aborted) {
           await output.cancel();
           throw new Error('mediabunny mux aborted');
         }
-        const shifted = packet.timestamp - startBase + REORDER_MARGIN_SEC;
-        if (audioIsFirst && shifted < 0) {
-          audioTimestampOffset = shifted;
-          log.warn('audio first packet still negative after margin, shifting by', -audioTimestampOffset);
-        }
-        const adjusted = packet.clone({ timestamp: shifted - audioTimestampOffset });
+        const adjusted = packet.clone({ timestamp: packet.timestamp - startBase + REORDER_MARGIN_SEC });
         await audioSource.add(
           adjusted,
           audioIsFirst && audioDecoderConfig ? { decoderConfig: audioDecoderConfig } : undefined
