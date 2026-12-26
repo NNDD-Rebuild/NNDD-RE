@@ -43,6 +43,8 @@ export function usePlaybackTicker({
 }): void {
   /** レジューム位置保存の間引きタイマー */
   const lastResumeSaveAtRef = useRef(0);
+  /** プリロードに失敗した動画。同じ動画の再生中は取得し直さない */
+  const preloadFailedRef = useRef<{ from: string | null; videoId: string } | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -75,11 +77,14 @@ export function usePlaybackTicker({
         }
       }
 
-      if (v && !isLocalRef.current && preloadRef.current === null && v.duration > 0) {
+      // 次の動画を読み込み中 (前の動画がまだ流れている) と一時停止中は、プリロードしない
+      const isCurrent = loadedId !== null && loadedId === playInfoRef.current?.videoId;
+      if (v && !v.paused && isCurrent && !isLocalRef.current && preloadRef.current === null && v.duration > 0) {
         const remaining = v.duration - t;
         if (remaining > 0 && remaining <= 5) {
           const nextId = getNextVideoId();
-          if (nextId) {
+          const failed = preloadFailedRef.current;
+          if (nextId && !(failed?.from === loadedId && failed.videoId === nextId)) {
             // 取得中の目印。initStreaming が消費 (null 化) した後に結果が届いた場合は
             // 書き戻さない (古いプリロードが残って次回のプリロードを塞ぐのを防ぐ)
             const pending: PreloadEntry = { videoId: nextId };
@@ -101,8 +106,10 @@ export function usePlaybackTicker({
                   preloadRef.current = { videoId: nextId, watchInfo, stream };
                 } else {
                   preloadRef.current = null;
+                  preloadFailedRef.current = { from: loadedId, videoId: nextId };
                 }
               } catch {
+                preloadFailedRef.current = { from: loadedId, videoId: nextId };
                 if (preloadRef.current === pending) preloadRef.current = null;
               }
             })();

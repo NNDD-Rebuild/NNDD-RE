@@ -308,7 +308,7 @@ export default function PlayerApp(): JSX.Element {
           // 連続再生の自動遷移 (autoNext) は直前の状態を引き継ぎ、手動で開いたときだけ設定に合わせ直す
           if (params.enableFolderAutoNext) enableAutoNextFolder();
           else if (params.disableFolderAutoNext) disableAutoNextFolder();
-          else if (!params.autoNext) restoreAutoNextFolder();
+          else if (!params.autoNext && !params.keepFolderAutoNext) restoreAutoNextFolder();
           if (params.searchPlaylist && params.searchPlaylist.length > 0) {
             updateSearchPlaylist(params.searchPlaylist);
           } else {

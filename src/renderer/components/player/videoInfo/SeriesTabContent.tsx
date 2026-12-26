@@ -40,6 +40,8 @@ export function SeriesTabContent({
 
   // 取得中に別シリーズの動画へ切り替わった場合、前のシリーズの結果で一覧と連続再生の候補 (onPageLoaded) を上書きしない
   const fetchSeqRef = useRef(0);
+  /** items がどのシリーズのものか */
+  const itemsSeriesIdRef = useRef('');
   const fetchSeriesPage = (targetPage?: number): void => {
     const seq = ++fetchSeqRef.current;
     setLoading(true);
@@ -50,10 +52,10 @@ export function SeriesTabContent({
       )
       .then((r) => {
         if (seq !== fetchSeqRef.current) return;
+        itemsSeriesIdRef.current = seriesId;
         setItems(r.items);
         setPage(r.page);
         setTotalPages(r.totalPages);
-        onPageLoaded?.(r.items, r.page, r.totalPages, seriesId);
         if (targetPage) listRef.current?.scrollTo(0, 0);
       })
       .catch((e: unknown) => {
@@ -68,6 +70,14 @@ export function SeriesTabContent({
     fetchSeriesPage();
     return () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); };
   }, [seriesId]);
+
+  // 連続再生の一覧には、再生中の動画があるページだけを渡す。
+  // 別のページをめくって見ているだけのときに上書きすると、次の動画が分からなくなって止まる
+  useEffect(() => {
+    if (itemsSeriesIdRef.current !== seriesId || !items.some((i) => i.videoId === currentVideoId)) return;
+    onPageLoaded?.(items, page, totalPages, seriesId);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- onPageLoaded は描画ごとに変わるが、同じ内容を渡し直す必要はない
+  }, [items, page, totalPages, currentVideoId, seriesId]);
 
   useEffect(() => {
     if (!loading && items.length > 0 && activeRef.current) {

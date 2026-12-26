@@ -42,6 +42,8 @@ export interface OpenPlayerParams {
    * ライブラリ以外の画面での連続再生 (検索結果・シリーズ等) が、フォルダ内の次の動画に取られないようにする。
    */
   disableFolderAutoNext?: boolean;
+  /** 前へ / 次への操作による遷移か。フォルダ内連続再生の状態を、設定に戻さず引き継ぐ */
+  keepFolderAutoNext?: boolean;
   /** 自動再生による遷移か (true なら最小化中のウィンドウを前面に出さない) */
   autoNext?: boolean;
   /** 音声のみ再生モード */

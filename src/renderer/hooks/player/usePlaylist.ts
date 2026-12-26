@@ -228,6 +228,7 @@ export function usePlaylist({
       if (active.idx < active.list.length - 1) {
         window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
           localPath: active.list[active.idx + 1], folderPlaylist: active.list, audioOnly: isAudio,
+          keepFolderAutoNext: true,
         });
       }
       return;
@@ -277,6 +278,7 @@ export function usePlaylist({
       if (active.idx > 0) {
         window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
           localPath: active.list[active.idx - 1], folderPlaylist: active.list, audioOnly: isAudio,
+          keepFolderAutoNext: true,
         });
       }
       return;
