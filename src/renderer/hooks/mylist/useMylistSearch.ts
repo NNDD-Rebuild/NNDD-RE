@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { MyList, MyListItem } from '@shared/types';
 import { IpcChannel } from '@shared/types';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import type { VideoCardData } from '@renderer/components/common/VideoCard';
 import { mylistItemToCard, pageSizeOf, type Selected } from '@renderer/components/mylist/mylistUtils';
 
@@ -30,6 +31,8 @@ export function useMylistSearch({
   const [allItems, setAllItems] = useState<VideoCardData[] | null>(null);
   const [loadingAll, setLoadingAll] = useState(false);
   const [loadedCount, setLoadedCount] = useState(0);
+  /** 全件取得に失敗した理由。失敗したら自動では取り直さず、利用者の再試行を待つ */
+  const [loadAllError, setLoadAllError] = useState<string | null>(null);
   const cancelLoadAllRef = useRef(false);
   const isLoadingAllRef = useRef(false);
   // リスト切替 (resetSearch) ごとに進める世代。cancelLoadAllRef は次の全件取得の開始で false に戻るため、
@@ -45,10 +48,14 @@ export function useMylistSearch({
     setLoadingAll(false);
   };
 
-  /** 検索語・全件キャッシュをクリアし、進行中の全件取得を中断する (リスト切替時) */
-  const resetSearch = (): void => {
+  /**
+   * 検索語・全件キャッシュをクリアし、進行中の全件取得を中断する (リスト切替時)。
+   * @param keepError 全件取得の失敗を残す (同じリストのページ送りのたびに取り直さないため)
+   */
+  const resetSearch = (keepError = false): void => {
     setSearchText('');
     setAllItems(null);
+    if (!keepError) setLoadAllError(null);
     cancelLoadAll();
   };
 
@@ -84,11 +91,13 @@ export function useMylistSearch({
     const gen = loadAllGenRef.current;
     setLoadingAll(true);
     setLoadedCount(0);
+    setLoadAllError(null);
     try {
       const merged = await fetchAllMylistPages(selected.mylist);
       if (merged !== null) setAllItems(merged);
-    } catch {
-      // 失敗時は現在ページのみでの検索にフォールバック (allItems は null のまま)
+    } catch (e) {
+      // 失敗時は現在ページのみでの検索・並び替えにフォールバック (allItems は null のまま)
+      if (gen === loadAllGenRef.current) setLoadAllError(toUserFriendlyErrorMessage(e));
     } finally {
       // リスト切替後は、切替先で始まった全件取得の読込中表示・二重起動防止を解除しない
       if (gen === loadAllGenRef.current) {
@@ -101,7 +110,7 @@ export function useMylistSearch({
   const handleSearchTextChange = (value: string): void => {
     setSearchText(value);
     if (value.trim()) {
-      if (allItems === null) void loadAllPagesForSearch();
+      if (allItems === null && loadAllError === null) void loadAllPagesForSearch();
     } else {
       // 検索窓を空にしたら取得を中断 (世代も進め、中断が済む前の再入力でも全件取得を再開できるようにする)
       cancelLoadAll();
@@ -131,6 +140,7 @@ export function useMylistSearch({
     loadingAll,
     setLoadingAll,
     loadedCount,
+    loadAllError,
     setLoadedCount,
     cancelLoadAllRef,
     filteredItems,

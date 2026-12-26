@@ -13,6 +13,8 @@ export function MyListFilterBar({
   onSearchConfirm,
   loadingAll,
   loadedCount,
+  loadAllError,
+  onRetryLoadAll,
   totalItems,
   sort,
   onSortChange
@@ -25,6 +27,9 @@ export function MyListFilterBar({
   onSearchConfirm: () => void;
   loadingAll: boolean;
   loadedCount: number;
+  /** 全件読込に失敗した理由 (並び替え・絞り込みは表示中のページだけが対象になる) */
+  loadAllError: string | null;
+  onRetryLoadAll: () => void;
   totalItems: number;
   /** 指定時のみ並び順の選択を出す (マイリスト用。プレイリストは手動の並びなので出さない) */
   sort?: MylistSort;
@@ -80,7 +85,20 @@ export function MyListFilterBar({
           全件読込中… ({loadedCount.toLocaleString()}/{totalItems.toLocaleString()}件)
         </span>
       )}
-      <span className="text-nndd-subtext">{filteredItems.length} 件</span>
+      {loadAllError && !loadingAll && (
+        <>
+          <span className="text-red-500 dark:text-red-400 truncate flex-1 min-w-0" title={loadAllError}>
+            ⚠ 全件を読み込めませんでした。表示中のページだけが対象です ({loadAllError})
+          </span>
+          <button
+            onClick={onRetryLoadAll}
+            className="shrink-0 px-2 py-0.5 bg-nndd-border rounded hover:bg-nndd-accent hover:text-white"
+          >
+            再試行
+          </button>
+        </>
+      )}
+      <span className="text-nndd-subtext shrink-0">{filteredItems.length} 件</span>
     </div>
   );
 }

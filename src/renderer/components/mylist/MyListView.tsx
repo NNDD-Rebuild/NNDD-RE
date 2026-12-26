@@ -89,6 +89,7 @@ export function MyListView(): JSX.Element {
     setLoadingAll,
     loadedCount,
     setLoadedCount,
+    loadAllError,
     cancelLoadAllRef,
     filteredItems: searchedItems,
     loadAllPages,
@@ -184,11 +185,11 @@ export function MyListView(): JSX.Element {
 
   // 並び順を取得順以外にしたら、残りのページも取得して全件を並べ替えられるようにする
   useEffect(() => {
-    if (sortActive && selected?.kind === 'mylist' && !loading && allItems === null && totalItems > items.length) {
+    if (sortActive && selected?.kind === 'mylist' && !loading && allItems === null && loadAllError === null && totalItems > items.length) {
       void loadAllPages();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 並び順・一覧が変わったときだけ判定する
-  }, [sortActive, selected, loading, allItems, totalItems, items.length]);
+  }, [sortActive, selected, loading, allItems, loadAllError, totalItems, items.length]);
 
   const handleSortChange = (next: MylistSort): void => {
     if (selected?.kind !== 'mylist') return;
@@ -257,7 +258,7 @@ export function MyListView(): JSX.Element {
     setSelectedIds(new Set());
     setLastClickedId(null);
     setCurrentPage(page);
-    resetSearch();
+    resetSearch(page > 1);
     try {
       if (ml.type === RssType.SERIES) {
         const seriesId = ml.myListUrl.match(/series\/(\d+)/)?.[1] ?? ml.myListUrl;
@@ -1040,14 +1041,16 @@ export function MyListView(): JSX.Element {
                 onSearchConfirm={handleSearchConfirm}
                 loadingAll={loadingAll}
                 loadedCount={loadedCount}
+                loadAllError={loadAllError}
+                onRetryLoadAll={() => void loadAllPages()}
                 totalItems={totalItems}
                 sort={sortable ? currentSort : undefined}
                 onSortChange={sortable ? handleSortChange : undefined}
               />
             )}
 
-            {/* ページネーションバー (固定、マイリストのみ) */}
-            {selected.kind === 'mylist' && (items.length > 0 || loading) && totalItems > pageSizeOf(selected.mylist.type) && !sortActive && (
+            {/* ページネーションバー (固定、マイリストのみ)。並べ替え中は全件を1つの一覧に出すが、全件が揃うまではページ単位で見られるようにする */}
+            {selected.kind === 'mylist' && (items.length > 0 || loading) && totalItems > pageSizeOf(selected.mylist.type) && !(sortActive && allItems) && (
               <MyListPagination
                 totalItems={totalItems}
                 pageSize={pageSizeOf(selected.mylist.type)}
