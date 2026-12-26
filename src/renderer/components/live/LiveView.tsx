@@ -463,6 +463,18 @@ export function LiveView(): JSX.Element {
     [fetchList]
   );
 
+  /** サブタブを切り替える。前のタブの番組が、新しいタブのボタン付きで一瞬見えないように一覧を空にする */
+  const switchSubTab = (tab: SubTab): void => {
+    if (tab === subTab) return;
+    loadSeqRef.current++;
+    setPrograms([]);
+    setTotal(0);
+    setNextOffset(null);
+    setError('');
+    setLoading(true);
+    setSubTab(tab);
+  };
+
   // サブタブ切替時に読み込む (検索タブは検索実行時のみ)
   useEffect(() => {
     setTsMessage(null);
@@ -481,7 +493,12 @@ export function LiveView(): JSX.Element {
 
   // ログイン状態が確定/変化したら、ログイン必須タブを読み直す。
   // アカウントを切り替えたときは、アカウントごとの録画予約の一覧も読み直す
+  const loadedLoginRef = useRef({ isLoggedIn, activeAccountId });
   useEffect(() => {
+    // 開いた直後の読み込みは、上のサブタブの effect が行う
+    const last = loadedLoginRef.current;
+    if (last.isLoggedIn === isLoggedIn && last.activeAccountId === activeAccountId) return;
+    loadedLoginRef.current = { isLoggedIn, activeAccountId };
     if (LOGIN_REQUIRED_TABS.includes(subTab) || subTab === 'recordReservations') void load(subTab, null, false, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ログイン状態・アカウントの変化だけを見る
   }, [isLoggedIn, activeAccountId]);
@@ -533,7 +550,7 @@ export function LiveView(): JSX.Element {
     if (!pendingLiveSearch) return;
     setPendingLiveSearch(null);
     if (subTab !== 'search') skipSubTabSearchLoadRef.current = true;
-    setSubTab('search');
+    switchSubTab('search');
     setKeyword(pendingLiveSearch);
     runSearch(pendingLiveSearch);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runSearch は毎回作り直されるため、pendingLiveSearch が来た時だけ検索する
@@ -726,7 +743,7 @@ export function LiveView(): JSX.Element {
         {SUB_TABS.map((t) => (
           <button
             key={t.id}
-            onClick={() => setSubTab(t.id)}
+            onClick={() => switchSubTab(t.id)}
             className={[
               'px-3 py-1 text-xs rounded-t',
               subTab === t.id ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'
