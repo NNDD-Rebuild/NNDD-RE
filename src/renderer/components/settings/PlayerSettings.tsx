@@ -93,7 +93,7 @@ export function PlayerSettings(): JSX.Element {
   );
   const [controlUiSize, setControlUiSize] = useConfig<'small' | 'normal' | 'large'>(
     'player.controlUiSize',
-    'small'
+    'normal'
   );
   const [openVideoLinkInPlayer, setOpenVideoLinkInPlayer] = useConfig<boolean>(
     'player.openVideoLinkInPlayer',

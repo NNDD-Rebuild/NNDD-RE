@@ -107,7 +107,7 @@ export function VideoController({
   extraButtons,
   formatQualityLabel
 }: Props): JSX.Element {
-  const [uiSize] = useConfig<'small' | 'normal' | 'large'>('player.controlUiSize', 'small');
+  const [uiSize] = useConfig<'small' | 'normal' | 'large'>('player.controlUiSize', 'normal');
   const zoomFactor = uiSize === 'large' ? 1.5 : uiSize === 'normal' ? 1.3 : 1;
 
   const [playing, setPlaying] = useState(false);

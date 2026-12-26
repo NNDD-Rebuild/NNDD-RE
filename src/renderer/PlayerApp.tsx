@@ -238,7 +238,7 @@ export default function PlayerApp(): JSX.Element {
     'player.commentWindowAutoOpen',
     false
   );
-  const [controlUiSize] = useConfig<'small' | 'normal' | 'large'>('player.controlUiSize', 'small');
+  const [controlUiSize] = useConfig<'small' | 'normal' | 'large'>('player.controlUiSize', 'normal');
   const controlZoom = controlUiSize === 'large' ? 1.5 : controlUiSize === 'normal' ? 1.3 : 1;
 
   useNiconicoEmbed(niconicoVideoId, webviewWrapperRef);

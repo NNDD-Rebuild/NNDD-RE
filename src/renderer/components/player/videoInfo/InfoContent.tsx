@@ -14,7 +14,7 @@ interface CopyMenu {
 
 /** 動画情報タブ: タイトル・投稿者・チャンネル・タグ・説明文 */
 export function InfoContent({ watch, ichibaHtmlPath }: { watch: WatchPageInfo | null; ichibaHtmlPath?: string }): JSX.Element {
-  const [openVideoLinkInPlayer] = useConfig<boolean>('player.openVideoLinkInPlayer', false);
+  const [openVideoLinkInPlayer] = useConfig<boolean>('player.openVideoLinkInPlayer', true);
   const [ctxMenu, setCtxMenu] = useState<CopyMenu | null>(null);
 
   const description = watch?.description ?? '';

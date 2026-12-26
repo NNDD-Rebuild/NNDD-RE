@@ -25,7 +25,7 @@ export function LiveProgramInfo({
   programId: string;
   commentLock: LiveCommentLock | null;
 }): JSX.Element {
-  const [openVideoLinkInPlayer] = useConfig<boolean>('player.openVideoLinkInPlayer', false);
+  const [openVideoLinkInPlayer] = useConfig<boolean>('player.openVideoLinkInPlayer', true);
   const [ownerCtxMenu, setOwnerCtxMenu] = useState<{ x: number; y: number } | null>(null);
 
   // 経過時間の表示で毎秒描画し直すので、説明文は変わったときだけ組み直す
