@@ -27,6 +27,12 @@ import { LibraryGridView } from './LibraryGridView';
 import { LibraryTableView } from './LibraryTableView';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
+/** path が folder 自身か、その配下か */
+function isSameOrSubFolder(path: string, folder: string): boolean {
+  const sep = folder.includes('\\') ? '\\' : '/';
+  return path === folder || path.startsWith(folder + sep);
+}
+
 /** 「ライブラリが空」の更新確認を、アプリ起動中に一度だけ出すための印 (本家の askAndRenewAtBootTime 相当) */
 let emptyLibraryPrompted = false;
 
@@ -63,12 +69,20 @@ export function LibraryView(): JSX.Element {
     window.nndd.invoke<SortDir>(window.nndd.channels.CONFIG_GET, 'ui.librarySortDir')
       .then((v) => { if (v === 'asc' || v === 'desc') setSortDir(v); })
       .catch(() => {});
+  }, []);
+
+  // LAN の設定は、設定タブで変えたあとに戻ってきたときにも反映する
+  const activeTab = useAppStore((s) => s.activeTab);
+  useEffect(() => {
+    if (activeTab !== 'library') return;
     window.nndd.invoke<{ enabled: boolean; address: string; port: number }>(
       window.nndd.channels.CONFIG_GET, 'remoteNndd'
     ).then((cfg) => {
-      setLanEnabled(!!(cfg?.enabled && cfg.address));
+      const enabled = !!(cfg?.enabled && cfg.address);
+      setLanEnabled(enabled);
+      if (!enabled) setSelectedFolder((cur) => (cur === LAN_FOLDER ? null : cur));
     }).catch(() => {});
-  }, []);
+  }, [activeTab]);
 
   useEffect(() => { setDisplayMode(globalLibraryMode); }, [globalLibraryMode]);
 
@@ -81,7 +95,7 @@ export function LibraryView(): JSX.Element {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
 
   // 動画一覧の読み込み (初回・タブ復帰時・DL 完了時に reload)
-  const { videos, setVideos, commentOnlyVideos, setCommentOnlyVideos, loading, fsFolders, reload } = useLibraryVideos();
+  const { videos, setVideos, commentOnlyVideos, setCommentOnlyVideos, loading, loadError, fsFolders, reload } = useLibraryVideos();
 
   const folderCreate = useLibraryFolderCreate(reload);
   const freeSpace = useFreeSpace(videos.length);
@@ -356,7 +370,8 @@ export function LibraryView(): JSX.Element {
 
   // ライブラリが空なら、最初に開いたときに一度だけ更新 (スキャン) するか確認する
   useEffect(() => {
-    if (loading || emptyLibraryPrompted) return;
+    // 読み込みに失敗したときは、空かどうか分からない
+    if (loading || loadError || emptyLibraryPrompted) return;
     emptyLibraryPrompted = true;
     if (videos.length > 0 || commentOnlyVideos.length > 0) return;
     if (window.confirm('ライブラリに動画が登録されていません。\n今すぐ動画の保存先をスキャンしてライブラリを更新しますか?\n(動画が多いと時間がかかることがあります。後から「ライブラリを更新」でも実行できます。)')) {
@@ -364,15 +379,13 @@ export function LibraryView(): JSX.Element {
     }
     // 読み込みが終わった最初の1回だけ判定する
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading]);
+  }, [loading, loadError]);
 
   /** フォルダの移動・名前変更のあと、選択中のフォルダがその配下なら新しいパスに付け替える */
   const remapSelectedFolder = (oldPath: string, newPath: string): void => {
     setSelectedFolder((cur) => {
       if (cur === null || cur === LAN_FOLDER) return cur;
-      if (cur === oldPath) return newPath;
-      const sep = oldPath.includes('\\') ? '\\' : '/';
-      return cur.startsWith(oldPath + sep) ? newPath + cur.slice(oldPath.length) : cur;
+      return isSameOrSubFolder(cur, oldPath) ? newPath + cur.slice(oldPath.length) : cur;
     });
   };
 
@@ -396,7 +409,8 @@ export function LibraryView(): JSX.Element {
     setMoveError(null);
     try {
       await window.nndd.invoke(IpcChannel.LIBRARY_FOLDER_DELETE, folderPath);
-      if (selectedFolder === folderPath) setSelectedFolder(null);
+      // 配下のフォルダを選択していたときも、選択を解除する
+      setSelectedFolder((cur) => (cur !== null && isSameOrSubFolder(cur, folderPath) ? null : cur));
     } catch (err) {
       setMoveError(toUserFriendlyErrorMessage(err));
     }
@@ -531,7 +545,7 @@ export function LibraryView(): JSX.Element {
               filteredCount={filtered.length}
               moving={moving}
               selectedCount={selectedVideoIds.size}
-              moveError={moveError}
+              moveError={moveError ?? (loadError && `ライブラリを読み込めませんでした: ${loadError}`)}
               displayMode={displayMode}
               onToggleDisplayMode={() => setDisplayMode(displayMode === 'table' ? 'grid' : 'table')}
               continuousPlayDisabled={sorted.length === 0 || mode === 'commentOnly'}

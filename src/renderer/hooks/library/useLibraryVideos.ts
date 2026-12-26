@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { NNDDREVideo } from '@shared/types';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useAppStore } from '@renderer/store/useAppStore';
 
 /** DL 完了による再読み込みをまとめる間隔。一括DLで短い動画やコメントだけの取得が続くと、完了のたびに全件を読み直すことになるため */
@@ -15,6 +16,8 @@ export function useLibraryVideos() {
   /** 「コメントのみ」で取得した (動画ファイルを持たない) 動画 */
   const [commentOnlyVideos, setCommentOnlyVideos] = useState<NNDDREVideo[]>([]);
   const [loading, setLoading] = useState(true);
+  /** 最後の読み込みに失敗したときの理由 (一覧は前の内容のまま) */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [fsFolders, setFsFolders] = useState<string[]>([]);
 
   // 再読み込みは表示中の一覧を残したまま裏で差し替える (「読み込み中…」表示にすると
@@ -41,10 +44,13 @@ export function useLibraryVideos() {
         setVideos(fixDates(rows));
         setCommentOnlyVideos(fixDates(commentOnlyRows));
         setFsFolders(dirs);
+        setLoadError(null);
         setLoading(false);
       })
-      .catch(() => {
-        if (seq === reloadSeqRef.current) setLoading(false);
+      .catch((e: unknown) => {
+        if (seq !== reloadSeqRef.current) return;
+        setLoadError(toUserFriendlyErrorMessage(e));
+        setLoading(false);
       });
   };
 
@@ -80,5 +86,5 @@ export function useLibraryVideos() {
     };
   }, []);
 
-  return { videos, setVideos, commentOnlyVideos, setCommentOnlyVideos, loading, fsFolders, reload };
+  return { videos, setVideos, commentOnlyVideos, setCommentOnlyVideos, loading, loadError, fsFolders, reload };
 }
