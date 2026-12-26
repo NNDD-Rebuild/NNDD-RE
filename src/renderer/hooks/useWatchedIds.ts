@@ -16,10 +16,17 @@ export function useWatchedIds(videoIds: string[]): Set<string> {
       setWatchedIds(new Set());
       return;
     }
+    // 照合中に一覧が変わったら、前の一覧の結果で上書きしない
+    let cancelled = false;
     window.nndd
       .invoke<string[]>(window.nndd.channels.WATCHED_CHECK_BATCH, videoIds)
-      .then((ids) => setWatchedIds(new Set(ids)))
+      .then((ids) => {
+        if (!cancelled) setWatchedIds(new Set(ids));
+      })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 配列の参照ではなく内容 (key) が変わった時だけ照合する
   }, [key, showWatchedBadge]);
 
