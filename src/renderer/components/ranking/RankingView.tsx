@@ -96,7 +96,7 @@ export function RankingView(): JSX.Element {
     window.nndd.invoke(window.nndd.channels.VIDEO_OPEN_PLAYER, { videoId });
   };
   const handleDownload = (videoId: string, kind?: DownloadKind): void => {
-    showToast(enqueueDownload(videoId, downloadedIds.has(videoId), kind));
+    void enqueueDownload(videoId, downloadedIds.has(videoId), kind).then(showToast);
   };
   const handleNiconico = (videoId: string): void => {
     window.nndd.invoke(window.nndd.channels.SYS_OPEN_PATH, watchUrl(videoId));

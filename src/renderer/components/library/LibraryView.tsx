@@ -633,14 +633,14 @@ export function LibraryView(): JSX.Element {
           {ctxVideoId && (
             <>
               {mode === 'commentOnly' && (
-                <MenuItem onClick={() => { showToast(enqueueDownload(ctxVideoId, false, 'video')); setCtxMenu(null); }}>
+                <MenuItem onClick={() => { void enqueueDownload(ctxVideoId, false, 'video').then(showToast); setCtxMenu(null); }}>
                   ⬇ 動画をダウンロード
                 </MenuItem>
               )}
-              <MenuItem onClick={() => { showToast(enqueueDownload(ctxVideoId, true, 'commentDiff')); setCtxMenu(null); }}>
+              <MenuItem onClick={() => { void enqueueDownload(ctxVideoId, true, 'commentDiff').then(showToast); setCtxMenu(null); }}>
                 💬 コメント差分取得 (今コメ更新)
               </MenuItem>
-              <MenuItem onClick={() => { showToast(enqueueDownload(ctxVideoId, true, 'comment')); setCtxMenu(null); }}>
+              <MenuItem onClick={() => { void enqueueDownload(ctxVideoId, true, 'comment').then(showToast); setCtxMenu(null); }}>
                 💬 コメント全件再取得
               </MenuItem>
             </>

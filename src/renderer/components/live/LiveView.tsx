@@ -675,8 +675,11 @@ export function LiveView(): JSX.Element {
   };
 
   const onDownload = (p: LiveProgramSummary): void => {
-    const text = enqueueLiveDownload(p.programId, p.title, p.thumbnailUrl);
-    if (text) setTsMessage({ text, isError: false });
+    enqueueLiveDownload(p.programId, p.title, p.thumbnailUrl)
+      .then((text) => {
+        if (text) setTsMessage({ text, isError: false });
+      })
+      .catch((e) => setTsMessage({ text: errorText(e), isError: true }));
   };
 
   /** カードに出すタイムシフト操作。予約一覧では解除、それ以外は予約 (視聴不可の終了番組には出さない) */

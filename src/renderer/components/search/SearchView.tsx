@@ -326,7 +326,7 @@ export function SearchView(): JSX.Element {
   };
 
   const handleDownload = (videoId: string, kind?: DownloadKind): void => {
-    showToast(enqueueDownload(videoId, downloadedIds.has(videoId), kind));
+    void enqueueDownload(videoId, downloadedIds.has(videoId), kind).then(showToast);
   };
 
   const handleSave = async (): Promise<void> => {

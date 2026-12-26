@@ -4,14 +4,18 @@ import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 /**
  * 動画カードの DL ボタンからダウンロードをキューに積む。
  * kind 省略 (「DL」本体ボタン) は、未DLなら通常DL、DL済みならコメントのみ再取得。
- * 返り値はトースト表示用メッセージ。
+ * 返り値はトースト表示用メッセージ。積めなかったときも例外にせず、その理由を返す。
  */
-export function enqueueDownload(videoId: string, isDownloaded: boolean, kind?: DownloadKind): string {
+export async function enqueueDownload(videoId: string, isDownloaded: boolean, kind?: DownloadKind): Promise<string> {
   const audioOnly = kind === 'audio';
   const commentDiff = kind === 'commentDiff';
   const videoOnly = kind === 'video';
   const commentOnly = kind === 'comment' || commentDiff || (!kind && isDownloaded);
-  window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId, commentOnly, commentDiff, audioOnly, videoOnly });
+  try {
+    await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId, commentOnly, commentDiff, audioOnly, videoOnly });
+  } catch (e) {
+    return `DLリストに追加できませんでした: ${toUserFriendlyErrorMessage(e)}`;
+  }
   if (videoOnly) return '動画のみDLリストに追加しました';
   if (audioOnly) return '音声のみDLリストに追加しました';
   if (commentDiff) return 'コメント差分取得をDLリストに追加しました';
@@ -47,14 +51,18 @@ export async function enqueueMany(videoIds: string[], subDir?: string): Promise<
  * 了承された場合だけ activateTimeshift を付けて自動で行う。
  * 返り値はトースト表示用メッセージ。取りやめた場合は null
  */
-export function enqueueLiveDownload(programId: string, title: string, thumbnailUrl?: string): string | null {
+export async function enqueueLiveDownload(
+  programId: string,
+  title: string,
+  thumbnailUrl?: string
+): Promise<string | null> {
   const ok = window.confirm(
     `「${title}」のタイムシフトをダウンロードします。\n\n` +
       '未予約・未視聴の場合は、予約と視聴開始を自動で行います。視聴開始すると視聴期限のカウントが始まります (取り消せません)。\n' +
       'よろしいですか？'
   );
   if (!ok) return null;
-  window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, {
+  await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, {
     videoId: programId,
     activateTimeshift: true,
     thumbnailUrl: thumbnailUrl || undefined

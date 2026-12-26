@@ -99,7 +99,7 @@ export function DownloadView(): JSX.Element {
     } else {
       // 生放送 (lv12345 / 生放送のURL) はタイムシフトのダウンロード
       const liveId = extractLiveIdFromInput(id);
-      if (liveId) return enqueueLiveDownload(liveId, liveId) === null ? 'declined' : 'added';
+      if (liveId) return (await enqueueLiveDownload(liveId, liveId)) === null ? 'declined' : 'added';
       await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId: id });
       return 'added';
     }
