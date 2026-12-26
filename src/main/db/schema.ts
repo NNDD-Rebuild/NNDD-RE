@@ -308,6 +308,7 @@ export const Q = {
   SELECT_HISTORY: `SELECT * FROM history ORDER BY watchedAt DESC LIMIT ?;`,
   /** バックアップ用: 上限付きで全件相当を取得 */
   SELECT_HISTORY_ALL: `SELECT * FROM history ORDER BY watchedAt DESC LIMIT ?;`,
+  SELECT_HISTORY_KEYS: `SELECT videoId, watchedAt FROM history;`,
   INSERT_HISTORY: `
     INSERT INTO history (videoId, title, thumbnailUrl, watchedAt, isLocal, watchSeconds)
     VALUES (?, ?, ?, ?, ?, ?);`,

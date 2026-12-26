@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { DataScope, GistSummary, SyncProfile } from '@shared/types';
 import { RevisionHistoryModal } from './RevisionHistoryModal';
-import { Btn, Card, CheckRow, Hint } from '../common';
+import { Btn, Card, CheckRow, Hint, StatusText } from '../common';
 
 const SCOPE_LABELS: { key: keyof DataScope; label: string }[] = [
   { key: 'config', label: 'アプリ設定 (プレイヤー・UI・LAN共有等)' },
@@ -57,7 +57,7 @@ export function ProfileEditor({
   const handleDownload = (): void => {
     if (
       !window.confirm(
-        'ローカルのデータは選択中の同期対象について、Gistの内容で全て置き換えられます。よろしいですか?'
+        'ローカルのデータは選択中の同期対象について、Gistの内容で全て置き換えられます (視聴履歴だけは、この PC に無いものを追加します)。よろしいですか?'
       )
     ) {
       return;
@@ -87,6 +87,9 @@ export function ProfileEditor({
           label="アプリ起動時・終了時に自動アップロード"
           hint="このプロファイルがアクティブな間のみ有効です。前回アップロード時から変更がない場合はスキップされます。ダウンロードは自動実行されません(手動のみ)。"
         />
+        {profile.autoUploadEnabled && profile.autoUploadBlocked && (
+          <StatusText kind="error">{profile.autoUploadBlocked}</StatusText>
+        )}
       </div>
 
       <div>

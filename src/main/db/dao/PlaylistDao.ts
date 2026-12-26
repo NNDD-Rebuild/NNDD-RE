@@ -73,6 +73,18 @@ export class PlaylistDao {
     });
   }
 
+  /**
+   * バックアップの復元で、同期の結びつきを戻す。取り込み除外からも外す。
+   * 登録キーは全アカウントで一意なので、別のプレイリストが使っていれば何もしない
+   */
+  restoreLink(id: number, account: string, mylistId: string, syncKey: string): void {
+    this.db.transaction(() => {
+      if (this.db.prepare('SELECT 1 FROM playlist WHERE syncKey = ?').get(syncKey)) return;
+      this.linkServer(id, mylistId, syncKey);
+      this.db.prepare('DELETE FROM playlist_sync_dismissed WHERE account = ? AND syncKey = ?').run(account, syncKey);
+    });
+  }
+
   /** 同期を解除する。登録キーは「取り込み除外」にして、ニコニコ側に残るマイリストから復活させない */
   unlink(id: number): void {
     this.db.transaction(() => {

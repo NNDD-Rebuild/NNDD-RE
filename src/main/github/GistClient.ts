@@ -9,6 +9,8 @@ export interface GistDetail {
   htmlUrl: string;
   description: string;
   updatedAt: string;
+  /** 最新の版の SHA */
+  revision?: string;
   files: Record<string, { content: string }>;
 }
 
@@ -17,6 +19,7 @@ interface RawGist {
   html_url: string;
   description: string | null;
   updated_at: string;
+  history?: Array<{ version: string }>;
   files: Record<string, { content?: string; truncated?: boolean; raw_url?: string }>;
 }
 
@@ -60,6 +63,7 @@ export class GistClient {
       htmlUrl: raw.html_url,
       description: raw.description ?? '',
       updatedAt: raw.updated_at,
+      revision: raw.history?.[0]?.version,
       files
     };
   }
@@ -73,6 +77,12 @@ export class GistClient {
     const raw = (await res.json()) as RawGist;
     await this.fillTruncated(raw);
     return GistClient.toDetail(raw);
+  }
+
+  /** 最新の版と更新日時だけを取得する (内容の全体は取りに行かない) */
+  async getLatest(gistId: string): Promise<Pick<GistDetail, 'revision' | 'updatedAt'>> {
+    const res = await this.request(`${GitHubApi.GIST_API_BASE}/${gistId}`);
+    return GistClient.toDetail((await res.json()) as RawGist);
   }
 
   /** API の応答には 1 ファイル 1MB までしか入らないため、切り詰められたファイルは raw_url から全体を取り直す */
@@ -102,7 +112,7 @@ export class GistClient {
         committedAt: r.committed_at,
         totalChanges: r.change_status?.total ?? 0
       }))
-      .reverse();
+      .sort((a, b) => Date.parse(b.committedAt) - Date.parse(a.committedAt));
   }
 
   async create(content: string, description: string): Promise<GistDetail> {

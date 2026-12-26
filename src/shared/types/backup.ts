@@ -50,6 +50,10 @@ export interface SyncProfile {
   autoUploadEnabled: boolean;
   /** 前回アップロード成功時のペイロードハッシュ (SHA256)。変更検知用、未アップロードなら undefined */
   lastUploadedContentHash?: string;
+  /** 最後に同期したときの Gist の版。これと違えば、別の PC が更新している */
+  lastSyncedRevision?: string;
+  /** 自動アップロードを止めている理由。手動でアップロード・ダウンロードすると消える */
+  autoUploadBlocked?: string;
 }
 
 /** GitHub連携設定 (ConfigStore に保存) */
@@ -60,12 +64,16 @@ export interface GitHubSyncConfig {
   username?: string;
   profiles: SyncProfile[];
   activeProfileId: string | null;
+  /** 削除したプロファイルの Gist ID。GitHub からの取り込みで復活させない */
+  ignoredGistIds?: string[];
 }
 
 export const BACKUP_SCHEMA_VERSION = 1;
 
-/** アカウントごとのバックアップデータの形 (マイリスト・スケジュール・プレイリスト) */
+/** アカウントごとのバックアップデータの形 (マイリスト・スケジュール・プレイリスト・コメントNG) */
 export interface BackupAccountData {
+  /** コメントNG。無いのは、これを知らない古いアプリで作ったとき */
+  ngComments?: NgListItem[];
   myList?: Array<{
     url: string;
     name: string;
@@ -90,6 +98,10 @@ export interface BackupAccountData {
    */
   playlist?: Array<{
     name: string;
+    icon?: string | null;
+    /** 同期しているニコニコ側マイリストの ID と登録キー。同期していなければ null */
+    serverMylistId?: string | null;
+    syncKey?: string | null;
     items: Array<{
       videoId: string;
       title: string;
@@ -147,6 +159,10 @@ export interface BackupPayload {
    */
   playlist?: Array<{
     name: string;
+    icon?: string | null;
+    /** 同期しているニコニコ側マイリストの ID と登録キー。同期していなければ null */
+    serverMylistId?: string | null;
+    syncKey?: string | null;
     items: Array<{
       videoId: string;
       title: string;

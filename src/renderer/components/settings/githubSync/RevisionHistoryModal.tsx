@@ -35,7 +35,7 @@ export function RevisionHistoryModal({
   const handleRestore = async (rev: GistRevision): Promise<void> => {
     if (
       !window.confirm(
-        `${formatLocaleDateTime(rev.committedAt)} 時点のバックアップ内容でローカルデータを置き換えます。よろしいですか?`
+        `${formatLocaleDateTime(rev.committedAt)} 時点のバックアップ内容でローカルデータを置き換えます (視聴履歴だけは、この PC に無いものを追加します)。よろしいですか?`
       )
     ) {
       return;

@@ -12,6 +12,9 @@ import { AccountManager } from '../nicovideo/auth/AccountManager';
 
 const log = createLogger('BackupManager');
 
+/** 版を記録していない (古いアプリで同期した) プロファイルで、Gist の更新日時と比べるときに許す時計のずれ */
+const CLOCK_SKEW_MS = 5 * 60_000;
+
 /**
  * バックアップに含める設定キーのホワイトリスト。
  * 機微情報 (auth.*, developer.*, githubSync.*) と端末固有パス (libraryRoot 等)、
@@ -84,7 +87,9 @@ export class BackupManager {
     const cfg = getConfigStore().get('githubSync');
     const profiles = cfg.profiles.filter((p) => p.id !== id);
     const activeProfileId = cfg.activeProfileId === id ? null : cfg.activeProfileId;
-    getConfigStore().set('githubSync', { ...cfg, profiles, activeProfileId });
+    const gistId = cfg.profiles.find((p) => p.id === id)?.gistId;
+    const ignoredGistIds = [...new Set([...(cfg.ignoredGistIds ?? []), ...(gistId ? [gistId] : [])])];
+    getConfigStore().set('githubSync', { ...cfg, profiles, activeProfileId, ignoredGistIds });
   }
 
   setActiveProfile(id: string | null): void {
@@ -93,12 +98,23 @@ export class BackupManager {
   }
 
   linkExistingGist(profileId: string, gistId: string): SyncProfile {
-    return this.updateProfile(profileId, { gistId });
+    const cfg = getConfigStore().get('githubSync');
+    const ignoredGistIds = (cfg.ignoredGistIds ?? []).filter((id) => id !== gistId);
+    getConfigStore().set('githubSync', { ...cfg, ignoredGistIds });
+    // 別の Gist との同期の記録は引き継がない
+    return this.updateProfile(profileId, {
+      gistId,
+      lastSyncedAt: null,
+      lastSyncDirection: null,
+      lastUploadedContentHash: undefined,
+      lastSyncedRevision: undefined,
+      autoUploadBlocked: undefined
+    });
   }
 
   /**
    * GitHubログイン直後などに呼び、GitHub上にある自アプリ作成のGistのうち
-   * まだどのローカルプロファイルにも紐付いていないものを新規プロファイルとして取り込む。
+   * まだどのローカルプロファイルにも紐付いていないものを新規プロファイルとして取り込む (この PC で削除したものを除く)。
    * 別端末で作成したバックアップを、ログインしただけで一覧に反映させるための補助。
    */
   async importProfilesFromGitHub(): Promise<SyncProfile[]> {
@@ -117,7 +133,8 @@ export class BackupManager {
     const linkedGistIds = new Set(
       cfg.profiles.map((p) => p.gistId).filter((id): id is string => !!id)
     );
-    const unlinked = candidates.filter((g) => !linkedGistIds.has(g.id));
+    const ignored = new Set(cfg.ignoredGistIds ?? []);
+    const unlinked = candidates.filter((g) => !linkedGistIds.has(g.id) && !ignored.has(g.id));
     if (unlinked.length === 0) return [];
 
     const imported: SyncProfile[] = unlinked.map((g) => ({
@@ -183,11 +200,15 @@ export class BackupManager {
       };
     }
 
-    // マイリスト・スケジュール・プレイリストはアカウントごと。データのあるアカウントすべてを accounts に入れ、
+    // マイリスト・スケジュール・プレイリスト・コメントNGはアカウントごと。データのあるアカウントすべてを accounts に入れ、
     // 形式 1 のアプリでも読めるよう、今のアカウント分は従来の myList / schedule / playlist にも重ねる
-    if (scope.myList || scope.schedule || scope.playlist) {
+    if (scope.myList || scope.schedule || scope.playlist || scope.ngList) {
       const current = AccountManager.key;
-      const keys = new Set([...this.library.listAccountsWithData(), current]);
+      const keys = new Set([
+        ...this.library.listAccountsWithData(),
+        ...(scope.ngList ? this.library.ngListDao.listAccounts() : []),
+        current
+      ]);
       const accounts: Record<string, BackupAccountData> = {};
       for (const account of keys) accounts[account] = this.buildAccountData(account, scope);
       payload.accounts = accounts;
@@ -215,9 +236,10 @@ export class BackupManager {
     return payload;
   }
 
-  /** 1 アカウント分のマイリスト・スケジュール・プレイリスト */
+  /** 1 アカウント分のマイリスト・スケジュール・プレイリスト・コメントNG */
   private buildAccountData(account: string, scope: DataScope): BackupAccountData {
     const data: BackupAccountData = {};
+    if (scope.ngList) data.ngComments = this.library.ngListDao.listComment(account);
     if (scope.myList) {
       data.myList = this.library.myListDao.list(account).map((m) => ({
         url: m.myListUrl,
@@ -243,6 +265,9 @@ export class BackupManager {
     if (scope.playlist) {
       data.playlist = this.library.playlistDao.list(account).map((p) => ({
         name: p.name,
+        icon: p.icon ?? null,
+        serverMylistId: p.serverMylistId ?? null,
+        syncKey: p.syncKey ?? null,
         items: this.library.playlistDao.getItems(p.id).map((it) => ({
           videoId: it.videoId,
           title: it.title,
@@ -256,6 +281,11 @@ export class BackupManager {
 
   /** 1 アカウント分を置き換える。呼び出し側でトランザクションに入れること */
   private applyAccountData(account: string, data: BackupAccountData, scope: DataScope, applied: DataScope): void {
+    if (scope.ngList && data.ngComments) {
+      this.library.ngListDao.clearComments(account);
+      for (const c of data.ngComments) this.library.ngListDao.addComment(account, c);
+      applied.ngList = true;
+    }
     if (scope.myList && data.myList) {
       this.library.myListDao.clearAll(account);
       for (const m of data.myList) {
@@ -290,18 +320,27 @@ export class BackupManager {
       applied.schedule = true;
     }
     if (scope.playlist && data.playlist) {
-      this.library.playlistDao.clearAll(account);
+      const dao = this.library.playlistDao;
+      // 同期の情報が無いバックアップ (古いアプリで作成・同期を始める前) では、今の同名のプレイリストの同期とアイコンを引き継ぐ。
+      // 同期が外れると、もう一度同期したときにニコニコ側へ同じマイリストが重複して作られる
+      const current = new Map(dao.list(account).map((p) => [p.name, p]));
+      dao.clearAll(account);
       for (const p of data.playlist) {
-        const created = this.library.playlistDao.create(account, p.name);
+        const created = dao.create(account, p.name);
+        const before = current.get(p.name);
+        const icon = p.icon ?? before?.icon;
+        if (icon) dao.updateIcon(created.id, icon);
+        const link = p.syncKey && p.serverMylistId ? p : before;
+        if (link?.syncKey && link.serverMylistId) dao.restoreLink(created.id, account, link.serverMylistId, link.syncKey);
         for (const item of p.items) {
-          this.library.playlistDao.addVideo(created.id, item);
+          dao.addVideo(created.id, item);
         }
       }
       applied.playlist = true;
     }
   }
 
-  /** ローカルデータへ全置換 (ミラー) 適用。呼び出し前に破壊的操作であることをUI側で確認済みとする。 */
+  /** ローカルデータへ全置換 (ミラー) 適用。視聴履歴だけは追加。呼び出し前に破壊的操作であることをUI側で確認済みとする。 */
   applyPayload(payload: BackupPayload, scope: DataScope): DataScope {
     const applied: DataScope = {
       config: false,
@@ -341,18 +380,22 @@ export class BackupManager {
     if (scope.ngList && payload.ngList) {
       const ngList = payload.ngList;
       this.library.db.transaction(() => {
-        const account = AccountManager.key;
-        this.library.ngListDao.clearAll(account);
-        for (const c of ngList.comments) this.library.ngListDao.addComment(account, c);
+        // コメントNGはアカウントごとのデータ (accounts) から復元する。それが無い古いバックアップだけ、今のアカウントの分とみなす
+        if (!Object.values(payload.accounts ?? {}).some((a) => a.ngComments)) {
+          const account = AccountManager.key;
+          this.library.ngListDao.clearComments(account);
+          for (const c of ngList.comments) this.library.ngListDao.addComment(account, c);
+        }
+        this.library.ngListDao.clearTagsAndUps();
         for (const t of ngList.tags) this.library.ngListDao.addTag(t);
         for (const u of ngList.ups) this.library.ngListDao.addUp(u);
       });
       applied.ngList = true;
     }
 
-    // マイリスト・スケジュール・プレイリスト: accounts があればアカウントごとに、
+    // マイリスト・スケジュール・プレイリスト・コメントNG: accounts があればアカウントごとに、
     // 無ければ (形式 1 のバックアップ) 今のアカウントの分として復元する。バックアップに無いアカウントは触らない
-    if (scope.myList || scope.schedule || scope.playlist) {
+    if (scope.myList || scope.schedule || scope.playlist || scope.ngList) {
       const buckets: Record<string, BackupAccountData> = payload.accounts ?? {
         [AccountManager.key]: { myList: payload.myList, schedule: payload.schedule, playlist: payload.playlist }
       };
@@ -375,17 +418,17 @@ export class BackupManager {
     if (scope.history && payload.history) {
       const history = payload.history;
       this.library.db.transaction(() => {
-        this.library.historyDao.clear();
-        for (const h of history) {
-          this.library.historyDao.add({
+        // バックアップには新しい方から一定の件数しか入っていないので、置き換えずに、無いものだけ追加する
+        this.library.historyDao.addMissing(
+          history.map((h) => ({
             videoId: h.videoId,
             title: h.title,
             thumbnailUrl: h.thumbnailUrl,
             watchedAt: new Date(h.watchedAt),
             isLocal: h.isLocal,
             watchSeconds: h.watchSeconds ?? 0
-          });
-        }
+          }))
+        );
       });
       applied.history = true;
     }
@@ -419,7 +462,9 @@ export class BackupManager {
         gistId: gist.id,
         lastSyncedAt: new Date().toISOString(),
         lastSyncDirection: 'upload',
-        lastUploadedContentHash: hash
+        lastUploadedContentHash: hash,
+        lastSyncedRevision: gist.revision,
+        autoUploadBlocked: undefined
       });
       return { ok: true, gistUrl: gist.htmlUrl };
     } catch (e) {
@@ -440,6 +485,30 @@ export class BackupManager {
     return this.uploadPayload(token, profile, payload, hash);
   }
 
+  private markDownloaded(profileId: string, revision: string | undefined): void {
+    this.updateProfile(profileId, {
+      lastSyncedAt: new Date().toISOString(),
+      lastSyncDirection: 'download',
+      lastSyncedRevision: revision,
+      autoUploadBlocked: undefined
+    });
+  }
+
+  /** 自動アップロードで、別の PC の内容を上書きしてしまう場合に、その理由を返す。問題なければ null */
+  private async findUploadConflict(token: string, profile: SyncProfile): Promise<string | null> {
+    if (!profile.gistId) return null;
+    if (!profile.lastSyncedAt) {
+      return 'この PC ではまだ一度も同期していないため、自動アップロードを止めています。ダウンロードかアップロードを手動で行ってください';
+    }
+    const latest = await new GistClient(token).getLatest(profile.gistId);
+    const changed = profile.lastSyncedRevision
+      ? latest.revision !== profile.lastSyncedRevision
+      : Date.parse(latest.updatedAt) > Date.parse(profile.lastSyncedAt) + CLOCK_SKEW_MS;
+    return changed
+      ? '前回の同期のあとに別の PC がアップロードしているため、自動アップロードを止めています。内容を取り込むにはダウンロード、この PC の内容で上書きするにはアップロードを行ってください'
+      : null;
+  }
+
   async download(profileId: string): Promise<BackupResult> {
     const token = GitHubAuthManager.getToken();
     if (!token) return { ok: false, error: 'GitHubにログインしていません' };
@@ -456,10 +525,7 @@ export class BackupManager {
       if (!raw) return { ok: false, error: 'Gist内にバックアップファイルが見つかりません' };
       const payload = parseBackupPayload(raw);
       const applied = this.applyPayload(payload, profile.dataScope);
-      this.updateProfile(profileId, {
-        lastSyncedAt: new Date().toISOString(),
-        lastSyncDirection: 'download'
-      });
+      this.markDownloaded(profileId, gist.revision);
       return { ok: true, applied };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -474,6 +540,7 @@ export class BackupManager {
    * 何もせずログのみ出力する (エラー扱いしない)。呼び出し元の起動・終了処理を
    * 絶対にブロックしないよう、例外は全て内部で握りつぶす。
    * 前回アップロード時からデータが変わっていなければスキップする (手動アップロードは対象外)。
+   * 別の PC が更新していたら、上書きせずに止めて autoUploadBlocked に理由を残す。
    */
   async autoUploadActiveProfile(): Promise<void> {
     try {
@@ -497,6 +564,13 @@ export class BackupManager {
       const hash = this.computeContentHash(payload);
       if (profile.gistId && profile.lastUploadedContentHash === hash) {
         log.info(`auto upload skipped: no changes since last upload (${profile.name})`);
+        return;
+      }
+
+      const conflict = await this.findUploadConflict(token, profile);
+      if (conflict) {
+        log.warn(`auto upload skipped (${profile.name}): ${conflict}`);
+        this.updateProfile(profile.id, { autoUploadBlocked: conflict });
         return;
       }
 
@@ -547,14 +621,12 @@ export class BackupManager {
     const client = new GistClient(token);
     try {
       const gist = await client.get(profile.gistId, sha);
+      const latest = await client.getLatest(profile.gistId);
       const raw = gist.files[GitHubApi.BACKUP_FILE_NAME]?.content;
       if (!raw) return { ok: false, error: '指定バージョンにバックアップファイルが見つかりません' };
       const payload = parseBackupPayload(raw);
       const applied = this.applyPayload(payload, profile.dataScope);
-      this.updateProfile(profileId, {
-        lastSyncedAt: new Date().toISOString(),
-        lastSyncDirection: 'download'
-      });
+      this.markDownloaded(profileId, latest.revision);
       return { ok: true, applied };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -634,6 +706,9 @@ function checkScheduleItem(item: unknown, where: string): void {
 function checkPlaylistItem(item: unknown, where: string): void {
     const o = expectObject(item, where);
     expectString(o.name, `${where}.name`);
+    for (const key of ['icon', 'serverMylistId', 'syncKey']) {
+      if (o[key] !== undefined) expectNullableString(o[key], `${where}.${key}`);
+    }
     expectArray(o.items, `${where}.items`).forEach((it, i) => {
       const itemWhere = `${where}.items[${i}]`;
       const v = expectObject(it, itemWhere);
@@ -644,16 +719,24 @@ function checkPlaylistItem(item: unknown, where: string): void {
     });
 }
 
+/** コメントNG 1 件の形式チェック */
+function checkNgItem(item: unknown, where: string): void {
+  const o = expectObject(item, where);
+  expectString(o.type, `${where}.type`);
+  expectString(o.value, `${where}.value`);
+}
+
 /** accounts (アカウントごとのデータ) の形式チェック */
 function checkAccounts(v: unknown): void {
   const accounts = expectObject(v, 'accounts');
   for (const [id, data] of Object.entries(accounts)) {
     const where = `accounts[${JSON.stringify(id)}]`;
     const o = expectObject(data, where);
-    const list = (key: 'myList' | 'schedule' | 'playlist', check: (item: unknown, w: string) => void): void => {
+    const list = (key: 'ngComments' | 'myList' | 'schedule' | 'playlist', check: (item: unknown, w: string) => void): void => {
       if (o[key] === undefined) return;
       expectArray(o[key], `${where}.${key}`).forEach((item, i) => check(item, `${where}.${key}[${i}]`));
     };
+    list('ngComments', checkNgItem);
     list('myList', checkMyListItem);
     list('schedule', checkScheduleItem);
     list('playlist', checkPlaylistItem);
@@ -684,11 +767,7 @@ function parseBackupPayload(raw: string): BackupPayload {
 
   if (root.ngList !== undefined) {
     const ngList = expectObject(root.ngList, 'ngList');
-    expectArray(ngList.comments, 'ngList.comments').forEach((c, i) => {
-      const o = expectObject(c, `ngList.comments[${i}]`);
-      expectString(o.type, `ngList.comments[${i}].type`);
-      expectString(o.value, `ngList.comments[${i}].value`);
-    });
+    expectArray(ngList.comments, 'ngList.comments').forEach((c, i) => checkNgItem(c, `ngList.comments[${i}]`));
     expectArray(ngList.tags, 'ngList.tags').forEach((t, i) => expectString(t, `ngList.tags[${i}]`));
     expectArray(ngList.ups, 'ngList.ups').forEach((u, i) => expectString(u, `ngList.ups[${i}]`));
   }

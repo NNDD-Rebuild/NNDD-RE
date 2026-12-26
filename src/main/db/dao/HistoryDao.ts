@@ -58,6 +58,22 @@ export class HistoryDao {
       );
   }
 
+  /** 無いものだけ追加する (動画と視聴日時が同じなら同じ履歴とみなす)。追加した件数を返す */
+  addMissing(items: HistoryItem[]): number {
+    const keyOf = (videoId: string, ms: number): string => `${videoId}\0${Math.round(ms)}`;
+    const rows = this.db.prepare(Q.SELECT_HISTORY_KEYS).all() as { videoId: string; watchedAt: number }[];
+    const known = new Set(rows.map((r) => keyOf(r.videoId, r.watchedAt * 1000)));
+    let added = 0;
+    for (const item of items) {
+      const key = keyOf(item.videoId, item.watchedAt.getTime());
+      if (known.has(key)) continue;
+      known.add(key);
+      this.add(item);
+      added++;
+    }
+    return added;
+  }
+
   /** 1件削除 (history.id 指定) */
   remove(id: number): void {
     this.db.prepare(Q.DELETE_HISTORY_BY_ID).run(id);

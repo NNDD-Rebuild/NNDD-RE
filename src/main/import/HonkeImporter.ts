@@ -475,6 +475,8 @@ export class HonkeImporter {
     this.deps.library.db.transaction(() => {
       if (policy === 'replace') {
         for (const x of dao.listComment(AccountManager.key)) dao.removeComment(AccountManager.key, x);
+        // 入れ替えで消えた分を、次の同期で「この PC で削除した」とみなしてニコニコ側から消さないようにする
+        dao.setSyncBase(AccountManager.key, []);
         for (const t of dao.listTags()) dao.removeTag(t);
       }
       const existing = new Set(dao.listComment(AccountManager.key).map((x) => `${x.type}\0${x.value}`));

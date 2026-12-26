@@ -76,11 +76,20 @@ export class NgListDao {
     this.db.prepare(Q.DELETE_NG_UP).run(userId);
   }
 
-  /** そのアカウントのコメントNGと、全アカウント共通のタグ/ユーザーNGを削除 */
-  clearAll(account: string): void {
-    this.db.prepare(Q.DELETE_ALL_NG_LIST).run(account);
+  /** コメントNGを持っているアカウント (未ログイン分は空文字) */
+  listAccounts(): string[] {
+    return this.db.prepare('SELECT DISTINCT account FROM ng_list ORDER BY account;').pluck().all() as string[];
+  }
+
+  /** 全アカウント共通のタグ/ユーザーNGを削除 */
+  clearTagsAndUps(): void {
     this.db.prepare(Q.DELETE_ALL_NG_TAG).run();
     this.db.prepare(Q.DELETE_ALL_NG_UP).run();
+  }
+
+  /** そのアカウントのコメントNGを削除 */
+  clearComments(account: string): void {
+    this.db.prepare(Q.DELETE_ALL_NG_LIST).run(account);
     // 全消去は「削除」ではなく入れ替え (インポート・復元) の可能性が高い。基準も消して次回同期を初回扱いにし、
     // サーバー側の NG を巻き込んで消さないようにする
     this.db.prepare(Q.DELETE_ALL_NG_SYNC_BASE).run(account);
