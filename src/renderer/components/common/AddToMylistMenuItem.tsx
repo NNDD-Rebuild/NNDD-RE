@@ -21,21 +21,20 @@ export function AddToMylistMenuItem({ data, onDone }: Props): JSX.Element | null
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mylists, setMylists] = useState<MyList[]>([]);
+  const [error, setError] = useState<string | null>(null);
   if (!isLoggedIn) return null;
 
   const handleToggleOpen = (): void => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        setLoading(true);
-        window.nndd
-          .invoke<MyList[]>(IpcChannel.MYLIST_FETCH_ACCOUNT)
-          .then((list) => setMylists(list))
-          .catch(console.error)
-          .finally(() => setLoading(false));
-      }
-      return next;
-    });
+    if (!open) {
+      setLoading(true);
+      setError(null);
+      window.nndd
+        .invoke<MyList[]>(IpcChannel.MYLIST_FETCH_ACCOUNT)
+        .then((list) => setMylists(list))
+        .catch((e: unknown) => setError(toUserFriendlyErrorMessage(e)))
+        .finally(() => setLoading(false));
+    }
+    setOpen(!open);
   };
 
   const handleAdd = async (ml: MyList): Promise<void> => {
@@ -63,7 +62,12 @@ export function AddToMylistMenuItem({ data, onDone }: Props): JSX.Element | null
           onClick={(e) => e.stopPropagation()}
         >
           {loading && <div className="px-3 py-1.5 text-nndd-subtext">読み込み中...</div>}
-          {!loading && mylists.length === 0 && (
+          {!loading && error && (
+            <div className="px-3 py-1.5 text-red-500 dark:text-red-400 max-w-[240px] whitespace-normal">
+              マイリストを取得できませんでした: {error}
+            </div>
+          )}
+          {!loading && !error && mylists.length === 0 && (
             <div className="px-3 py-1.5 text-nndd-subtext max-w-[240px] whitespace-normal">
               マイリストがありません。
             </div>

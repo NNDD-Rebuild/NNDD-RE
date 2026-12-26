@@ -157,6 +157,7 @@ export function VideoCard({
             onNiconico={onNiconico}
             onUserPage={onUserPage}
             isDownloaded={isDownloaded}
+            onRemove={onRemove}
           />
         </div>
       </div>
