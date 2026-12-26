@@ -37,6 +37,17 @@ import type { IpcHandlerContext } from './context';
 
 const log = createLogger('IPC');
 
+/** 入力されたフォルダ名を確かめて返す。Windows で作れない・開けなくなる名前は、ほかの OS でも使わせない */
+function toFolderName(input: string): string {
+  const name = String(input ?? '').trim();
+  if (!name) throw new Error('フォルダ名を入力してください');
+  // eslint-disable-next-line no-control-regex
+  if (/[\\/:*?"<>|\u0000-\u001f]/.test(name)) throw new Error('フォルダ名に使えない文字が含まれています');
+  if (name.endsWith('.')) throw new Error('フォルダ名の末尾に「.」は使えません');
+  if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) throw new Error(`「${name}」はフォルダ名に使えません`);
+  return name;
+}
+
 /**
  * ライブラリ (LIBRARY_*)・視聴履歴 (HISTORY_* / NICO_HISTORY_* / WATCHED_*)・
  * プレイリスト (PLAYLIST_*)・再生位置レジューム (RESUME_*)。
@@ -58,7 +69,9 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
   // 「コメントのみ」で取得した動画 (コメントXMLが残っているものだけ)
   ipcMain.handle(IpcChannel.LIBRARY_LIST_COMMENT_ONLY, async () => {
     const fsmod = await import('node:fs');
-    return library.videoDao.listCommentOnly().filter((v) => fsmod.existsSync(v.uri));
+    return library.videoDao
+      .listCommentOnly()
+      .filter((v) => isInsideDir(library.videoDir, v.uri) && fsmod.existsSync(v.uri));
   });
 
   ipcMain.handle(IpcChannel.LIBRARY_GET, (_e, id: number) => {
@@ -528,8 +541,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
   ipcMain.handle(IpcChannel.LIBRARY_FOLDER_CREATE, async (_e, folderName: string) => {
     const fsmod = await import('node:fs');
     const pmod = await import('node:path');
-    const dir = pmod.join(library.videoDir, folderName);
-    if (!isInsideDir(library.videoDir, dir)) throw new Error('ライブラリの外にはフォルダを作れません');
+    const dir = pmod.join(library.videoDir, toFolderName(folderName));
     fsmod.mkdirSync(dir, { recursive: true });
     return dir;
   });
@@ -621,11 +633,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
   ipcMain.handle(
     IpcChannel.LIBRARY_FOLDER_RENAME,
     async (_e, args: { path: string; newName: string }): Promise<string> => {
-      const name = (args.newName ?? '').trim();
-      if (!name || name === '.' || name === '..' || /[\\/:*?"<>|]/.test(name)) {
-        throw new Error('フォルダ名に使えない文字が含まれています');
-      }
-      const dest = path.join(path.dirname(args.path), name);
+      const dest = path.join(path.dirname(args.path), toFolderName(args.newName));
       return relocateFolder(args.path, dest);
     }
   );
