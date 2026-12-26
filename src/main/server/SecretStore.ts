@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app, safeStorage } from 'electron';
 import { createLogger } from '../util/Logger';
+import { writeFileAtomicSync } from '../util/atomicFile';
 
 const log = createLogger('SecretStore');
 
@@ -38,7 +39,7 @@ export class SecretStore {
     const file = this.filePath();
     fs.mkdirSync(path.dirname(file), { recursive: true });
     // 他ユーザーから読めないようにする (Windows では無視される)
-    fs.writeFileSync(file, JSON.stringify(data, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    writeFileAtomicSync(file, JSON.stringify(data, null, 2), { mode: 0o600 });
   }
 
   static get(name: SecretName): string | null {

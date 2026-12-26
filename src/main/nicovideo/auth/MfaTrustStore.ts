@@ -3,6 +3,7 @@ import path from 'node:path';
 import { app, safeStorage, type Session } from 'electron';
 import { NicoMfaTrust, NnddPaths } from '@shared/constants';
 import { createLogger } from '../../util/Logger';
+import { writeFileAtomicSync } from '../../util/atomicFile';
 
 const log = createLogger('MfaTrustStore');
 
@@ -44,7 +45,7 @@ export class MfaTrustStore {
   private static write(data: Record<string, TrustEntry>): void {
     const file = this.filePath();
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf-8');
+    writeFileAtomicSync(file, JSON.stringify(data, null, 2));
   }
 
   /** 保存済みトークンを partition へ書き戻す。該当アカウントの保存が無い/期限切れなら何もしない */

@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CookieJar } from 'tough-cookie';
+import { CookieJar, type SerializedCookieJar } from 'tough-cookie';
 import { NicoApi, NicoAuthCookieName } from '@shared/constants';
 import { createLogger } from '../../util/Logger';
+import { writeFileAtomicSync } from '../../util/atomicFile';
 
 const log = createLogger('CookieStore');
 
@@ -12,6 +13,13 @@ export interface CookieSession {
   filePath: string;
   /** ログアウトなどで破棄した。遅れて届いた応答の Cookie を保存しない */
   discarded?: boolean;
+  /** 最後に保存した内容 (saveKey() の値) と保存先。変化が無ければ書き直さない */
+  saved?: { filePath: string; key: string };
+}
+
+/** 送信のたびに変わる lastAccessed を除いて、保存する内容を比べるための文字列 */
+function saveKey(serialized: SerializedCookieJar): string {
+  return JSON.stringify(serialized, (k, v: unknown) => (k === 'lastAccessed' ? undefined : v));
 }
 
 /**
@@ -86,8 +94,12 @@ export class CookieStore {
     if (session.discarded) return;
     // 直列化を待つ間に relocate() で移ることがあるので、保存先はここで読む
     const { filePath } = session;
+    const key = saveKey(serialized);
+    const { saved } = session;
+    if (saved && saved.filePath === filePath && saved.key === key && fs.existsSync(filePath)) return;
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, JSON.stringify(serialized, null, 2), 'utf-8');
+    writeFileAtomicSync(filePath, JSON.stringify(serialized, null, 2));
+    session.saved = { filePath, key };
   }
 
   /**

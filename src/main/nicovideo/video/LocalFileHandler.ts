@@ -5,6 +5,7 @@ import { VideoFileSuffix } from '@shared/constants';
 import type { NowCommentId } from '@shared/utils/nowComment';
 import { NicoContext } from '../NicoContext';
 import { createLogger } from '../../util/Logger';
+import { writeFileAtomicSync } from '../../util/atomicFile';
 
 const log = createLogger('LocalFile');
 
@@ -165,7 +166,7 @@ export class LocalFileHandler {
       lines.push(`  <chat ${attrs}>${this.xmlBody(c.text)}</chat>`);
     }
     lines.push('</packet>');
-    fs.writeFileSync(filePath, lines.join('\n'), 'utf-8');
+    writeFileAtomicSync(filePath, lines.join('\n'));
   }
 
   /** 既存の投稿者コメントXMLから、中身のある <ngups> 要素をそのまま取り出す */
@@ -209,7 +210,7 @@ export class LocalFileHandler {
     }
     lines.push('  </thumb>');
     lines.push('</nicovideo_thumb_response>');
-    fs.writeFileSync(filePath, lines.join('\n'), 'utf-8');
+    writeFileAtomicSync(filePath, lines.join('\n'));
   }
 
   /**
@@ -258,7 +259,7 @@ export class LocalFileHandler {
     }
     lines.push('  </thumb>');
     lines.push('</nicovideo_thumb_response>');
-    fs.writeFileSync(filePath, lines.join('\n'), 'utf-8');
+    writeFileAtomicSync(filePath, lines.join('\n'));
   }
 
   /**
@@ -266,7 +267,7 @@ export class LocalFileHandler {
    */
   static writeNowCommentJson(filePath: string, ids: NowCommentId[]): void {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, JSON.stringify(ids), 'utf-8');
+    writeFileAtomicSync(filePath, JSON.stringify(ids));
   }
 
   /**
@@ -282,7 +283,7 @@ export class LocalFileHandler {
       const buf = await NicoContext.get().http.getBinary(url, {
         noCookieReceive: true
       });
-      fs.writeFileSync(filePath, buf);
+      writeFileAtomicSync(filePath, buf);
     } catch (e) {
       log.warn('thumbnail download failed:', url, e);
     }
