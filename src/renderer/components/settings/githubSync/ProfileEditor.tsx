@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { DataScope, GistSummary, SyncProfile } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { RevisionHistoryModal } from './RevisionHistoryModal';
@@ -14,10 +14,12 @@ const SCOPE_LABELS: { key: keyof DataScope; label: string }[] = [
   { key: 'history', label: '視聴履歴 (データ量が多いため既定OFF)' }
 ];
 
+type ProfileDraft = { dataScope?: DataScope; autoUploadEnabled?: boolean };
+
 export function ProfileEditor({
   profile,
   onChangeScope,
-  onToggleAutoUpload,
+  onChangeAutoUpload,
   onUpload,
   onDownload,
   onLinkGist,
@@ -26,8 +28,9 @@ export function ProfileEditor({
   resultMessage
 }: {
   profile: SyncProfile;
-  onChangeScope: (scope: DataScope) => void;
-  onToggleAutoUpload: () => void;
+  /** 保存と一覧の読み直しが終わると resolve する */
+  onChangeScope: (scope: DataScope) => Promise<void>;
+  onChangeAutoUpload: (enabled: boolean) => Promise<void>;
   onUpload: () => void;
   onDownload: () => void;
   onLinkGist: (gistId: string) => void;
@@ -40,8 +43,32 @@ export function ProfileEditor({
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [showRevisionHistory, setShowRevisionHistory] = useState(false);
 
+  // 保存が終わる前に続けて切り替えたとき、前の変更を失わないように、変更中の値を手元に持つ。
+  // 全ての保存が終わったら捨てて、保存されている値の表示に戻す (失敗したときは元の値に戻る)
+  const [draft, setDraft] = useState<ProfileDraft>({});
+  const draftRef = useRef<ProfileDraft>({});
+  const savingRef = useRef(0);
+  const dataScope = draft.dataScope ?? profile.dataScope;
+  const autoUploadEnabled = draft.autoUploadEnabled ?? !!profile.autoUploadEnabled;
+
+  const save = async (patch: ProfileDraft, action: () => Promise<void>): Promise<void> => {
+    draftRef.current = { ...draftRef.current, ...patch };
+    setDraft(draftRef.current);
+    savingRef.current++;
+    try {
+      await action();
+    } finally {
+      if (--savingRef.current === 0) {
+        draftRef.current = {};
+        setDraft({});
+      }
+    }
+  };
+
   const toggleScope = (key: keyof DataScope): void => {
-    onChangeScope({ ...profile.dataScope, [key]: !profile.dataScope[key] });
+    const current = draftRef.current.dataScope ?? profile.dataScope;
+    const next = { ...current, [key]: !current[key] };
+    void save({ dataScope: next }, () => onChangeScope(next));
   };
 
   const handleShowCandidates = async (): Promise<void> => {
@@ -78,7 +105,7 @@ export function ProfileEditor({
         {SCOPE_LABELS.map((s) => (
           <CheckRow
             key={s.key}
-            checked={!!profile.dataScope[s.key]}
+            checked={!!dataScope[s.key]}
             onChange={() => toggleScope(s.key)}
             label={s.label}
           />
@@ -87,12 +114,12 @@ export function ProfileEditor({
 
       <div>
         <CheckRow
-          checked={!!profile.autoUploadEnabled}
-          onChange={onToggleAutoUpload}
+          checked={autoUploadEnabled}
+          onChange={(v) => void save({ autoUploadEnabled: v }, () => onChangeAutoUpload(v))}
           label="アプリ起動時・終了時に自動アップロード"
           hint="このプロファイルがアクティブな間のみ有効です。前回アップロード時から変更がない場合はスキップされます。ダウンロードは自動実行されません(手動のみ)。"
         />
-        {profile.autoUploadEnabled && profile.autoUploadBlocked && (
+        {autoUploadEnabled && profile.autoUploadBlocked && (
           <StatusText kind="error">{profile.autoUploadBlocked}</StatusText>
         )}
       </div>

@@ -20,6 +20,8 @@ export function BackupSettings(): JSX.Element {
   const [status, setStatus] = useState<GitHubStatus>({ loggedIn: false });
   const [loginLoading, setLoginLoading] = useState(false);
   const [loading, setLoading] = useState(true);
+  /** GitHub上のGistを確認している間 true */
+  const [importing, setImporting] = useState(false);
 
   const [deviceFlow, setDeviceFlow] = useState<{
     userCode: string;
@@ -33,7 +35,8 @@ export function BackupSettings(): JSX.Element {
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [resultMessage, setResultMessage] = useState<string | null>(null);
+  /** 直近のアップロード・ダウンロードの結果 (どのプロファイルのものか) */
+  const [result, setResult] = useState<{ profileId: string; message: string } | null>(null);
 
   /** 直近の操作に失敗した理由 */
   const [actionError, setActionError] = useState<string | null>(null);
@@ -64,25 +67,29 @@ export function BackupSettings(): JSX.Element {
   }, []);
 
   const importProfilesFromGitHub = useCallback(async () => {
-    await window.nndd.invoke(window.nndd.channels.BACKUP_IMPORT_PROFILES);
-    await refreshProfiles();
+    setImporting(true);
+    try {
+      await window.nndd.invoke(window.nndd.channels.BACKUP_IMPORT_PROFILES);
+      await refreshProfiles();
+    } finally {
+      setImporting(false);
+    }
   }, [refreshProfiles]);
 
   useEffect(() => {
     (async () => {
+      let loggedIn = false;
       const load = async (): Promise<void> => {
         const s = await window.nndd.invoke<GitHubStatus>(window.nndd.channels.GITHUB_STATUS);
         setStatus(s ?? { loggedIn: false });
-        try {
-          // ログイン中なら、GitHub上の未連携Gistをあらかじめプロファイルとして取り込んでおく
-          if (s?.loggedIn) await importProfilesFromGitHub();
-        } finally {
-          // GitHub に接続できなくても、登録済みのプロファイルは表示する
-          await Promise.all([refreshProfiles(), refreshActiveProfileId()]);
-        }
+        await Promise.all([refreshProfiles(), refreshActiveProfileId()]);
+        loggedIn = !!s?.loggedIn;
       };
       await attempt('プロファイルを読み込めませんでした', load);
+      // 登録済みのプロファイルを先に表示し、GitHub との通信は待たない
       setLoading(false);
+      // ログイン中なら、GitHub上の未連携Gistをプロファイルとして取り込む
+      if (loggedIn) await attempt('GitHubのGistを確認できませんでした', importProfilesFromGitHub);
     })();
   }, [attempt, importProfilesFromGitHub, refreshProfiles, refreshActiveProfileId]);
 
@@ -194,11 +201,11 @@ export function BackupSettings(): JSX.Element {
     [attempt, refreshProfiles]
   );
 
-  const handleToggleAutoUpload = useCallback(
-    async (profileId: string, current: boolean) => {
+  const handleChangeAutoUpload = useCallback(
+    async (profileId: string, enabled: boolean) => {
       await attempt('自動アップロードの設定を変更できませんでした', async () => {
         await window.nndd.invoke(window.nndd.channels.BACKUP_UPDATE_PROFILE, profileId, {
-          autoUploadEnabled: !current
+          autoUploadEnabled: enabled
         });
         await refreshProfiles();
       });
@@ -208,18 +215,19 @@ export function BackupSettings(): JSX.Element {
 
   const handleUpload = useCallback(async (profileId: string) => {
     setUploading(true);
-    setResultMessage(null);
+    setResult(null);
     try {
-      const result = await window.nndd.invoke<BackupResult>(
+      const res = await window.nndd.invoke<BackupResult>(
         window.nndd.channels.BACKUP_UPLOAD,
         profileId
       );
-      setResultMessage(
-        result?.ok ? 'アップロードが完了しました' : `アップロードに失敗しました: ${result?.error}`
-      );
+      setResult({
+        profileId,
+        message: res?.ok ? 'アップロードが完了しました' : `アップロードに失敗しました: ${res?.error}`
+      });
       await refreshProfiles();
     } catch (e) {
-      setResultMessage(`アップロードに失敗しました: ${toUserFriendlyErrorMessage(e)}`);
+      setResult({ profileId, message: `アップロードに失敗しました: ${toUserFriendlyErrorMessage(e)}` });
     } finally {
       setUploading(false);
     }
@@ -227,21 +235,21 @@ export function BackupSettings(): JSX.Element {
 
   const handleDownload = useCallback(async (profileId: string) => {
     setDownloading(true);
-    setResultMessage(null);
+    setResult(null);
     try {
-      const result = await window.nndd.invoke<BackupResult>(
+      const res = await window.nndd.invoke<BackupResult>(
         window.nndd.channels.BACKUP_DOWNLOAD,
         profileId
       );
-      if (result?.ok) {
-        setResultMessage('ダウンロードが完了しました。設定を反映するため画面をリロードします…');
+      if (res?.ok) {
+        setResult({ profileId, message: 'ダウンロードが完了しました。設定を反映するため画面をリロードします…' });
         setTimeout(() => window.location.reload(), 1200);
       } else {
-        setResultMessage(`ダウンロードに失敗しました: ${result?.error}`);
+        setResult({ profileId, message: `ダウンロードに失敗しました: ${res?.error}` });
         await refreshProfiles();
       }
     } catch (e) {
-      setResultMessage(`ダウンロードに失敗しました: ${toUserFriendlyErrorMessage(e)}`);
+      setResult({ profileId, message: `ダウンロードに失敗しました: ${toUserFriendlyErrorMessage(e)}` });
     } finally {
       setDownloading(false);
     }
@@ -275,6 +283,7 @@ export function BackupSettings(): JSX.Element {
 
       {status.loggedIn && (
         <>
+          {importing && <Hint>GitHub上のGistを確認しています…</Hint>}
           <ProfileList
             profiles={profiles}
             activeProfileId={activeProfileId}
@@ -285,17 +294,16 @@ export function BackupSettings(): JSX.Element {
 
           {activeProfile && (
             <ProfileEditor
+              key={activeProfile.id}
               profile={activeProfile}
               onChangeScope={(scope) => handleChangeScope(activeProfile.id, scope)}
-              onToggleAutoUpload={() =>
-                handleToggleAutoUpload(activeProfile.id, !!activeProfile.autoUploadEnabled)
-              }
+              onChangeAutoUpload={(enabled) => handleChangeAutoUpload(activeProfile.id, enabled)}
               onUpload={() => handleUpload(activeProfile.id)}
               onDownload={() => handleDownload(activeProfile.id)}
               onLinkGist={(gistId) => handleLinkGist(activeProfile.id, gistId)}
               uploading={uploading}
               downloading={downloading}
-              resultMessage={resultMessage}
+              resultMessage={result?.profileId === activeProfile.id ? result.message : null}
             />
           )}
         </>
