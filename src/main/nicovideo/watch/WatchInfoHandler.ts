@@ -10,6 +10,9 @@ import path from 'node:path';
 
 const log = createLogger('WatchInfoHandler');
 
+/** 自動再ログインに失敗したあと、次に試すまでの間隔 */
+const RELOGIN_RETRY_INTERVAL_MS = 5 * 60_000;
+
 const TRACK_ID_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
 /**
@@ -31,28 +34,82 @@ export class WatchInfoHandler {
 
   /** 画像キャッシュを適用しない生 WatchPageInfo を取得する (DL フロー向け) */
   static async fetchWatchInfoRaw(rawId: string, forceAllowHistory = false): Promise<WatchPageInfo> {
-    return WatchInfoHandler.fetchWatchInfoInner(rawId, forceAllowHistory);
+    return WatchInfoHandler.fetchWatchInfoInner(rawId, forceAllowHistory, false, false, true);
   }
 
-  /** 画像キャッシュ適用前の生 WatchPageInfo を取得する内部実装 */
+  /** 自動再ログインに失敗したアカウントと時刻。続けて DL するたびに試して待たせないため */
+  private static reloginFailed: { account: string; at: number } | null = null;
+
+  /**
+   * セッション切れを検出したときに、保存済みの認証情報で再ログインする。
+   * @returns ログインできている (できた) なら true
+   */
+  private static async recoverLogin(): Promise<boolean> {
+    // AuthManager はこのファイルを経由して読み込まれることがあるため、使うときに読み込む
+    const { AuthManager } = await import('../auth/AuthManager');
+    const { AccountManager } = await import('../auth/AccountManager');
+    const account = AccountManager.key;
+    const failed = WatchInfoHandler.reloginFailed;
+    if (failed && failed.account === account && Date.now() - failed.at < RELOGIN_RETRY_INTERVAL_MS) {
+      // その間に手動でログインし直していることはある
+      return AuthManager.checkLoggedIn();
+    }
+    const { ok } = await AuthManager.autoRelogin();
+    WatchInfoHandler.reloginFailed = ok ? null : { account, at: Date.now() };
+    return ok;
+  }
+
+  /**
+   * 視聴情報を取得する。ログイン中のはずなのにゲスト扱いの応答だったら、再ログインして 1 回だけ取り直す。
+   * @param requireLogin 再ログインできなかったら例外にする (DL 用。ゲストの情報のまま進むと、
+   *   画質やコメントが欠けたまま成功になってしまう)。false ならゲストの情報を返す
+   */
   private static async fetchWatchInfoInner(
     rawId: string,
     forceAllowHistory = false,
     forceHideHistory = false,
-    skipSeries = false
+    skipSeries = false,
+    requireLogin = false
   ): Promise<WatchPageInfo> {
-    const videoId = WatchInfoHandler.extractVideoId(rawId);
-    const ctx = NicoContext.get();
-    const loggedIn = await ctx.isLoggedIn();
-    const configStore = (await import('../../config/ConfigStore')).getConfigStore();
+    const fetchOnce = (): Promise<{ info: WatchPageInfo; expectLogin: boolean }> =>
+      WatchInfoHandler.fetchWatchInfoOnce(rawId, forceAllowHistory, forceHideHistory, skipSeries);
+    const { info, expectLogin } = await fetchOnce();
+    if (!expectLogin || !info.guestFetched) return info;
+    if (await WatchInfoHandler.recoverLogin()) return (await fetchOnce()).info;
+    if (requireLogin) {
+      throw new Error('ニコニコのログインの期限が切れています。ログインし直してから、もう一度試してください');
+    }
+    return info;
+  }
+
+  /** 画像キャッシュ適用前の生 WatchPageInfo を取得する内部実装 */
+  private static async fetchWatchInfoOnce(
+    rawId: string,
+    forceAllowHistory: boolean,
+    forceHideHistory: boolean,
+    skipSeries: boolean
+  ): Promise<{ info: WatchPageInfo; expectLogin: boolean }> {
+    const loggedIn = await NicoContext.get().isLoggedIn();
+    const hideWatchHistory = (await import('../../config/ConfigStore')).getConfigStore().get('hideWatchHistory') ?? false;
     // forceAllowHistory: 「履歴非表示中のため再生失敗」ダイアログでユーザーが
     // 履歴を残しての再取得を選んだ場合、hideWatchHistory設定を無視する。
     // forceHideHistory: サムネイルホバープレビュー等、hideWatchHistory設定に関わらず
     // 常にゲスト扱いで取得したい呼び出し元向け。
-    const hideHistory = forceHideHistory || (!forceAllowHistory && (configStore.get('hideWatchHistory') ?? false));
+    const hideHistory = forceHideHistory || (!forceAllowHistory && hideWatchHistory);
     // 履歴非表示ON時は最初からゲスト扱い (v3_guest + Cookie無し) で取得する。
     // v3 は Cookie 認証必須のため、Cookie無しで叩いても失敗するだけ。
-    const effectiveLoggedIn = loggedIn && !hideHistory;
+    const expectLogin = loggedIn && !hideHistory;
+    return { info: await WatchInfoHandler.fetchByRoutes(rawId, expectLogin, hideHistory, skipSeries), expectLogin };
+  }
+
+  /** v4 → v3 → HTML の順に試す */
+  private static async fetchByRoutes(
+    rawId: string,
+    effectiveLoggedIn: boolean,
+    hideHistory: boolean,
+    skipSeries: boolean
+  ): Promise<WatchPageInfo> {
+    const videoId = WatchInfoHandler.extractVideoId(rawId);
     let apiError: NicoApiError | undefined;
     try {
       return await WatchInfoHandler.fetchViaV4(videoId, effectiveLoggedIn, hideHistory);
