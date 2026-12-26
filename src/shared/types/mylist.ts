@@ -79,32 +79,3 @@ export interface UserSeriesSummary {
   itemsCount: number;
   thumbnailUrl: string;
 }
-
-/**
- * マイリスト更新ソート種別
- * 元: src/org/mineap/nndd/model/MyListSortType.as
- */
-export const MyListSortType = {
-  PUB_DATE_DESC: 'pubDateDesc',
-  PUB_DATE_ASC: 'pubDateAsc',
-  VIEW_COUNT_DESC: 'viewCountDesc',
-  COMMENT_COUNT_DESC: 'commentCountDesc',
-  MYLIST_COUNT_DESC: 'mylistCountDesc'
-} as const;
-
-export type MyListSortTypeValue =
-  typeof MyListSortType[keyof typeof MyListSortType];
-
-/**
- * 更新結果種別
- * 元: src/org/mineap/nndd/model/MyListRenewResultType.as
- */
-export const MyListRenewResultType = {
-  SUCCESS: 'success',
-  FAIL: 'fail',
-  CANCELED: 'canceled',
-  SKIPPED: 'skipped'
-} as const;
-
-export type MyListRenewResultTypeValue =
-  typeof MyListRenewResultType[keyof typeof MyListRenewResultType];

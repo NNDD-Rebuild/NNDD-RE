@@ -85,17 +85,10 @@ export class CommentClient {
       throw new Error('コメントスレッドが見つかりません');
     }
 
-    const normalizeFork = (fork: string | number): string => {
-      const s = String(fork);
-      if (s === '0') return 'main';
-      if (s === '1') return 'owner';
-      if (s === '2') return 'easy';
-      return s;
-    };
     const targets = watch.nvCommentParams?.targets
       ?? watch.commentThreads
           .filter((t) => t.isActive)
-          .map((t) => ({ id: t.id, fork: normalizeFork(t.fork) }));
+          .map((t) => ({ id: t.id, fork: t.fork }));
     const language = watch.nvCommentParams?.language ?? 'ja-jp';
 
     const body = {
@@ -161,10 +154,9 @@ export class CommentClient {
     const http = NicoContext.get().http;
     if (!(await NicoContext.get().isLoggedIn())) throw new Error('コメント投稿にはログインが必要です');
 
-    const normalizeFork = (fork: string | number): string => String(fork) === '0' ? 'main' : String(fork);
     // ch 動画などは main スレッドが複数ある。投稿先は isDefaultPostTarget のスレッド
     // (それ以外へ postKey を要求すると 403 NOT_ALLOWED になる)
-    const mainThreads = watch.commentThreads.filter((t) => normalizeFork(t.fork) === 'main');
+    const mainThreads = watch.commentThreads.filter((t) => t.fork === 'main');
     const postThread = mainThreads.find((t) => t.isDefaultPostTarget) ?? mainThreads[0];
     const threadId =
       postThread?.id ?? watch.nvCommentParams?.targets.find((t) => t.fork === 'main')?.id;
@@ -268,17 +260,10 @@ export class CommentClient {
       signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
     });
 
-    const normalizeFork = (fork: string | number): string => {
-      const s = String(fork);
-      if (s === '0') return 'main';
-      if (s === '1') return 'owner';
-      if (s === '2') return 'easy';
-      return s;
-    };
     const targets = (watch.nvCommentParams?.targets
       ?? watch.commentThreads
           .filter((t) => t.isActive)
-          .map((t) => ({ id: t.id, fork: normalizeFork(t.fork) })))
+          .map((t) => ({ id: t.id, fork: t.fork })))
       // owner (投稿者コメント) は数が少ないため、件数上限到達で main に押し出されて
       // 欠落しないよう先に処理する
       .slice()

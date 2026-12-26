@@ -1,18 +1,4 @@
 /**
- * ランキング種別
- * 元: src/org/mineap/nndd/util/RankingStringBuilder.as
- */
-export const RankingType = {
-  HOT: 'hot',
-  POPULAR: 'popular',
-  TREND: 'trend',
-  CUSTOM: 'custom'
-} as const;
-
-export type RankingTypeValue =
-  typeof RankingType[keyof typeof RankingType];
-
-/**
  * 集計期間
  */
 export const RankingTerm = {
@@ -25,19 +11,6 @@ export const RankingTerm = {
 
 export type RankingTermValue =
   typeof RankingTerm[keyof typeof RankingTerm];
-
-/**
- * ランキングジャンル
- * 元: src/CategoryList.json
- */
-export interface RankingGenre {
-  /** 内部キー (英数字) */
-  key: string;
-  /** 表示名 */
-  name: string;
-  /** タグ一覧 */
-  tags: string[];
-}
 
 /**
  * ランキングジャンル情報 (featuredKey ベース、動的取得用)

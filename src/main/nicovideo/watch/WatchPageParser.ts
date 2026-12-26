@@ -302,15 +302,6 @@ export class WatchPageParser {
   }
 
   /**
-   * HTMLからシリーズIDだけを抽出する (href パターン)。
-   * タイトルは含まない。WatchInfoHandler が別途 nvapi で補完する用途。
-   */
-  static parseSeriesIdFromHtmlHref(html: string): string | null {
-    const m = html.match(/href=["'](?:https?:\/\/www\.nicovideo\.jp)?\/(?:user\/\d+\/)?series\/(\d+)["']/);
-    return m ? m[1] : null;
-  }
-
-  /**
    * 旧 (meta server-response) と新 (data-api-data) の両方を試みる。
    * meta タグの属性順序 (name/content どちらが先でも) に対応。
    */
