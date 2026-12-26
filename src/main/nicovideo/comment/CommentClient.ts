@@ -441,8 +441,13 @@ export class CommentClient {
 
     let result = Array.from(seen.values());
     if (options?.maxTotalCount && result.length > options.maxTotalCount) {
-      // 上限超過分は末尾 (=より古いコメント) 側を切り捨てる
-      result = result.slice(0, options.maxTotalCount);
+      // 古いコメントから切り捨てる。取得順は 1 回分の中では古い順なので、新しい順に並べ直してから切る
+      // (そのまま切ると、最後の回の新しい側が抜けて間に穴が空く)。投稿者コメントは残す
+      const owner = result.filter((c) => c.fork === 'owner' || c.fork === '1');
+      const rest = result
+        .filter((c) => c.fork !== 'owner' && c.fork !== '1')
+        .sort((a, b) => b.date - a.date || b.no - a.no);
+      result = [...owner, ...rest.slice(0, Math.max(0, options.maxTotalCount - owner.length))];
     }
     if (result.length === 0 && processedTargetCount > 0 && firstRoundFailures === processedTargetCount) {
       throw new Error('コメント取得に失敗しました (ネットワークエラーの可能性があります)');
@@ -467,7 +472,8 @@ export class CommentClient {
       userId: c.userId,
       text: c.body,
       isPremium,
-      isAnonymity: /^[0-9a-f-]{30,}$/i.test(c.userId),
+      // 匿名の ID は `nvc:` で始まる文字列。匿名でなければ数字だけのユーザーID
+      isAnonymity: !!c.userId && !/^\d+$/.test(c.userId),
       isShow: true,
       sizeCommand: cmd.size,
       positionCommand: cmd.position,
