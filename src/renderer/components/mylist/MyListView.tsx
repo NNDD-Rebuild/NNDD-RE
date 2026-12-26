@@ -53,6 +53,9 @@ export function MyListView(): JSX.Element {
   const [mylists, setMylists] = useState<MyList[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [selected, setSelected] = useState<Selected | null>(null);
+  /** 通信を待った後に、今選択しているリストを確かめるための参照 */
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const [items, setItems] = useState<VideoCardData[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -296,6 +299,10 @@ export function MyListView(): JSX.Element {
     }
   };
 
+  /**
+   * プレイリストを開く。ニコニコと同期中なら、ローカルの中身を先に出してから裏で同期し、変わった分を反映する
+   * (同期を待つと、通信が遅いときやオフラインのときに、いつまでも一覧が出ない)
+   */
   const fetchPlaylistItems = async (pl: Playlist): Promise<void> => {
     const seq = ++itemsSeqRef.current;
     setLoading(true);
@@ -305,13 +312,7 @@ export function MyListView(): JSX.Element {
     setLastClickedId(null);
     resetSearch();
     try {
-      // ニコニコと同期中のプレイリストは、開くたびに先にマージする (失敗してもローカルの中身は表示する)
-      if (pl.serverMylistId && isLoggedIn) await syncPlaylist(pl);
-      const list = await window.nndd.invoke<PlaylistItem[]>(IpcChannel.PLAYLIST_GET_ITEMS, pl.id);
-      if (seq !== itemsSeqRef.current) return;
-      setItems(list.map(playlistItemToCard));
-      setTotalItems(list.length);
-      void checkDownloaded(list.map((it) => it.videoId));
+      await loadPlaylistItems(pl.id, seq);
     } catch (e) {
       if (seq !== itemsSeqRef.current) return;
       setError(toUserFriendlyErrorMessage(e));
@@ -319,6 +320,25 @@ export function MyListView(): JSX.Element {
       setTotalItems(0);
     } finally {
       if (seq === itemsSeqRef.current) setLoading(false);
+    }
+    if (pl.serverMylistId && isLoggedIn && seq === itemsSeqRef.current) await syncOpenPlaylist(pl);
+  };
+
+  /** プレイリストの中身を読み込んで表示する。seq の後に別のリストが選ばれていたら反映しない */
+  const loadPlaylistItems = async (id: number, seq: number): Promise<void> => {
+    const list = await window.nndd.invoke<PlaylistItem[]>(IpcChannel.PLAYLIST_GET_ITEMS, id);
+    if (seq !== itemsSeqRef.current) return;
+    setItems(list.map(playlistItemToCard));
+    setTotalItems(list.length);
+    void checkDownloaded(list.map((it) => it.videoId));
+  };
+
+  /** ニコニコと同期し、そのプレイリストを表示中なら、変わった中身を反映する */
+  const syncOpenPlaylist = async (pl: Playlist): Promise<void> => {
+    if (!(await syncPlaylist(pl))) return;
+    const cur = selectedRef.current;
+    if (cur?.kind === 'playlist' && cur.playlist.id === pl.id) {
+      await loadPlaylistItems(pl.id, itemsSeqRef.current).catch(() => undefined);
     }
   };
 
@@ -570,25 +590,26 @@ export function MyListView(): JSX.Element {
     return parts.join(' / ');
   };
 
-  /** 同期中のプレイリストをマージする。削除が大量なら確認してから削除を含めて再実行する */
-  const syncPlaylist = async (pl: Playlist, force = false): Promise<void> => {
+  /** 同期中のプレイリストをマージする。削除が大量なら確認してから削除を含めて再実行する。戻り値はプレイリストの中身が変わったか */
+  const syncPlaylist = async (pl: Playlist, force = false): Promise<boolean> => {
     try {
       const r = await window.nndd.invoke<
         { ok: true; result: PlaylistSyncResult } | { ok: false; reason: string }
       >(IpcChannel.PLAYLIST_SERVER_SYNC, { id: pl.id, force });
-      if (!r.ok) return;
+      if (!r.ok) return false;
       if (r.result.aborted === 'massDelete') {
         const ok = window.confirm(
           `「${pl.name}」の同期で削除が多く見つかりました。\n` +
             `プレイリストから ${r.result.deletedLocal} 件、ニコニコのマイリストから ${r.result.deletedServer} 件を削除します。実行しますか?`
         );
-        if (ok) await syncPlaylist(pl, true);
-        return;
+        return ok ? await syncPlaylist(pl, true) : false;
       }
       const changed = r.result.pulled + r.result.pushed + r.result.deletedLocal + r.result.deletedServer + r.result.failed;
       if (changed > 0) showToast(`「${pl.name}」をニコニコと同期しました: ${syncSummary(r.result)}`);
+      return r.result.pulled + r.result.deletedLocal > 0;
     } catch (e) {
       showToast(`ニコニコとの同期に失敗しました: ${toUserFriendlyErrorMessage(e)}`);
+      return false;
     }
   };
 
@@ -1153,9 +1174,7 @@ export function MyListView(): JSX.Element {
                 onClick={() => {
                   const pl = playlistCtx.pl;
                   setPlaylistCtx(null);
-                  void syncPlaylist(pl).then(() => {
-                    if (selected?.kind === 'playlist' && selected.playlist.id === pl.id) void fetchPlaylistItems(pl);
-                  });
+                  void syncOpenPlaylist(pl);
                 }}
               >
                 🔄 今すぐ同期
