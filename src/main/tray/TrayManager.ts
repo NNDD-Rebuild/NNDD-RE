@@ -44,6 +44,11 @@ export class TrayManager {
     log.info('tray initialized');
   }
 
+  /** トレイアイコンを表示しているか。表示していないときにウィンドウを隠すと戻せなくなる */
+  isActive(): boolean {
+    return this.tray !== null;
+  }
+
   private resolveIconPath(): string | null {
     const candidates = [
       path.join(process.resourcesPath, 'build', 'icon.png'),
@@ -67,22 +72,14 @@ export class TrayManager {
       {
         label: 'DLリストを開く',
         click: () => {
-          const w = this.mainWindowGetter();
-          if (w) {
-            w.show();
-            w.webContents.send('nndd:tray:openTab', 'download');
-          }
+          this.openTab('download');
         }
       },
       { type: 'separator' },
       {
         label: '設定...',
         click: () => {
-          const w = this.mainWindowGetter();
-          if (w) {
-            w.show();
-            w.webContents.send('nndd:tray:openTab', 'settings');
-          }
+          this.openTab('settings');
         }
       },
       { type: 'separator' },
@@ -94,6 +91,16 @@ export class TrayManager {
       }
     ]);
     this.tray.setContextMenu(menu);
+  }
+
+  private openTab(tab: 'download' | 'settings'): void {
+    const w = this.mainWindowGetter();
+    if (!w) return;
+    w.show();
+    const send = (): void => w.webContents.send('nndd:tray:openTab', tab);
+    // 閉じたウィンドウを作り直した直後は、画面の読み込みを待つ
+    if (w.webContents.isLoading()) w.webContents.once('did-finish-load', send);
+    else send();
   }
 
   /** メインウィンドウを最前面に表示する。 */

@@ -16,7 +16,7 @@ export function TraySection(): JSX.Element {
         checked={minimizeToTray}
         onChange={setMinimizeToTray}
         label="ウィンドウを閉じたらトレイに最小化"
-        hint="DLが続行できます"
+        hint="DLが続行できます。トレイアイコンを表示しているときだけ有効です"
       />
     </Section>
   );

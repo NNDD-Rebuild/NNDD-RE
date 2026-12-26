@@ -102,15 +102,26 @@ if (!gotTheLock) {
     const cmdUrl = extractCmdUrlFromArgv(argv);
     // コマンド起動ではメインウィンドウを前面に出さない (動画再生中などに割り込まないため)。
     // 前面に出す必要があるコマンド (mylist 等) は handleCmdUrl 側で行う
-    if (!cmdUrl && mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      if (!mainWindow.isVisible()) mainWindow.show();
-      mainWindow.focus();
+    // 起動処理が終わる前 (cmdApi が無い間) は、これからウィンドウが出るので何もしない
+    const win = !cmdUrl && cmdApi ? ensureMainWindow() : null;
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      if (!win.isVisible()) win.show();
+      win.focus();
     }
     if (cmdUrl && cmdApi) {
       handleCmdUrl(cmdUrl, cmdApi);
     }
   });
+}
+
+/**
+ * メインウィンドウを返す。プレイヤーだけを残して閉じられていたら作り直す。
+ * ヘッドレス時と終了処理中は作らない
+ */
+function ensureMainWindow(): BrowserWindow | null {
+  if (!mainWindow && !isHeadless && !quitCleanupStarted) mainWindow = createMainWindow();
+  return mainWindow;
 }
 
 function createMainWindow(): BrowserWindow {
@@ -146,14 +157,14 @@ function createMainWindow(): BrowserWindow {
     win.maximize();
   }
 
-  win.on('ready-to-show', () => {
+  win.once('ready-to-show', () => {
     win.show();
   });
 
   // 閉じるボタンでもトレイ常駐 (設定で有効化されている場合)
   win.on('close', (e) => {
     const cfg = getConfigStore();
-    if (cfg.get('tray').minimizeToTray && !quitCleanupStarted) {
+    if (cfg.get('tray').minimizeToTray && trayManager?.isActive() && !quitCleanupStarted) {
       e.preventDefault();
       win.hide();
       return;
@@ -163,6 +174,10 @@ function createMainWindow(): BrowserWindow {
       e.preventDefault();
       app.quit();
     }
+  });
+
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
   });
 
   win.webContents.setWindowOpenHandler((details) => {
@@ -298,7 +313,7 @@ app.whenReady().then(async () => {
   // ヘッドレス時はどちらも作らない
   if (!isHeadless) {
     mainWindow = createMainWindow();
-    trayManager = new TrayManager(() => mainWindow);
+    trayManager = new TrayManager(ensureMainWindow);
     trayManager.initialize();
   } else {
     log.info('Headless mode: main window and tray skipped');
@@ -342,18 +357,16 @@ app.whenReady().then(async () => {
   startTelemetry();
 
   app.on('activate', () => {
-    if (!isHeadless && BrowserWindow.getAllWindows().length === 0) {
-      mainWindow = createMainWindow();
-    }
+    ensureMainWindow();
   });
 });
 
 app.on('window-all-closed', () => {
   // ヘッドレスはプレイヤーウィンドウを閉じても常駐し続ける (終了は SIGTERM 等)
   if (isHeadless) return;
-  // システムトレイが有効ならアプリは終了しない (最小化トレイ動作)
+  // トレイアイコンから戻せるときだけ、アプリを終了せずに残す
   const config = getConfigStore();
-  if (config.get('tray').minimizeToTray && trayManager) {
+  if (config.get('tray').minimizeToTray && trayManager?.isActive()) {
     return;
   }
   if (process.platform !== 'darwin') {
