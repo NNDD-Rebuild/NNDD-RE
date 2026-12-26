@@ -6,6 +6,8 @@ export interface CompiledNg {
   type: NgListItemTypeValue;
   /** WORD / WORD_EXACT / COMMAND は正規化済み、USER_ID は原文 */
   value: string;
+  /** COMMAND のとき、value を空白で区切った語 */
+  tokens?: string[];
 }
 
 export interface NgTarget {
@@ -27,6 +29,11 @@ export function normalizeNgText(s: string): string {
     .replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
 }
 
+/** コマンド欄を語に分ける */
+function splitCommands(mail: string): string[] {
+  return mail.split(/\s+/).filter(Boolean);
+}
+
 /** NG リストを照合用に正規化する。リスト変更時に1回だけ呼び、結果を使い回す */
 export function compileNgList(ngList: readonly NgListItem[]): CompiledNg[] {
   const out: CompiledNg[] = [];
@@ -35,6 +42,11 @@ export function compileNgList(ngList: readonly NgListItem[]): CompiledNg[] {
       ng.type === NgListItemType.USER_ID || ng.type === NgListItemType.PERMIT_ID
         ? ng.value : normalizeNgText(ng.value);
     if (value === '') continue; // 空文字は includes が常に真になり全コメントが消える
+    if (ng.type === NgListItemType.COMMAND) {
+      const tokens = splitCommands(value);
+      if (tokens.length > 0) out.push({ type: ng.type, value, tokens });
+      continue;
+    }
     out.push({ type: ng.type, value });
   }
   return out;
@@ -56,7 +68,7 @@ export function matchesNg(
   }
   if (compiled.length === 0) return false;
   let text: string | null = null;
-  let mail: string | null = null;
+  let mail: string[] | null = null;
   for (const ng of compiled) {
     switch (ng.type) {
       case NgListItemType.USER_ID:
@@ -71,8 +83,9 @@ export function matchesNg(
         if (text === ng.value) return true;
         break;
       case NgListItemType.COMMAND:
-        mail ??= normalizeNgText(target.mail);
-        if (mail.includes(ng.value)) return true;
+        // 語の完全一致で比べる (部分一致だと ue で blue まで消える)。複数の語はすべて含むときだけ
+        mail ??= splitCommands(normalizeNgText(target.mail));
+        if (ng.tokens?.every((t) => mail?.includes(t))) return true;
         break;
     }
   }
