@@ -190,8 +190,6 @@ export const NicoEndpoint = {
   /** フォローフィード (api.feed) の新着動画 */
   feedFollowingVideos: (query: Query) =>
     `${NicoApi.FEED_API_BASE}/v1/activities/followings/video?${query}`,
-  /** フォロー中アクター一覧 (api.feed) */
-  feedActors: (limit: number) => `${NicoApi.FEED_API_BASE}/v1/actors?limit=${limit}`,
   /** 未読状態 (api.feed) */
   feedUnread: () => `${NicoApi.FEED_API_BASE}/v1/unread`,
 

@@ -352,7 +352,6 @@ export class FollowFeedClient {
     // api.feed.nicovideo.jp テスト (メインAPI)
     for (const [label, url] of [
       ['feed /v1/activities/followings/video', NicoEndpoint.feedFollowingVideos('context=my_timeline&limit=2')],
-      ['feed /v1/actors', NicoEndpoint.feedActors(5)],
       ['feed /v1/unread', NicoEndpoint.feedUnread()],
     ] as [string, string][]) {
       try {
