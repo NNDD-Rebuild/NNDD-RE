@@ -502,6 +502,8 @@ export const IpcChannel = {
   WIN_MINIMIZE: 'nndd:win:minimize',
   WIN_MAXIMIZE_TOGGLE: 'nndd:win:maximizeToggle',
   WIN_CLOSE: 'nndd:win:close',
+  /** メインウィンドウを初期の大きさで画面の中央に戻す */
+  WIN_RESET_BOUNDS: 'nndd:win:resetBounds',
   WIN_IS_MAXIMIZED: 'nndd:win:isMaximized',
   /** Main→Renderer: 最大化状態変化通知 (maximized: boolean) */
   WIN_MAXIMIZE_CHANGED: 'nndd:win:maximizeChanged',

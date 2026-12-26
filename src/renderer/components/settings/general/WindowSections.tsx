@@ -1,3 +1,5 @@
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { useAppStore } from '@renderer/store/useAppStore';
 import { useConfig } from '@renderer/hooks/useConfig';
 import { Btn, CheckRow, Section } from '../common';
 
@@ -24,15 +26,16 @@ export function TraySection(): JSX.Element {
 
 /** 設定 > 全般 > ウィンドウの大きさ・位置をリセット */
 export function WindowResetSection(): JSX.Element {
-  const [, setWindow] = useConfig<{ width: number; height: number; maximized: boolean }>('ui.window', {
-    width: 1280,
-    height: 800,
-    maximized: false
-  });
+  const showToast = useAppStore((s) => s.showToast);
+  const reset = (): void => {
+    window.nndd.invoke(window.nndd.channels.WIN_RESET_BOUNDS).catch((e: unknown) => {
+      showToast(`ウィンドウをリセットできませんでした: ${toUserFriendlyErrorMessage(e)}`, 5000);
+    });
+  };
 
   return (
     <Section title="ウィンドウの大きさ・位置をリセットする">
-      <Btn onClick={() => void setWindow({ width: 1280, height: 800, maximized: false })}>リセット</Btn>
+      <Btn onClick={reset}>リセット</Btn>
     </Section>
   );
 }

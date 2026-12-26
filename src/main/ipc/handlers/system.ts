@@ -1,6 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { ipcMain, dialog, shell, app, BrowserWindow } from 'electron';
+import { ipcMain, dialog, shell, app, screen, BrowserWindow } from 'electron';
 import { IpcChannel, type LogExportOptions, type LogExportRange } from '@shared/types';
 import {
   buildLogExportPreview,
@@ -15,6 +15,7 @@ import { openLink, openInAppBrowser } from '../../util/ExternalLinkOpener';
 import { MaintenanceMonitor } from '../../nicovideo/MaintenanceMonitor';
 import { YtDlpStreamer } from '../../nicovideo/video/YtDlpStreamer';
 import { BinaryInstaller } from '../../util/BinaryInstaller';
+import { DEFAULT_CONFIG, getConfigStore } from '../../config/ConfigStore';
 import { getUpdateManager } from '../../update/UpdateManager';
 import {
   createLogger,
@@ -202,6 +203,26 @@ export function registerSystemHandlers(ctx: IpcHandlerContext): void {
     const win = mainWindowGetter?.();
     if (!win) return;
     win.isMaximized() ? win.unmaximize() : win.maximize();
+  });
+  ipcMain.handle(IpcChannel.WIN_RESET_BOUNDS, () => {
+    const win = mainWindowGetter?.();
+    if (!win) return false;
+    if (win.isFullScreen()) win.setFullScreen(false);
+    if (win.isMaximized()) win.unmaximize();
+    const { width, height } = DEFAULT_CONFIG.ui.window;
+    // 画面の外に出ているときは、いちばん近い画面の中央に戻す
+    const area = screen.getDisplayMatching(win.getBounds()).workArea;
+    const w = Math.min(width, area.width);
+    const h = Math.min(height, area.height);
+    const bounds = {
+      x: area.x + Math.round((area.width - w) / 2),
+      y: area.y + Math.round((area.height - h) / 2),
+      width: w,
+      height: h
+    };
+    win.setBounds(bounds);
+    getConfigStore().set('ui.window', { ...bounds, maximized: false });
+    return true;
   });
   ipcMain.on(IpcChannel.WIN_CLOSE, () => mainWindowGetter?.()?.close());
 }
