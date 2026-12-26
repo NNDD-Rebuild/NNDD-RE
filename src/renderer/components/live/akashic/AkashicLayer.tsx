@@ -70,6 +70,8 @@ export function AkashicLayer({ bus, info, program, videoEl, onPointerActivity }:
   const onPointerRef = useRef(onPointerActivity);
   onPointerRef.current = onPointerActivity;
 
+  // sandbox の iframe も file:// の文書も origin が "null" になり、宛先の origin を指定できない。
+  // 受け手は、この ref が指す iframe に限られる
   const post = (msg: unknown): void => {
     frameRef.current?.contentWindow?.postMessage(msg, '*');
   };
@@ -104,6 +106,8 @@ export function AkashicLayer({ bus, info, program, videoEl, onPointerActivity }:
       if (!m || typeof m !== 'object') return;
       switch (m.t) {
         case 'ready': {
+          // 2 回目は、iframe が別の文書に移った場合。アカウントの情報を渡さない
+          if (readyRef.current) break;
           readyRef.current = true;
           post({
             t: 'init',

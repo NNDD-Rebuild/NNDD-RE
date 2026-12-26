@@ -238,6 +238,11 @@ export class LivePlayerManager {
     this.sessions.delete(webContentsId);
   }
 
+  /** このウィンドウで番組を視聴しているか */
+  hasSession(webContentsId: number): boolean {
+    return this.sessions.has(webContentsId);
+  }
+
   fetchCommentsAround(webContentsId: number, vposMs: number): Promise<LiveCommentRange | null> {
     return this.sessions.get(webContentsId)?.fetchCommentsAround(vposMs) ?? Promise.resolve(null);
   }

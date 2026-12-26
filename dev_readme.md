@@ -299,7 +299,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 
 **ホストが用意する plugin** (`external.*`)
 
-- `api`: 投票・フォローの HTTP。iframe → 親 → main (`LIVE_AKASHIC_API`、`AkashicApi.ts`) の順に渡し、ログイン済みの Cookie と `X-Frontend-Id: 9` を付けて送る。宛先は https の `nicovideo.jp` ドメインに限る
+- `api`: 投票・フォローの HTTP。iframe → 親 → main (`LIVE_AKASHIC_API`、`AkashicApi.ts`) の順に渡し、ログイン済みの Cookie と `X-Frontend-Id: 9` を付けて送る。宛先は https の `nicovideo.jp` ドメイン、送信元は番組を視聴中のウィンドウに限る (子ゲームごとに使う API が違い、一覧も無いため、パスまでは絞らない)
   - 投票: `POST {voteBaseURL}/v1/services/cruise/programs/{番組ID}/votes`、body `{"id":"0|1"}`。ゲームは締め切り時に1回だけ送る (選択していなければ送らない)
   - フォロー: `POST {followBaseURL}/v1/slowly/follow/user/followees/{ユーザーID}`。成功は 202
 - `send`: `nx:open` だけ処理する (http(s) の URL を開く。生放送の URL ならこのアプリのプレイヤーで開く)

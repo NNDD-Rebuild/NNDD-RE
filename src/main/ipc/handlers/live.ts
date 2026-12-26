@@ -162,9 +162,11 @@ export function registerLiveHandlers(recordScheduler: LiveRecordScheduler): void
   ipcMain.handle(IpcChannel.LIVE_CHANGE_QUALITY, (e, quality: string) => {
     LivePlayerManager.get().changeQuality(e.sender.id, String(quality));
   });
-  ipcMain.handle(IpcChannel.LIVE_AKASHIC_API, (_e, req: LiveAkashicApiRequest) =>
-    sendAkashicApi(req)
-  );
+  ipcMain.handle(IpcChannel.LIVE_AKASHIC_API, (e, req: LiveAkashicApiRequest) => {
+    // ログイン済みの Cookie を付けて送るので、番組を視聴しているウィンドウからの要求だけを受け付ける
+    if (!LivePlayerManager.get().hasSession(e.sender.id)) throw new Error('番組を視聴していないため送信できません');
+    return sendAkashicApi(req);
+  });
   ipcMain.handle(IpcChannel.LIVE_ANSWER_ENQUETE, (e, index: number) => {
     LivePlayerManager.get().answerEnquete(e.sender.id, Number(index));
   });

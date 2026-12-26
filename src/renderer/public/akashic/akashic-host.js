@@ -1,5 +1,5 @@
 /*
- * ニコ生ゲーム (akashic) の実行ホスト。AkashicLayer が iframe (sandbox, srcdoc) の中で実行する。
+ * ニコ生ゲーム (akashic) の実行ホスト。AkashicLayer が sandbox 付き iframe (akashic-host.html) の中で実行する。
  *
  * 公式プレイヤー (nicolib の AkashicClient / AkashicGameView) と同じ手順で、公式 CDN のランタイムと
  * ゲーム (土台の nicocas と、クルーズなどの子ゲーム) をそのまま動かす最小限の再現。
@@ -10,7 +10,7 @@
  * 親とは postMessage で話す。
  *   親 → 本体: init / batch / apiRes / volume
  *   本体 → 親: ready / api / open / active / pointer / log
- * ES モジュールではなく単体のスクリプトとして srcdoc に埋め込むため、import は使わない。
+ * ES モジュールは file:// から読み込めないため、単体のスクリプトにしている (import は使わない)。
  */
 (() => {
   'use strict';
@@ -39,6 +39,8 @@
   let masterVolume = 0;
   let lastEpoch = -1;
   let rootReady = false;
+  /** 土台のゲームを起動できなかった。以降の更新は使わないので溜めない */
+  let rootFailed = false;
   const pendingBatches = [];
 
   // ---------- script / runtime ----------
@@ -484,6 +486,7 @@
 
   /** mpn の状態更新を epoch 順に適用する。スナップショットは join、以降は continuation を使い、どちらも shared を続けて適用する */
   function applyBatch(b) {
+    if (rootFailed) return;
     if (!rootReady) {
       pendingBatches.push(b);
       return;
@@ -516,7 +519,11 @@
         if (init) return;
         init = m;
         masterVolume = (m.volume || 0) * MAX_VOLUME;
-        client.run().catch((err) => log('error', 'root start failed: ' + String((err && err.stack) || err)));
+        client.run().catch((err) => {
+          rootFailed = true;
+          pendingBatches.length = 0;
+          log('error', 'root start failed: ' + String((err && err.stack) || err));
+        });
         break;
       case 'batch':
         if (init) applyBatch(m.batch);
