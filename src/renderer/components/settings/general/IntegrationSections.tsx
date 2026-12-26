@@ -92,6 +92,7 @@ export function ChannelWatchSection(): JSX.Element {
       <Row label="チェック間隔">
         <NumberCommitInput
           min={5}
+          max={1440}
           className="w-20"
           value={channelWatchIntervalMin}
           onCommit={setChannelWatchIntervalMin}

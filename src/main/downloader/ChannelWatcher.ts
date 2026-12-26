@@ -10,6 +10,10 @@ import { sendWebhookNotify } from '../notification/WebhookNotifier';
 
 const log = createLogger('ChannelWatcher');
 
+const MIN_INTERVAL_MIN = 5;
+/** 1日。長すぎると setInterval の上限を超えて連続実行になる */
+const MAX_INTERVAL_MIN = 24 * 60;
+
 /**
  * 登録済みチャンネル (RssType.CHANNEL) の新着動画を定期ポーリングし、
  * 新しい動画を検知したら OS 通知 (トレイ) + Webhook 通知を行う。
@@ -19,8 +23,8 @@ const log = createLogger('ChannelWatcher');
  */
 export class ChannelWatcher {
   private intervalId: NodeJS.Timeout | null = null;
-  /** アカウント + マイリストURL → 前回チェック時の先頭動画ID (アプリ起動中のみ保持。アカウントごとに別々の基準) */
-  private lastSeenVideoId = new Map<string, string>();
+  /** アカウント + マイリストURL → これまでに見た動画ID (アプリ起動中のみ保持。アカウントごとに別々の基準) */
+  private seenVideoIds = new Map<string, Set<string>>();
 
   constructor(
     private readonly library: LibraryManager,
@@ -31,7 +35,7 @@ export class ChannelWatcher {
     this.stop();
     const cfg = getConfigStore().get('channelWatch');
     if (!cfg?.enabled) return;
-    const intervalMin = Math.max(5, cfg.intervalMin || 30);
+    const intervalMin = Math.min(MAX_INTERVAL_MIN, Math.max(MIN_INTERVAL_MIN, cfg.intervalMin || 30));
     const intervalMs = intervalMin * 60_000;
     log.info(`channel watcher started (interval=${intervalMin}min)`);
     this.intervalId = setInterval(() => this.tick(), intervalMs);
@@ -65,16 +69,20 @@ export class ChannelWatcher {
         const top = items[0];
         if (!top) continue;
 
-        const prevId = this.lastSeenVideoId.get(id);
-        this.lastSeenVideoId.set(id, top.videoId);
+        const seen = this.seenVideoIds.get(id);
+        this.seenVideoIds.set(id, new Set([...(seen ?? []), ...items.map((it) => it.videoId)]));
 
         // 初回チェック時 (ベースライン確立) は通知しない
-        if (prevId === undefined) continue;
-        if (prevId === top.videoId) continue;
+        if (!seen) continue;
+        // 一覧は新しい順。見たことのある動画より上にあるものだけを新着とする
+        // (先頭の動画が削除されて、古い動画が繰り上がっただけのときは通知しない)
+        const known = items.findIndex((it) => seen.has(it.videoId));
+        const newCount = known < 0 ? items.length : known;
+        if (newCount === 0) continue;
 
         const title = `チャンネル新着: ${ch.myListName}`;
-        const body = top.title;
-        log.info(`new video detected: ${ch.myListName} → ${top.videoId} ${top.title}`);
+        const body = newCount > 1 ? `${top.title} ほか${newCount - 1}件` : top.title;
+        log.info(`new video detected: ${ch.myListName} → ${top.videoId} ${body}`);
         this.trayManager?.notify(title, body);
         if (getConfigStore().store.webhookNotify.enabled) {
           void sendWebhookNotify({
