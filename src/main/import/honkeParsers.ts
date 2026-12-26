@@ -189,25 +189,33 @@ export interface HonkeM3uEntry {
   path: string;
 }
 
-/** playList/*.m3u: `#EXTINF:sec,name` の次行がパス */
+/**
+ * playList/*.m3u を読む。本家は「パス → その動画の `#EXTINF:sec,name`」の順で書く。
+ * 一般的な m3u は `#EXTINF` が先なので、最初に出てくる方で見分ける
+ */
 export function parseM3u(text: string): HonkeM3uEntry[] {
+  const lines = text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && (!l.startsWith('#') || l.startsWith('#EXTINF:')));
+  const infoFirst = lines[0]?.startsWith('#EXTINF:') ?? false;
   const out: HonkeM3uEntry[] = [];
-  let title = '';
-  let lengthSec = 0;
-  for (const raw of text.replace(/^﻿/, '').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) continue;
+  let info = { title: '', lengthSec: 0 };
+  for (const line of lines) {
     if (line.startsWith('#EXTINF:')) {
       const body = line.slice('#EXTINF:'.length);
       const comma = body.indexOf(',');
-      lengthSec = Number.parseFloat(comma >= 0 ? body.slice(0, comma) : body) || 0;
-      title = comma >= 0 ? body.slice(comma + 1).trim() : '';
+      info = {
+        lengthSec: Math.max(0, Number.parseFloat(comma >= 0 ? body.slice(0, comma) : body) || 0),
+        title: comma >= 0 ? body.slice(comma + 1).trim() : ''
+      };
+      const last = out[out.length - 1];
+      if (!infoFirst && last) Object.assign(last, info);
       continue;
     }
-    if (line.startsWith('#')) continue;
-    out.push({ title, lengthSec: Math.max(0, lengthSec), path: line });
-    title = '';
-    lengthSec = 0;
+    out.push({ title: infoFirst ? info.title : '', lengthSec: infoFirst ? info.lengthSec : 0, path: line });
+    info = { title: '', lengthSec: 0 };
   }
   return out;
 }
