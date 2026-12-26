@@ -86,10 +86,12 @@ export default function App(): JSX.Element {
   // 起動時のタブ設定 (ui.initialTab) を読み込むまでタブを描画しない
   const [initialTabReady, setInitialTabReady] = useState(false);
   useEffect(() => {
+    const before = useAppStore.getState().activeTab;
     window.nndd.invoke<number>(window.nndd.channels.CONFIG_GET, 'ui.initialTab')
       .then((v) => {
         const tab = typeof v === 'number' ? INITIAL_TAB_IDS[v] : undefined;
-        if (tab) setActiveTab(tab);
+        // 読み込む間に、プレイヤーからのタグ検索などで画面が切り替わっていたら戻さない
+        if (tab && useAppStore.getState().activeTab === before) setActiveTab(tab);
       })
       .catch(() => {})
       .finally(() => setInitialTabReady(true));
