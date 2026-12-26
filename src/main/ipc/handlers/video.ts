@@ -306,12 +306,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
   // --- ストリームキャッシュ管理 ---
   ipcMain.handle(IpcChannel.CACHE_INFO, () => {
     const dir = YtDlpStreamer.cacheDir();
-    const sizeBytes = YtDlpStreamer.cacheSizeBytes();
-    const fsmod = require('node:fs') as typeof import('node:fs');
-    const fileCount = (() => {
-      try { return fsmod.readdirSync(dir).length; } catch { return 0; }
-    })();
-    return { sizeBytes, fileCount, dir };
+    return { ...YtDlpStreamer.usage(), dir };
   });
 
   ipcMain.handle(IpcChannel.CACHE_CLEAR, () => {

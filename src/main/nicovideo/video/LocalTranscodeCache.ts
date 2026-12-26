@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { app } from 'electron';
 import { getConfigStore } from '../../config/ConfigStore';
+import { YtDlpStreamer } from './YtDlpStreamer';
 import { createLogger } from '../../util/Logger';
 
 const log = createLogger('LocalTranscode');
@@ -95,16 +96,25 @@ export class LocalTranscodeCache {
   }
 
   /** 同一ボリューム内はハードリンク、失敗時はコピーでファイルを複製する。 */
-  private static linkOrCopy(src: string, dest: string): void {
+  private static async linkOrCopy(src: string, dest: string): Promise<void> {
     try {
-      fs.linkSync(src, dest);
+      await fs.promises.link(src, dest);
     } catch {
-      fs.copyFileSync(src, dest);
+      // 書きかけを次回から完成品として使わないよう、別名でコピーしてから名前を変える
+      const tmp = `${dest}.${crypto.randomUUID()}.tmp`;
+      try {
+        await fs.promises.copyFile(src, tmp);
+        await fs.promises.rename(tmp, dest);
+      } catch (e) {
+        await fs.promises.rm(tmp, { force: true }).catch(() => {});
+        throw e;
+      }
+      YtDlpStreamer.evictIfNeeded(dest);
     }
   }
 
   /** キャッシュディレクトリに指定拡張子でハードリンク (失敗時コピー) したパスを返す。 */
-  private static relinkAs(filePath: string, ext: string): string | null {
+  private static async relinkAs(filePath: string, ext: string): Promise<string | null> {
     let key: string;
     try {
       key = this.cacheKey(filePath);
@@ -117,7 +127,7 @@ export class LocalTranscodeCache {
 
     log.info(`拡張子とコンテナ不一致 (実体は${ext}):`, filePath, '->', outputPath);
     try {
-      this.linkOrCopy(filePath, outputPath);
+      await this.linkOrCopy(filePath, outputPath);
       return outputPath;
     } catch (e) {
       log.warn('link/copy failed:', e);
