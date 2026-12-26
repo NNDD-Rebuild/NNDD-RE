@@ -3,6 +3,7 @@ import path from 'node:path';
 import { LibraryManager } from '../db/LibraryManager';
 import type { ScanSnapshotRow } from '../db/dao/VideoDao';
 import { isInsideDir } from '../util/pathInside';
+import { mapLimit } from '../util/concurrency';
 import { createLogger } from '../util/Logger';
 import { VideoFileSuffix } from '@shared/constants';
 import type { LibraryScanProgress, LibraryScanResult, NNDDREVideo } from '@shared/types';
@@ -98,21 +99,6 @@ function createLimiter(limit: number): <T>(fn: () => Promise<T>) => Promise<T> {
       else active--;
     }
   };
-}
-
-async function mapLimit<T>(
-  items: readonly T[],
-  limit: number,
-  worker: (item: T, index: number) => Promise<void>
-): Promise<void> {
-  let next = 0;
-  const run = async (): Promise<void> => {
-    while (next < items.length) {
-      const i = next++;
-      await worker(items[i], i);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
 }
 
 const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));

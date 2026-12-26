@@ -20,10 +20,10 @@ import { forceAllowExternal, forcePort } from '../util/headless';
 import QRCode from 'qrcode';
 import { ServerStats, getAccessUrls, type ServerStatsSnapshot } from './ServerStats';
 import { CommentXmlReader } from '../nicovideo/comment/CommentXmlReader';
-import { ThumbInfoXmlReader } from '../nicovideo/video/ThumbInfoXmlReader';
 import { generateLibraryPage } from './libraryPage';
 import { registerWebPlayerRoutes } from './webPlayerBridge';
 import { clientIpOf, createHostGuard, createSidecarTrust } from './accessControl';
+import { ThumbInfoCache, type ThumbInfoSummary } from './thumbInfoCache';
 import type { Exposure, ExposureStatus } from './tailscale/exposure';
 import { TailscaleSidecar } from './tailscale/TailscaleSidecar';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
@@ -40,6 +40,9 @@ const EXPOSURE_REFRESH_INTERVAL_MS = 15_000;
 /** XML 属性値・テキスト用の最小エスケープ */
 const esc = (s: string): string =>
   String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** 動画ファイルに付く [ThumbInfo].xml のパス */
+const thumbInfoPathOf = (videoUri: string): string => videoUri.replace(/\.[^.]+$/, '') + VideoFileSuffix.THUMB_INFO_XML;
 
 /**
  * 内蔵HTTPサーバー。
@@ -71,6 +74,7 @@ export class NnddHttpServer {
   private exposure: Exposure | null = null;
   private refreshTimer: NodeJS.Timeout | null = null;
   private readonly stats = new ServerStats();
+  private readonly thumbInfos = new ThumbInfoCache();
 
   constructor(private readonly library: LibraryManager) {
     this.app = express();
@@ -251,11 +255,14 @@ export class NnddHttpServer {
     );
 
     // --- 新JSON API ---
-    this.app.get('/api/library', (_req, res) => {
+    this.app.get('/api/library', (_req, res, next) => {
       const videoDir = this.library.videoDir;
       const videos = this.library.videoDao.listWithTags()
         .filter((v) => isInsideDir(videoDir, v.uri));
-      res.json(videos.map((v) => this.toClientVideo(v)));
+      this.thumbInfos
+        .loadAll(videos.map((v) => thumbInfoPathOf(v.uri)))
+        .then((infos) => res.json(videos.map((v, i) => this.toClientVideo(v, infos[i]))))
+        .catch(next);
     });
 
     this.app.get('/api/mylist', (_req, res) => {
@@ -351,13 +358,16 @@ export class NnddHttpServer {
       }
     });
 
-    this.app.get('/api/video/:id', (req, res) => {
+    this.app.get('/api/video/:id', (req, res, next) => {
       const v = this.findVideoByKey(req.params.id);
       if (!v) {
         res.status(404).json({ error: 'not found' });
         return;
       }
-      res.json(this.toClientVideo(v));
+      this.thumbInfos
+        .load(thumbInfoPathOf(v.uri))
+        .then((info) => res.json(this.toClientVideo(v, info)))
+        .catch(next);
     });
 
     this.app.get('/api/video/:id/stream', (req, res) =>
@@ -694,10 +704,7 @@ export class NnddHttpServer {
     return this.library.videoDao.getByKey(key);
   }
 
-  private toClientVideo(v: NNDDREVideo): Record<string, unknown> {
-    const base = v.uri.replace(/\.[^.]+$/, '');
-    const thumbInfoPath = base + VideoFileSuffix.THUMB_INFO_XML;
-    const thumbInfo = ThumbInfoXmlReader.parseFile(thumbInfoPath);
+  private toClientVideo(v: NNDDREVideo, thumbInfo: ThumbInfoSummary | null): Record<string, unknown> {
     return {
       id: v.id,
       videoId: this.extractVideoId(v.uri),
