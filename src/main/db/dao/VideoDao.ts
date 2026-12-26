@@ -190,10 +190,12 @@ export class VideoDao {
   }
 
   /**
-   * 動画のURIを更新 (フォルダ移動時)。
+   * 動画を別のフォルダへ移したときに、場所 (uri / dirpath_id) とサムネイルのパスを更新する。
    */
-  updateUri(id: number, newUri: string): void {
-    this.db.prepare('UPDATE NNDDREVideo SET uri = ? WHERE id = ?').run(newUri, id);
+  relocateVideo(id: number, newUri: string, thumbUrl: string): void {
+    this.db
+      .prepare('UPDATE NNDDREVideo SET uri = ?, thumbUrl = ?, dirpath_id = ? WHERE id = ?')
+      .run(newUri, thumbUrl, this.ensureFileDir(newUri.replace(/[\\/][^\\/]+$/, '')), id);
   }
 
   /**

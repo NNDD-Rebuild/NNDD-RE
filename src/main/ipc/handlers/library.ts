@@ -566,13 +566,15 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
           failed.push(`${video.videoName}: ファイルを移動できませんでした (再生中なら閉じてください)`);
           continue;
         }
-        library.videoDao.updateUri(id, newUri);
         for (const src of targets) {
           if (pmod.relative(src, video.uri) === '') continue;
           const dest = pmod.join(targetFolder, pmod.basename(src));
           try { fsmod.renameSync(src, dest); } catch (e) { log.warn('move error:', src, '->', dest, e); }
         }
+        const movedThumb = video.thumbUrl ? pmod.join(targetFolder, pmod.basename(video.thumbUrl)) : '';
+        library.videoDao.relocateVideo(id, newUri, movedThumb && fsmod.existsSync(movedThumb) ? movedThumb : video.thumbUrl);
       }
+      library.videoDao.cleanupOrphanFiles();
       if (failed.length > 0) {
         const shown = failed.slice(0, 5).join('\n');
         const rest = failed.length > 5 ? `\nほか ${failed.length - 5} 件` : '';
