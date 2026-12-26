@@ -32,6 +32,7 @@ import {
 import { LibraryManager } from '../db/LibraryManager';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
+import { setSleepBlocked } from '../util/SleepBlocker';
 import { track } from '../telemetry/Telemetry';
 
 const log = createLogger('DownloadManager');
@@ -582,10 +583,12 @@ export class DownloadManager extends EventEmitter {
         const job = this.runLiveItem(item, ac);
         if (item.isRecording) {
           this.recordJobs.set(item.id, job.catch(() => {}));
+          setSleepBlocked('recording', true);
           try {
             await job;
           } finally {
             this.recordJobs.delete(item.id);
+            setSleepBlocked('recording', this.recordJobs.size > 0);
           }
         } else {
           await job;

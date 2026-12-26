@@ -3,6 +3,7 @@ import { getConfigStore } from '../../config/ConfigStore';
 import type { DownloadManager } from '../../downloader/DownloadManager';
 import type { TrayManager } from '../../tray/TrayManager';
 import { createLogger } from '../../util/Logger';
+import { setSleepBlocked } from '../../util/SleepBlocker';
 import { AccountManager } from '../auth/AccountManager';
 
 const log = createLogger('LiveRecordScheduler');
@@ -14,6 +15,8 @@ const CHECK_INTERVAL_MS = 30_000;
  * 開始が少し早まる・視聴セッションの接続に時間がかかる場合でも、冒頭を取り逃がさないための余裕
  */
 const LEAD_MS = 3 * 60_000;
+/** 開始予定のこの時間前から、PC の自動スリープを防ぐ。ずっと防ぐと、何日も先の予約だけでスリープしなくなる */
+const KEEP_AWAKE_MS = 60 * 60_000;
 
 /**
  * 生放送の録画予約。放送予定の番組を、開始時刻になったら自動で録画する。
@@ -41,6 +44,7 @@ export class LiveRecordScheduler {
       clearInterval(this.timer);
       this.timer = null;
     }
+    setSleepBlocked('reservation', false);
   }
 
   /** 全アカウント分の予約。マルチアカウント導入前の予約 (account 未設定) も含む */
@@ -75,6 +79,7 @@ export class LiveRecordScheduler {
     const next = this.all().filter((r) => !(r.programId === id && (r.account ?? account) === account));
     getConfigStore().set('liveRecordReservations', next);
     log.info(`unreserved ${id}`);
+    this.tick();
   }
 
   /** 一覧画面のカード用 */
@@ -98,7 +103,10 @@ export class LiveRecordScheduler {
     const all = this.all();
     // 録画は今ログインしているアカウントで行うので、今のアカウントの予約だけ実行する (他は残す)
     const account = AccountManager.key;
-    const due = all.filter((r) => (r.account ?? account) === account && now >= r.beginAtMs - LEAD_MS);
+    const mine = all.filter((r) => (r.account ?? account) === account);
+    const due = mine.filter((r) => now >= r.beginAtMs - LEAD_MS);
+    // 録画を始めたあとは DownloadManager が防ぐ
+    setSleepBlocked('reservation', mine.some((r) => !due.includes(r) && now >= r.beginAtMs - KEEP_AWAKE_MS));
     if (due.length === 0) return;
     // 先に予約から外してから積む (積んだあとの失敗で、次の確認で二重に積まれないように)
     getConfigStore().set(
