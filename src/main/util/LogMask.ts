@@ -26,6 +26,8 @@ const SECRET_KEYS = [
   'deleteToken',
   'delete_token',
   'user_id',
+  'viewerId',
+  'domand_bid',
   'email',
   'mail_tel',
   'Signature',
@@ -35,20 +37,31 @@ const SECRET_KEYS = [
   'sid'
 ];
 
-const keyAlt = SECRET_KEYS.map((k) => k.replace(/[-_]/g, '[-_]')).join('|');
+const keyAlt = [
+  ...SECRET_KEYS.map((k) => k.replace(/[-_]/g, '[-_]')),
+  // 上に無い Cookie・キーでも、名前がトークンやセッションを示すもの (__Host-mfa_trusted_device_token など)
+  String.raw`[\w-]{0,64}(?:[-_](?:token|session|secret|password)|Token)`
+].join('|');
 
 // name=value (Cookie / クエリ文字列)
-const KV_EQ = new RegExp(`\\b(${keyAlt})=([^;&\\s"'<>]+)`, 'gi');
+const KV_EQ = new RegExp(`(?<![\\w-])(${keyAlt})=([^;&\\s"'<>]+)`, 'gi');
 // "name":"value" / "name": 123 (JSON)
 const KV_JSON = new RegExp(`("(?:${keyAlt})"\\s*:\\s*)("[^"]*"|[^,}\\s]+)`, 'gi');
 // 文字列に埋め込まれたエスケープ済み JSON (\"name\":\"value\")
 const KV_JSON_ESC = new RegExp(`(\\\\"(?:${keyAlt})\\\\"\\s*:\\s*)(?:\\\\"[^"\\\\]*\\\\"|[^,}\\s\\\\]+)`, 'gi');
 // HTML の属性値に埋め込まれた JSON (&quot;name&quot;:&quot;value&quot;)
 const KV_JSON_HTML = new RegExp(`(&quot;(?:${keyAlt})&quot;\\s*:\\s*)(?:&quot;.*?&quot;|[^,}\\s&]+)`, 'gi');
+// Authorization ヘッダーの値
+const BEARER = /\b(Bearer|Basic)\s+(?!\*)[A-Za-z0-9._~+/=-]{8,}/gi;
+// GitHub のトークン (キー名が無くても形で分かる)
+const GITHUB_TOKEN = /\b(?:gh[opsur]_[A-Za-z0-9]{16,}|github_pat_\w{16,})/g;
+// Cookie ヘッダーは中身を丸ごと伏せる
+const COOKIE_HEADER = /\b((?:set-)?cookie["']?\s*:[ \t]*)(?![ \t*])[^\r\n]+/gi;
 // Discord / Slack Webhook URL
 const WEBHOOK = /(https?:\/\/(?:(?:discord(?:app)?\.com\/api\/webhooks)|(?:hooks\.slack\.com\/services))\/)[^\s"'<>]+/gi;
 // メールアドレス
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// 先頭の後読みは、長い英数字列の途中から何度も照合し直して遅くなるのを防ぐため (下のホスト名も同じ)
+const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
 // URL パス中のユーザーID (/user/123, /users/123)。マイリスト・フォロー系 URL に出る
 const USER_PATH = /(\/users?\/)\d+/gi;
@@ -62,22 +75,28 @@ const USER_ICON = /(usericon\/)\d+\/\d+/gi;
 // ユーザー名・ライブラリのフォルダ名・ファイル名 (動画タイトル、accounts/<ユーザーID>.json など) に
 // 個人情報が入るため、ディレクトリは丸ごと `<path>` にする。拡張子だけ残す。
 // Windows のユーザー名には空白が入る (例: "Hiroto Nakashima") ので、途中のフォルダ名は空白を許す。
-// 最後の要素は空白で打ち切る (後ろの文章まで飲み込まないため)。
+// 最後の要素は、既知の拡張子か矢印 (「移動元 -> 移動先」) までを空白込みで拾い、
+// どちらも無ければ空白で打ち切る (後ろの文章まで飲み込まないため)。
 const SEP = String.raw`(?:\\\\|\\|/)`;
-const SEG_SP = String.raw`[^\\/:*?"<>|,;\r\n]+`;
+const SEG_SP = String.raw`[^\\/:*?"<>|\r\n]+`;
 const SEG_NS = String.raw`[^\\/:*?"<>|,;\s]+`;
+const FILE_EXT =
+  '(?:mp4|m4a|m4s|m4v|mkv|webm|flv|swf|avi|mov|ts|mp3|aac|xml|json|jsonl|txt|html?|jpe?g|png|gif|webp|db|log|part|tmp|bak|m3u8?|exe|zip|js|mjs|cjs|css|map|asar|node)';
+const LAST_SEG = String.raw`(?:[^\\/:*?"<>|\r\n]{1,255}?\.${FILE_EXT}(?![\w.])|[^\\/:*?"<>|\r\n]{1,255}?(?= (?:->|→) )|${SEG_NS})`;
 const WIN_PATH = new RegExp(
-  String.raw`[A-Za-z]:(?:${SEP}${SEG_SP}(?=${SEP}))*${SEP}${SEG_NS}`,
+  String.raw`[A-Za-z]:(?:${SEP}${SEG_SP}(?=${SEP}))*${SEP}${LAST_SEG}`,
   'g'
 );
 // UNC (\\server\share\...)。JSON 内では \\ が重なるので 2〜4 個を許す
 const UNC_PATH = new RegExp(
-  String.raw`(?<![A-Za-z:\\])\\{2,4}${SEG_NS}(?:${SEP}${SEG_SP}(?=${SEP}))*${SEP}${SEG_NS}`,
+  String.raw`(?<![A-Za-z:\\])\\{2,4}${SEG_NS}(?:${SEP}${SEG_SP}(?=${SEP}))*${SEP}${LAST_SEG}`,
   'g'
 );
 // POSIX は API ルート (/api/...) を巻き込まないよう、ホームなど既知のルートから始まるものだけ
-const POSIX_PATH =
-  /(?<![\w:/.~-])(?:\/(?:home|Users|root|tmp|var|mnt|media|opt|srv|Volumes|private)|~)(?:\/[^/"'<>|:*?,;\r\n]+(?=\/))*\/[^/\s"'<>|:*?,;]+/g;
+const POSIX_PATH = new RegExp(
+  String.raw`(?<![\w:/.~-])(?:\/(?:home|Users|root|tmp|var|mnt|media|opt|srv|Volumes|private)|~)(?:\/[^/"<>|:*?\r\n]+(?=\/))*\/(?:[^/"<>|:*?\r\n]{1,255}?\.${FILE_EXT}(?![\w.])|[^/"<>|:*?\r\n]{1,255}?(?= (?:->|→) )|[^/\s"'<>|:*?,;]+)`,
+  'g'
+);
 
 // --- 生データを載せている行 (エントリ末尾まで丸ごと伏せる。複数行のエントリも対象) ---
 const RAW_TAIL: RegExp[] = [
@@ -95,6 +114,7 @@ const RAW_TAIL: RegExp[] = [
 // --- 文脈つきの ID・名前・URL (会員種別 premium= などは触らない) ---
 const CONTEXT_RULES: [RegExp, string][] = [
   [/(migrated legacy session to account: )\d+/g, `$1${MASK}`],
+  [/(\bto account )\d+/g, `$1${MASK}`],
   [/(account data [^:\n]+: )\S+( -> )\S+/g, `$1${MASK}$2${MASK}`],
   [/(follow user renew: )\d+/g, `$1${MASK}`],
   [/(\buserId\s*=\s*)\S+/g, `$1${MASK}`],
@@ -128,8 +148,8 @@ const IPV6 = new RegExp(
   `(?<![\\w:])(?:(?:${HEX}:){7}${HEX}|(?:${HEX}:){0,6}[0-9a-f]{0,4}::(?:${HEX}:){0,6}[0-9a-f]{0,4})(?![\\w:])`,
   'gi'
 );
-const TS_NET = /[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.ts\.net\b/g;
-const MDNS = /[A-Za-z0-9-]+\.local\b/g;
+const TS_NET = /(?<![A-Za-z0-9.-])[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.ts\.net\b/g;
+const MDNS = /(?<![A-Za-z0-9-])[A-Za-z0-9-]+\.local\b/g;
 
 function maskIpv4(m: string): string {
   const parts = m.split('.').map(Number);
@@ -163,6 +183,9 @@ export function maskSensitive(text: string): string {
     .replace(USER_PATH, `$1${MASK}`)
     .replace(USER_WORD, `$1${MASK}`)
     .replace(WEBHOOK, `$1${MASK}`)
+    .replace(COOKIE_HEADER, `$1${MASK}`)
+    .replace(BEARER, `$1 ${MASK}`)
+    .replace(GITHUB_TOKEN, MASK)
     .replace(KV_JSON, (_m, k: string) => `${k}"${MASK}"`)
     .replace(KV_JSON_ESC, (_m, k: string) => `${k}\\"${MASK}\\"`)
     .replace(KV_JSON_HTML, (_m, k: string) => `${k}&quot;${MASK}&quot;`)
