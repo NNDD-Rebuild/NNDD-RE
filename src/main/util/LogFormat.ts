@@ -1,7 +1,22 @@
 /** ログ引数の整形 (純粋関数。electron に依存しない) */
 
+/**
+ * 例外の原因 (Error.cause)。fetch の失敗は message が「fetch failed」だけで、
+ * 名前解決の失敗・接続の拒否・証明書のエラーなどの理由は cause にしか入らない
+ */
+function formatCause(e: Error, depth = 0): string {
+  const { cause } = e;
+  if (cause === undefined || cause === null || depth >= 5) return '';
+  if (!(cause instanceof Error)) return `\n[cause] ${formatOne(cause)}`;
+  const { code } = cause as NodeJS.ErrnoException;
+  // 複数のアドレスへの接続がすべて失敗したときは、message が空の AggregateError になる
+  const inner = cause instanceof AggregateError ? cause.errors.map((x) => (x instanceof Error ? x.message : String(x))).join(' / ') : '';
+  const text = [cause.message, inner].filter(Boolean).join(': ');
+  return `\n[cause] ${cause.name}: ${text}${code && !text.includes(code) ? ` (${code})` : ''}${formatCause(cause, depth + 1)}`;
+}
+
 function formatOne(a: unknown): string {
-  if (a instanceof Error) return `${a.message}\n${a.stack ?? ''}`;
+  if (a instanceof Error) return `${a.message}\n${a.stack ?? ''}${formatCause(a)}`;
   if (typeof a === 'object') {
     try {
       return JSON.stringify(a);
