@@ -25,6 +25,7 @@ export class NnddDatabase {
     this.db = new Database(dbPath);
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('foreign_keys = ON');
+    this.backupBeforeMigration();
     this.initialize();
   }
 
@@ -52,104 +53,36 @@ export class NnddDatabase {
   private migrate(from: string, _to: string): void {
     log.info(`migrating from ${from}`);
     // v4 → v5: isEconomy カラム削除 (SQLite 3.35+)
-    if (from === '4') {
-      try {
-        this.db.exec(`ALTER TABLE NNDDREVideo DROP COLUMN isEconomy;`);
-        log.info('dropped isEconomy column');
-      } catch {
-        // 古い SQLite か既にカラムなし — 無視
-      }
+    if (Number(from) <= 4 && this.columns('NNDDREVideo').has('isEconomy')) {
+      this.db.exec(`ALTER TABLE NNDDREVideo DROP COLUMN isEconomy;`);
+      log.info('dropped isEconomy column');
     }
-    // v5 → v6: mylist / playlist に icon カラム追加
-    if (from === '4' || from === '5' || from === '6') {
-      try {
-        this.db.exec(`ALTER TABLE mylist ADD COLUMN icon TEXT;`);
-        log.info('added mylist.icon column');
-      } catch {
-        // 既にカラムあり — 無視
-      }
-      try {
-        this.db.exec(`ALTER TABLE playlist ADD COLUMN icon TEXT;`);
-        log.info('added playlist.icon column');
-      } catch {
-        // 既にカラムあり — 無視
-      }
-      try {
-        this.db.exec(`ALTER TABLE NNDDREVideo ADD COLUMN isFavorite INTEGER DEFAULT 0;`);
-        log.info('added NNDDREVideo.isFavorite column');
-      } catch {
-        // 既にカラムあり — 無視
-      }
-    }
-    // v6 → v7: NNDDREVideo に description カラム追加 (オフライン全文検索用)
-    if (from === '4' || from === '5' || from === '6') {
-      try {
-        this.db.exec(`ALTER TABLE NNDDREVideo ADD COLUMN description TEXT;`);
-        log.info('added NNDDREVideo.description column');
-      } catch {
-        // 既にカラムあり — 無視
-      }
+    // v5 → v6: mylist / playlist に icon、v6 → v7: NNDDREVideo に description (オフライン全文検索用) を追加
+    if (Number(from) <= 6) {
+      this.addColumn('mylist', 'icon', 'TEXT');
+      this.addColumn('playlist', 'icon', 'TEXT');
+      this.addColumn('NNDDREVideo', 'isFavorite', 'INTEGER DEFAULT 0');
+      this.addColumn('NNDDREVideo', 'description', 'TEXT');
     }
     // v7 → v8: history に watchSeconds カラム追加 (実測視聴時間)
-    if (from === '4' || from === '5' || from === '6' || from === '7') {
-      try {
-        this.db.exec(`ALTER TABLE history ADD COLUMN watchSeconds REAL DEFAULT 0;`);
-        log.info('added history.watchSeconds column');
-      } catch {
-        // 既にカラムあり — 無視
-      }
-    }
+    if (Number(from) <= 7) this.addColumn('history', 'watchSeconds', 'REAL DEFAULT 0');
     // v9 → v10: schedule に targetType / targetId カラム追加 (シリーズ/フォロー投稿者自動DL対応)
-    if (
-      from === '4' || from === '5' || from === '6' || from === '7' ||
-      from === '8' || from === '9'
-    ) {
-      try {
-        this.db.exec(`ALTER TABLE schedule ADD COLUMN targetType TEXT DEFAULT 'mylist';`);
-        log.info('added schedule.targetType column');
-      } catch {
-        // 既にカラムあり — 無視
-      }
-      try {
-        this.db.exec(`ALTER TABLE schedule ADD COLUMN targetId TEXT;`);
-        log.info('added schedule.targetId column');
-      } catch {
-        // 既にカラムあり — 無視
-      }
+    if (Number(from) <= 9) {
+      this.addColumn('schedule', 'targetType', "TEXT DEFAULT 'mylist'");
+      this.addColumn('schedule', 'targetId', 'TEXT');
     }
     // v10 → v11: mylist に parentUrl カラム追加 (フォルダ階層)
-    if (Number(from) <= 10) {
-      try {
-        this.db.exec(`ALTER TABLE mylist ADD COLUMN parentUrl TEXT;`);
-        log.info('added mylist.parentUrl column');
-      } catch {
-        // 既にカラムあり — 無視
-      }
-    }
+    if (Number(from) <= 10) this.addColumn('mylist', 'parentUrl', 'TEXT');
     // v11 → v12: 欠番 (マイリストの同期フラグは廃止。自分のマイリストは所有確認だけで書き込めるため)
     // v12 → v13: playlist に serverMylistId カラム追加 (ニコニコ側マイリストとの同期)
-    if (Number(from) <= 12) {
-      try {
-        this.db.exec(`ALTER TABLE playlist ADD COLUMN serverMylistId TEXT;`);
-        log.info('added playlist.serverMylistId column');
-      } catch {
-        // 既にカラムあり — 無視
-      }
-    }
+    if (Number(from) <= 12) this.addColumn('playlist', 'serverMylistId', 'TEXT');
     // v13 → v14: playlist に syncKey カラム追加 (別の PC でも同じプレイリストだと見分ける登録キー)
-    if (Number(from) <= 13) {
-      try {
-        this.db.exec(`ALTER TABLE playlist ADD COLUMN syncKey TEXT;`);
-        log.info('added playlist.syncKey column');
-      } catch {
-        // 既にカラムあり — 無視
-      }
-    }
+    if (Number(from) <= 13) this.addColumn('playlist', 'syncKey', 'TEXT');
     // v14 → v15: nico_watch_history を (videoId, watchedAt) 単位に変更 (同じ動画を複数回見た履歴を本家と同じく別項目で持つ)。
     // 本家は保存期間 (一般30日 / プレミアム180日) を過ぎた履歴を消すので、ローカルにしか無い古い履歴を失わないよう既存行は引き継ぐ
     if (Number(from) <= 14) {
-      const cols = this.db.prepare(`PRAGMA table_info(nico_watch_history);`).all() as { name: string }[];
-      if (cols.length > 0 && !cols.some((c) => c.name === 'id')) {
+      const cols = this.columns('nico_watch_history');
+      if (cols.size > 0 && !cols.has('id')) {
         this.db.exec(`ALTER TABLE nico_watch_history RENAME TO nico_watch_history_old;`);
         const create = CREATE_TABLES.find((sql) => sql.includes('CREATE TABLE IF NOT EXISTS nico_watch_history'));
         if (create) this.db.exec(create);
@@ -162,27 +95,11 @@ export class NnddDatabase {
       }
     }
     // v15 → v16: schedule に makeSubfolder カラム追加 (自動DLで対象名のサブフォルダを作る)
-    if (Number(from) <= 15) {
-      try {
-        this.db.exec(`ALTER TABLE schedule ADD COLUMN makeSubfolder INTEGER DEFAULT 0;`);
-        log.info('added schedule.makeSubfolder column');
-      } catch {
-        // 既にカラムあり — 無視
-      }
-    }
+    if (Number(from) <= 15) this.addColumn('schedule', 'makeSubfolder', 'INTEGER DEFAULT 0');
     // v16 → v17: saved_search に parentId / isDir カラム追加 (保存検索のフォルダ分け)
     if (Number(from) <= 16) {
-      for (const sql of [
-        `ALTER TABLE saved_search ADD COLUMN parentId TEXT;`,
-        `ALTER TABLE saved_search ADD COLUMN isDir INTEGER DEFAULT 0;`
-      ]) {
-        try {
-          this.db.exec(sql);
-        } catch {
-          // 既にカラムあり — 無視
-        }
-      }
-      log.info('added saved_search.parentId / isDir columns');
+      this.addColumn('saved_search', 'parentId', 'TEXT');
+      this.addColumn('saved_search', 'isDir', 'INTEGER DEFAULT 0');
     }
     // v17 → v18: マルチアカウント対応。マイリスト・マイリスト履歴・プレイリスト・スケジュールをアカウントごとに持つ。
     // 既存の行は account='' (未割り当て) にして、最初にログインしたアカウントへ後で引き継ぐ (LibraryManager.adoptUnscopedData)
@@ -192,10 +109,7 @@ export class NnddDatabase {
         this.rebuildWithAccount(table);
       }
       // playlist は playlist_item などが id で参照するので、表は作り直さず列だけ足す
-      const playlistCols = this.db.prepare(`PRAGMA table_info(playlist);`).all() as { name: string }[];
-      if (!playlistCols.some((c) => c.name === 'account')) {
-        this.db.exec(`ALTER TABLE playlist ADD COLUMN account TEXT NOT NULL DEFAULT '';`);
-      }
+      this.addColumn('playlist', 'account', "TEXT NOT NULL DEFAULT ''");
       log.info('added account scope to mylist / mylist_history / playlist / playlist_sync_dismissed / schedule');
     }
     // v18 → v19: コメントNGとニコ動視聴履歴もアカウントごとにする (サーバー側のNG・履歴と同期するため)。
@@ -208,12 +122,8 @@ export class NnddDatabase {
     }
     // v19 → v20: schedule に activeSince カラム追加 (これより前の設定時刻は、取り逃がしとして実行しない)
     if (Number(from) <= 19) {
-      const cols = this.db.prepare(`PRAGMA table_info(schedule);`).all() as { name: string }[];
-      if (!cols.some((c) => c.name === 'activeSince')) {
-        this.db.exec(`ALTER TABLE schedule ADD COLUMN activeSince REAL;`);
-      }
+      this.addColumn('schedule', 'activeSince', 'REAL');
       this.db.prepare(`UPDATE schedule SET activeSince = ? WHERE activeSince IS NULL;`).run(Date.now() / 1000);
-      log.info('added schedule.activeSince column');
     }
     // v20 → v21: フォルダ名の [sm9] などを動画のキーにしていた行を直す
     if (Number(from) <= 20) this.fixVideoKeys();
@@ -241,17 +151,47 @@ export class NnddDatabase {
     if (wrong.length > 0) log.info(`fixed ${wrong.length} video key(s)`);
   }
 
+  private columns(table: string): Set<string> {
+    const rows = this.db.prepare(`PRAGMA table_info(${table});`).all() as { name: string }[];
+    return new Set(rows.map((c) => c.name));
+  }
+
+  /**
+   * 列が無ければ追加する。ディスク不足などの失敗は例外のまま投げ、移行全体を巻き戻す
+   * (握り潰して版番号だけ進めると、列が無いまま二度と追加されない)
+   */
+  private addColumn(table: string, column: string, definition: string): void {
+    if (this.columns(table).has(column)) return;
+    this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+    log.info(`added ${table}.${column} column`);
+  }
+
+  /** 古い版の DB なら、移行する前に控えを取る (1 世代だけ。取れなくても移行は続ける) */
+  private backupBeforeMigration(): void {
+    if (!this.columns('version').has('version')) return;
+    const current = this.db.prepare(Q.SELECT_VERSION).get() as { version: string } | undefined;
+    if (!current || current.version === DB_SCHEMA_VERSION) return;
+    const dest = `${this.dbPath}.before-migration.bak`;
+    try {
+      // WAL に残っている分を本体へ書き込んでから写す
+      this.db.pragma('wal_checkpoint(TRUNCATE)');
+      fs.copyFileSync(this.dbPath, dest);
+      log.info(`backed up DB v${current.version} to ${dest}`);
+    } catch (e) {
+      log.warn('DB backup before migration failed:', e);
+    }
+  }
+
   /** account カラムを持つ定義で表を作り直し、既存の行は account='' で引き継ぐ (既に account があれば何もしない) */
   private rebuildWithAccount(table: string): void {
-    const oldCols = this.db.prepare(`PRAGMA table_info(${table});`).all() as { name: string }[];
-    if (oldCols.length === 0 || oldCols.some((c) => c.name === 'account')) return;
+    const oldCols = this.columns(table);
+    if (oldCols.size === 0 || oldCols.has('account')) return;
     const create = CREATE_TABLES.find((sql) => sql.includes(`CREATE TABLE IF NOT EXISTS ${table} (`));
     if (!create) throw new Error(`CREATE TABLE definition not found: ${table}`);
     this.db.exec(`ALTER TABLE ${table} RENAME TO ${table}_old;`);
     this.db.exec(create);
-    const newCols = new Set((this.db.prepare(`PRAGMA table_info(${table});`).all() as { name: string }[]).map((c) => c.name));
-    const common = oldCols.map((c) => c.name).filter((n) => newCols.has(n));
-    const list = common.join(', ');
+    const newCols = this.columns(table);
+    const list = [...oldCols].filter((n) => newCols.has(n)).join(', ');
     this.db.exec(`INSERT OR IGNORE INTO ${table} (${list}) SELECT ${list} FROM ${table}_old;`);
     this.db.exec(`DROP TABLE ${table}_old;`);
   }
