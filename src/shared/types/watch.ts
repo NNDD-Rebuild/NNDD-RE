@@ -195,8 +195,6 @@ export interface HlsKeyInfo {
   url: string;
   /** IV (16進文字列) */
   iv: string;
-  /** 取得後の Base64 鍵 */
-  keyBase64?: string;
 }
 
 /**

@@ -20,15 +20,4 @@ export class Aes128Decryptor {
     const decipher = crypto.createDecipheriv('aes-128-cbc', key, iv);
     return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   }
-
-  /**
-   * "0xABCDEF..." 形式のIV文字列を 16バイトの Buffer に変換。
-   */
-  static parseIv(ivHex: string): Buffer {
-    let s = ivHex.trim();
-    if (s.startsWith('0x') || s.startsWith('0X')) s = s.slice(2);
-    // パディング (32文字 = 16バイト)
-    if (s.length < 32) s = s.padStart(32, '0');
-    return Buffer.from(s, 'hex');
-  }
 }

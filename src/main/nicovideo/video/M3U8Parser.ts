@@ -15,7 +15,7 @@ import type {
  *  - #EXT-X-STREAM-INF: BANDWIDTH=, RESOLUTION=, AUDIO=
  *  - #EXT-X-MEDIA:    TYPE=AUDIO, GROUP-ID=, URI=
  *  - #EXT-X-TARGETDURATION
- *  - #EXT-X-KEY:      METHOD=AES-128, URI=, IV=
+ *  - #EXT-X-KEY:      METHOD=AES-128 / NONE, URI=, IV=
  *  - #EXT-X-MAP:      URI=  (init segment)
  *  - #EXTINF:         duration
  *  - #EXT-X-ENDLIST
@@ -30,9 +30,7 @@ export interface VariantPlaylist {
   mapUrl: string | null;
   /** init segment filename */
   mapFilename: string | null;
-  /** AES-128 key info */
-  key: HlsKeyInfo | null;
-  /** セグメント */
+  /** セグメント (復号鍵の情報は、それぞれのセグメントに付く) */
   segments: HlsSegment[];
   /** target duration */
   targetDuration: number;
@@ -121,7 +119,10 @@ export class M3U8Parser {
         }
       } else if (line.startsWith('#EXT-X-KEY:')) {
         const attrs = this.parseAttrs(line.substring('#EXT-X-KEY:'.length));
-        if ((attrs['METHOD'] ?? '').toUpperCase() === 'AES-128' && attrs['URI']) {
+        const method = (attrs['METHOD'] ?? '').toUpperCase();
+        if (method === 'NONE') {
+          key = null;
+        } else if (method === 'AES-128' && attrs['URI']) {
           key = {
             url: this.resolveUrl(baseUrl, attrs['URI']),
             iv: attrs['IV'] ?? ''
@@ -144,7 +145,7 @@ export class M3U8Parser {
         pendingProgramDateTime = undefined;
       }
     }
-    return { mapUrl, mapFilename, key, segments, targetDuration, endList, mediaSequence };
+    return { mapUrl, mapFilename, segments, targetDuration, endList, mediaSequence };
   }
 
   /**

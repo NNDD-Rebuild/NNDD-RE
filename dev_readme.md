@@ -86,7 +86,7 @@ npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生�
 - **`VideoDownloader`** (`src/main/nicovideo/video/VideoDownloader.ts`): **既定の動画DL**。`WatchSession` → `M3U8Parser` → `SegmentDownloader` で HLS セグメントを取得・AES-128 復号し、mux して保存する。yt-dlp・FFmpeg 不要
 - **`YtDlpDownloader`**: yt-dlp で bestvideo+bestaudio を取得して mux。`useNativeVideoDownloader` が false のときと、ネイティブ失敗時のフォールバック (下記「動画DLの経路」)
 - **`YtDlpStreamer`**: ストリーミングキャッシュ (`userData/nndd-cache/movie` または `<cacheRoot>/cache/movie`) の管理 (パス解決・キャッシュ確認・削除)
-- **`M3U8Parser` / `SegmentDownloader` / `Aes128Decryptor`**: ネイティブDL (`VideoDownloader`) と生放送の録画 (`LiveRecorder` / `LiveDownloader`) が使うHLS処理
+- **`M3U8Parser` / `SegmentDownloader` / `segmentKeys` / `Aes128Decryptor`**: ネイティブDL (`VideoDownloader`) と生放送の録画 (`LiveRecorder` / `LiveDownloader`) が使うHLS処理
 - **`MediabunnyMuxer`**: 既定の mux (JS 実装、stream copy、ffmpeg 不要)
 - **`FFmpegManager`**: `downloadMuxImplementation` が `ffmpeg` のときの mux
 

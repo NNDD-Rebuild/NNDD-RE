@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { HlsSegment } from '@shared/types';
 import { type HlsFetcher, nicoHlsFetcher } from './HlsFetcher';
 import { Aes128Decryptor } from './Aes128Decryptor';
+import type { SegmentKeyLoader } from './segmentKeys';
 import { createLogger } from '../../util/Logger';
 import { RateLimiter } from '../../util/RateLimiter';
 import { getConfigStore } from '../../config/ConfigStore';
@@ -30,6 +31,13 @@ export interface SegmentDownloadOptions {
   rateLimiter?: RateLimiter;
   /** 取得手段 (未指定ならニコニコのCookie付きHTTP) */
   fetcher?: HlsFetcher;
+}
+
+export interface SegmentDownloadAllOptions extends Omit<SegmentDownloadOptions, 'key' | 'iv'> {
+  /** セグメントごとの復号鍵 */
+  keys: SegmentKeyLoader;
+  /** 先頭セグメントのメディアシーケンス番号 (IV が無いときに使う) */
+  mediaSequence: number;
 }
 
 /**
@@ -96,7 +104,7 @@ export class SegmentDownloader {
    */
   static async downloadAll(
     segments: HlsSegment[],
-    opts: SegmentDownloadOptions
+    opts: SegmentDownloadAllOptions
   ): Promise<void> {
     fs.mkdirSync(opts.outputDir, { recursive: true });
 
@@ -121,7 +129,8 @@ export class SegmentDownloader {
         if (signal.aborted) return;
         const i = idx++;
         if (i >= segments.length) return;
-        await this.downloadOne(segments[i], segOpts);
+        const { key, iv } = await opts.keys.load(segments[i], opts.mediaSequence + i);
+        await this.downloadOne(segments[i], { ...segOpts, key, iv });
         done++;
         opts.onProgress?.(done, total);
       }

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { WatchPageInfo, VariantStreamData } from '@shared/types';
+import type { WatchPageInfo } from '@shared/types';
 import { NicoContext } from '../NicoContext';
 import { WatchSession } from './WatchSession';
 import { M3U8Parser } from './M3U8Parser';
@@ -10,7 +10,7 @@ import { SegmentDownloader } from './SegmentDownloader';
 import { type HlsFetcher, nicoHlsFetcher } from './HlsFetcher';
 import { FFmpegManager } from './FFmpegManager';
 import { MediabunnyMuxer } from './MediabunnyMuxer';
-import { StreamJsonWriter } from './StreamJsonWriter';
+import { SegmentKeyLoader } from './segmentKeys';
 import { concatBinary } from './SegmentConcat';
 import { createLogger } from '../../util/Logger';
 import { getConfigStore } from '../../config/ConfigStore';
@@ -66,8 +66,7 @@ export type VideoDownloadPhase =
  *   3. 映像/音声バリアントプレイリスト取得 + AESキー取得
  *   4. 映像セグメント並列ダウンロード (復号)
  *   5. 音声セグメント並列ダウンロード (復号)
- *   6. FFmpegで結合 → 最終MP4
- *   7. stream.json 書き出し
+ *   6. 映像と音声を結合 (設定により mediabunny / FFmpeg) → 最終MP4
  */
 export class VideoDownloader {
   static async download(
@@ -149,14 +148,8 @@ export class VideoDownloader {
     }
 
     opts.onPhaseChange?.('key');
-    let audioKey: Buffer | undefined;
-    let audioIv: Buffer | undefined;
-    if (audioVariant.key) {
-      audioKey = await ctx.http.getBinary(audioVariant.key.url);
-      audioIv = audioVariant.key.iv
-        ? this.parseIv(audioVariant.key.iv)
-        : Buffer.alloc(16);
-    }
+    const keys = new SegmentKeyLoader(nicoHlsFetcher, opts.signal);
+    await keys.preload(audioVariant.segments);
 
     const audioDir = path.join(opts.tempDir, 'audio');
     await this.discardOtherStream(opts.tempDir, ['audio', ...audioVariant.segments.map((s) => s.filename)]);
@@ -170,8 +163,8 @@ export class VideoDownloader {
     opts.onPhaseChange?.('audio_segments');
     await SegmentDownloader.downloadAll(audioVariant.segments, {
       outputDir: audioDir,
-      key: audioKey,
-      iv: audioIv,
+      keys,
+      mediaSequence: audioVariant.mediaSequence,
       concurrency: opts.concurrency,
       maxRetries: opts.maxRetries,
       onProgress: opts.onProgress,
@@ -244,22 +237,8 @@ export class VideoDownloader {
 
       // 鍵取得
       opts.onPhaseChange?.('key');
-      let videoKey: Buffer | undefined;
-      let videoIv: Buffer | undefined;
-      let audioKey: Buffer | undefined;
-      let audioIv: Buffer | undefined;
-      if (videoVariant.key) {
-        videoKey = await fetcher.getBinary(videoVariant.key.url, opts.signal);
-        videoIv = videoVariant.key.iv
-          ? this.parseIv(videoVariant.key.iv)
-          : Buffer.alloc(16);
-      }
-      if (audioVariant.key) {
-        audioKey = await fetcher.getBinary(audioVariant.key.url, opts.signal);
-        audioIv = audioVariant.key.iv
-          ? this.parseIv(audioVariant.key.iv)
-          : Buffer.alloc(16);
-      }
+      const keys = new SegmentKeyLoader(fetcher, opts.signal);
+      await keys.preload([...videoVariant.segments, ...audioVariant.segments]);
 
       const videoDir = path.join(opts.tempDir, 'video');
       const audioDir = path.join(opts.tempDir, 'audio');
@@ -287,8 +266,8 @@ export class VideoDownloader {
       opts.onPhaseChange?.('video_segments');
       await SegmentDownloader.downloadAll(videoVariant.segments, {
         outputDir: videoDir,
-        key: videoKey,
-        iv: videoIv,
+        keys,
+        mediaSequence: videoVariant.mediaSequence,
         concurrency: opts.concurrency,
         maxRetries: opts.maxRetries,
         onProgress: opts.onProgress,
@@ -300,35 +279,14 @@ export class VideoDownloader {
       opts.onPhaseChange?.('audio_segments');
       await SegmentDownloader.downloadAll(audioVariant.segments, {
         outputDir: audioDir,
-        key: audioKey,
-        iv: audioIv,
+        keys,
+        mediaSequence: audioVariant.mediaSequence,
         concurrency: opts.concurrency,
         maxRetries: opts.maxRetries,
         onProgress: opts.onProgress,
         signal: opts.signal,
         fetcher
       });
-
-      // stream.json 書き出し
-      const variantData: VariantStreamData = {
-        resolution: chosenVideo.resolution,
-        bandwidth: chosenVideo.bandwidth,
-        videoKey: videoKey ? videoKey.toString('base64') : '',
-        audioKey: audioKey ? audioKey.toString('base64') : '',
-        videoIV: videoVariant.key?.iv ?? '',
-        audioIV: audioVariant.key?.iv ?? '',
-        videoMapFileName: videoVariant.mapFilename ?? '',
-        audioMapFileName: audioVariant.mapFilename ?? '',
-        videoSegments: videoVariant.segments.map((s) => ({
-          fileName: s.filename,
-          duration: s.duration.toFixed(3)
-        })),
-        audioSegments: audioVariant.segments.map((s) => ({
-          fileName: s.filename,
-          duration: s.duration.toFixed(3)
-        }))
-      };
-      StreamJsonWriter.write(opts.tempDir, variantData);
 
       // 結合 (ffmpeg or mediabunny)
       opts.onPhaseChange?.('merge');
@@ -383,12 +341,5 @@ export class VideoDownloader {
   private static async writeAtomic(dest: string, data: Buffer): Promise<void> {
     await fs.promises.writeFile(`${dest}.tmp`, data);
     await fs.promises.rename(`${dest}.tmp`, dest);
-  }
-
-  private static parseIv(ivHex: string): Buffer {
-    let s = ivHex.trim();
-    if (s.startsWith('0x') || s.startsWith('0X')) s = s.slice(2);
-    if (s.length < 32) s = s.padStart(32, '0');
-    return Buffer.from(s, 'hex');
   }
 }

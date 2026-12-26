@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { HlsKeyInfo, HlsSegment } from '@shared/types';
+import type { HlsSegment } from '@shared/types';
 import { createLogger } from '../../util/Logger';
 import { M3U8Parser } from '../video/M3U8Parser';
 import { SegmentDownloader } from '../video/SegmentDownloader';
 import type { HlsFetcher } from '../video/HlsFetcher';
+import { SegmentKeyLoader } from '../video/segmentKeys';
 
 const log = createLogger('LiveRecorder');
 
@@ -83,7 +84,7 @@ class TrackRecorder {
   firstWindowSec = 0;
   durationSec = 0;
   bytes = 0;
-  private readonly keys = new Map<string, Buffer>();
+  private readonly keys: SegmentKeyLoader;
 
   constructor(
     readonly name: 'video' | 'audio',
@@ -92,6 +93,7 @@ class TrackRecorder {
     private readonly getUrl: () => string,
     private readonly signal: AbortSignal
   ) {
+    this.keys = new SegmentKeyLoader(fetcher, signal);
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -197,42 +199,16 @@ class TrackRecorder {
   }
 
   private async downloadSegment(seq: number, seg: HlsSegment): Promise<void> {
-    // 鍵は途中で切り替わるので、セグメントごとの鍵で復号する
-    const key = seg.key ? await this.loadKey(seg.key) : undefined;
-    // IV が無い暗号化 HLS は、仕様上メディアシーケンス番号を IV にする
-    const iv = key ? (seg.key?.iv ? parseIv(seg.key.iv) : sequenceIv(seq)) : undefined;
+    const { key, iv } = await this.keys.load(seg, seq);
     await SegmentDownloader.downloadOne(
       { ...seg, filename: segmentFileName(seq + this.fileNoOffset) },
       { outputDir: this.dir, key, iv, fetcher: this.fetcher, signal: this.signal, maxRetries: 2, retryWaitMs: 500 }
     );
   }
-
-  private async loadKey(info: HlsKeyInfo): Promise<Buffer> {
-    let key = this.keys.get(info.url);
-    if (!key) {
-      key = await this.fetcher.getBinary(info.url, this.signal);
-      this.keys.set(info.url, key);
-    }
-    return key;
-  }
 }
 
 function segmentFileName(seq: number): string {
   return `${String(seq).padStart(8, '0')}.m4s`;
-}
-
-function parseIv(ivHex: string): Buffer {
-  let s = ivHex.trim();
-  if (s.startsWith('0x') || s.startsWith('0X')) s = s.slice(2);
-  if (s.length < 32) s = s.padStart(32, '0');
-  return Buffer.from(s, 'hex');
-}
-
-/** HLS 仕様の既定 IV: メディアシーケンス番号を 128bit ビッグエンディアンにしたもの */
-function sequenceIv(seq: number): Buffer {
-  const iv = Buffer.alloc(16);
-  iv.writeBigUInt64BE(BigInt(seq), 8);
-  return iv;
 }
 
 /**
