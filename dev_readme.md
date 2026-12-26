@@ -222,7 +222,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
   → コメント: NDGR (protobuf over HTTP) から受信 → niconicomments で描画
 ```
 
-`reconnect: true` で接続し直すと、`stream` と `messageServer` は送られてこない (2026-12-26 に実際の番組で確認)。そのため、視聴 WebSocket が切れても `NdgrClient` は止めずに使い続ける。1 分を超えて切れていたときは `reconnect: false` で接続し、両方を受け取り直す
+`reconnect: true` で接続し直すと、`stream` と `messageServer` は送られてこない (2026-12-26 に実際の番組で確認)。そのため、視聴 WebSocket が切れても `NdgrClient` は止めずに使い続ける。視聴・録画の途中でアカウントを切り替えても、再接続は始めたときのアカウント (`CookieStore.current()` を控えたもの) で行う。1 分を超えて切れていたときは `reconnect: false` で接続し、両方を受け取り直す
 
 主なファイル:
 

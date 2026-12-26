@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { LiveEvent, LiveProgramInfo, NNDDREComment } from '@shared/types';
 import { VideoFileSuffix } from '@shared/constants/paths';
 import { extractBracketedVideoId } from '@shared/utils/videoId';
+import type { CookieSession } from '../auth/CookieStore';
 import { NicoContext } from '../NicoContext';
 import { NicoApiError } from '../NicoHttp';
 import { NicoHeaders } from '@shared/constants';
@@ -189,18 +190,24 @@ export class LiveDownloader {
   }
 
   static async download(programId: string, opts: LiveDownloadOptions): Promise<LiveDownloadResult> {
+    // 待機中や録画中にアカウントを切り替えられても、始めたときのアカウントのまま続ける
+    const account = NicoContext.get().cookieStore.current();
     // 予約録画などで放送開始前に呼ばれることがあるので、始まるまで待つ
-    if (opts.mode === 'record') await this.waitForOnAir(programId, opts);
+    if (opts.mode === 'record') await this.waitForOnAir(programId, opts, account);
     if (this.activePrograms.has(programId)) throw new Error('この番組はすでに録画・ダウンロード中です');
     this.activePrograms.add(programId);
     try {
-      return await this.downloadProgram(programId, opts);
+      return await this.downloadProgram(programId, opts, account);
     } finally {
       this.activePrograms.delete(programId);
     }
   }
 
-  private static async downloadProgram(programId: string, opts: LiveDownloadOptions): Promise<LiveDownloadResult> {
+  private static async downloadProgram(
+    programId: string,
+    opts: LiveDownloadOptions,
+    account: CookieSession
+  ): Promise<LiveDownloadResult> {
     const { signal } = opts;
     const record = opts.mode === 'record';
     opts.onPhaseChange?.('connect');
@@ -290,13 +297,14 @@ export class LiveDownloader {
         },
         record
           ? {
+              account,
               fetchAllComments: true,
               // 最初から録画するときは、開始以降のコメントが全部要る
               archiveMaxMessages: opts.fromStart ? undefined : RECORD_ARCHIVE_MAX_MESSAGES,
               startWithChasePlay: opts.fromStart,
               maxReconnects: RECORD_MAX_RECONNECTS
             }
-          : { fetchAllComments: true }
+          : { account, fetchAllComments: true }
       );
       live.session = session;
       try {
@@ -320,7 +328,7 @@ export class LiveDownloader {
           throw new Error('タイムシフトの予約と視聴開始が必要です。生放送タブから視聴開始するか、確認の上でダウンロードしてください。');
         }
         log.info(`activate timeshift: ${programId}`);
-        await activateTimeshift(programId);
+        await activateTimeshift(programId, account);
         started = await openSession();
       }
       if (record && started.isTimeshift) {
@@ -597,7 +605,7 @@ export class LiveDownloader {
    * 放送が始まるまで待つ (番組ページに視聴 WebSocket の URL が出るまで)。
    * 録画の停止が押されたら、まだ何も録っていないのでエラーで終わる
    */
-  private static async waitForOnAir(programId: string, opts: LiveDownloadOptions): Promise<void> {
+  private static async waitForOnAir(programId: string, opts: LiveDownloadOptions, account: CookieSession): Promise<void> {
     const stopSignal = opts.stopSignal;
     let announced = false;
     let failingSince = 0;
@@ -605,7 +613,7 @@ export class LiveDownloader {
       if (opts.signal.aborted) throw new Error('aborted');
       let page: Awaited<ReturnType<typeof fetchLiveWatchPage>>;
       try {
-        page = await fetchLiveWatchPage(programId);
+        page = await fetchLiveWatchPage(programId, account);
         failingSince = 0;
       } catch (e) {
         // 長時間待つ間の一時的な通信エラーでは、待つのをやめない

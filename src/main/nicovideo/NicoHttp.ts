@@ -1,5 +1,5 @@
 import { buildDefaultHeaders, NicoApi } from '@shared/constants';
-import { CookieStore } from './auth/CookieStore';
+import { CookieStore, type CookieSession } from './auth/CookieStore';
 import { createLogger } from '../util/Logger';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -54,6 +54,8 @@ const BINARY_TIMEOUT_MS = 120_000;
 
 export interface NicoHttpOptions extends Omit<RequestInit, 'headers'> {
   headers?: Record<string, string>;
+  /** このアカウントの Cookie で送る (CookieStore.current() の値)。未指定は今のアカウント */
+  account?: CookieSession;
   /** Cookieを送らない場合 true */
   noCookie?: boolean;
   /** 自動的にレスポンスのSet-Cookieを取り込まない場合 true */
@@ -78,7 +80,7 @@ export class NicoHttp {
 
   async fetch(url: string, opts: NicoHttpOptions = {}): Promise<Response> {
     // 応答を待つ間にアカウントが切り替わっても、応答の Cookie を送信時のアカウントへ保存する
-    const session = this.cookieStore.current();
+    const session = this.cookieStore.resolve(opts.account);
     const headers: Record<string, string> = {
       ...buildDefaultHeaders(),
       ...(opts.headers ?? {})

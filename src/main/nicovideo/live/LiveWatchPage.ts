@@ -1,5 +1,6 @@
 import type { LiveAkashicInfo, LiveProgramInfo, LiveSupplier } from '@shared/types';
 import { NicoApi, NicoEndpoint, NicoHeaders } from '@shared/constants';
+import type { CookieSession } from '../auth/CookieStore';
 import { NicoContext } from '../NicoContext';
 import { createLogger } from '../../util/Logger';
 import { NicoApiError } from '../NicoHttp';
@@ -77,8 +78,9 @@ const secToMs = (v: unknown): number => (typeof v === 'number' ? v * 1000 : 0);
 /** 番組ページの取得の制限時間。応答が止まったときに、録画の開始や再接続が進まなくならないようにする */
 const WATCH_PAGE_TIMEOUT_MS = 20_000;
 
-async function getWatchHtml(id: string): Promise<string> {
+async function getWatchHtml(id: string, account?: CookieSession): Promise<string> {
   return NicoContext.get().http.getText(`${LIVE_ORIGIN}/watch/${id}`, {
+    account,
     signal: AbortSignal.timeout(WATCH_PAGE_TIMEOUT_MS),
     headers: { Referer: `${LIVE_ORIGIN}/` }
   });
@@ -108,18 +110,19 @@ export async function findChannelOnairPrograms(chId: string): Promise<ChannelOna
 /**
  * `live.nicovideo.jp/watch/{id}` を取得し、`#embedded-data` の data-props を解析する。
  * co/ch ID を渡した場合は現在の放送にリダイレクトされる。
+ * @param account 取得に使うアカウント (CookieStore.current() の値)。未指定は今のアカウント
  */
-export async function fetchLiveWatchPage(id: string): Promise<LiveWatchPageInfo> {
+export async function fetchLiveWatchPage(id: string, account?: CookieSession): Promise<LiveWatchPageInfo> {
   let html: string;
   try {
-    html = await getWatchHtml(id);
+    html = await getWatchHtml(id, account);
   } catch (e) {
     // ch/co の URL は、放送中または直近の番組が無い (公式番組の ch 等も含む) と 404 になる
     if (e instanceof NicoApiError && e.httpStatus === 404 && /^(?:ch|co)\d+$/i.test(id)) {
       // チャンネルは /watch/chN が 404 でも、チャンネルページに放送中の番組があることがある
       const lv = /^ch\d+$/i.test(id) ? ((await findChannelOnairPrograms(id))[0]?.id ?? null) : null;
       if (lv) {
-        html = await getWatchHtml(lv);
+        html = await getWatchHtml(lv, account);
       } else {
         throw new LiveUnavailableError(
           `${id} の放送中・視聴可能な番組が見つかりません (放送前、または番組ID/URLで開く必要があります)`
@@ -209,13 +212,13 @@ export function describeUnavailable(page: LiveWatchPageInfo): string {
  * タイムシフトの予約 → 視聴開始 を行う。
  * 視聴開始 (PATCH) で視聴期限のカウントが始まり取り消せないため、必ずユーザー確認後に呼ぶこと。
  */
-export async function activateTimeshift(programId: string): Promise<void> {
+export async function activateTimeshift(programId: string, account?: CookieSession): Promise<void> {
   const url = NicoEndpoint.liveTimeshiftReservation(programId);
   const headers = { 'X-Frontend-Id': NicoHeaders.LIVE_FRONTEND_ID, Origin: LIVE_ORIGIN, Referer: `${LIVE_ORIGIN}/` };
   const http = NicoContext.get().http;
 
   // 予約 (既に予約済みなら errorCode=DUPLICATED が返るので無視する)
-  const reserve = await http.fetch(url, { method: 'POST', headers });
+  const reserve = await http.fetch(url, { method: 'POST', headers, account });
   if (!reserve.ok) {
     const body = (await reserve.json().catch(() => ({}))) as { meta?: { errorCode?: string } };
     if (body.meta?.errorCode !== 'DUPLICATED') {
@@ -223,7 +226,7 @@ export async function activateTimeshift(programId: string): Promise<void> {
     }
   }
   // 視聴開始
-  const use = await http.fetch(url, { method: 'PATCH', headers });
+  const use = await http.fetch(url, { method: 'PATCH', headers, account });
   if (!use.ok) {
     const body = (await use.json().catch(() => ({}))) as { meta?: { errorCode?: string } };
     throw new Error(`タイムシフトの視聴開始に失敗しました (HTTP ${use.status} ${body.meta?.errorCode ?? ''})`.trim());

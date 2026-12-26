@@ -14,6 +14,7 @@ import type {
 } from '@shared/types';
 import { LIVE_COMMENT_MAX_LENGTH, NgListItemType } from '@shared/types';
 import { NicoHeaders } from '@shared/constants';
+import type { CookieSession } from '../auth/CookieStore';
 import { NicoContext } from '../NicoContext';
 import { createLogger } from '../../util/Logger';
 import { NdgrClient } from './NdgrClient';
@@ -188,10 +189,12 @@ export class LiveSession {
   private akashicInfo: LiveAkashicInfo = { enabled: false, coeContentBaseUrl: '' };
   /** 最後に通知した統計。視聴 WebSocket とコメントサーバーで届く項目が違うので、合成して送る */
   private statistics: LiveStatistics = { viewers: 0, comments: 0 };
+  /** 視聴に使うアカウント。途中で切り替えられても、再接続は始めたときのアカウントで行う */
+  private readonly account: CookieSession;
 
   constructor(
     private readonly programId: string,
-    private readonly emit: (ev: LiveEvent) => void,
+    private readonly onEvent: (ev: LiveEvent) => void,
     private readonly onStreamCookies: (cookies: LiveStreamCookie[]) => void,
     private readonly options: {
       /** コメント数が多い番組でも過去コメントを全件取得する (ダウンロード用。再生用の周辺取得にはしない) */
@@ -204,12 +207,21 @@ export class LiveSession {
       maxReconnects?: number;
       /** 番組IDが分かり、視聴を始める直前に呼ぶ。例外を投げると視聴を始めない */
       beforeConnect?: (programId: string) => void;
+      /** 視聴に使うアカウント。未指定は今のアカウント */
+      account?: CookieSession;
     } = {}
-  ) {}
+  ) {
+    this.account = options.account ?? NicoContext.get().cookieStore.current();
+  }
+
+  /** 停止後に届いた分は送らない (次に開いた番組の表示を乱さないため) */
+  private emit(ev: LiveEvent): void {
+    if (!this.stopped) this.onEvent(ev);
+  }
 
   /** watchページを解析して WebSocket 接続を始める */
   async start(): Promise<LiveStartResult> {
-    const page = await fetchLiveWatchPage(this.programId);
+    const page = await fetchLiveWatchPage(this.programId, this.account);
     if (this.stopped) throw new Error('視聴の開始を中止しました');
     this.program = page.program;
     this.akashicInfo = page.akashic;
@@ -255,6 +267,8 @@ export class LiveSession {
     this.stopMessageClients();
     if (this.flushTimer) clearInterval(this.flushTimer);
     this.flushTimer = null;
+    this.pendingComments = [];
+    while (this.pendingPosts.length > 0) this.settlePost(new Error('視聴を終了したため、投稿の結果を確認できませんでした'));
   }
 
   changeQuality(quality: string): void {
@@ -330,7 +344,8 @@ export class LiveSession {
   }
 
   private async connect(wsUrl: string, reconnect: boolean): Promise<void> {
-    const cookie = await NicoContext.get().cookieStore.cookieHeader(`${LIVE_ORIGIN}/`);
+    const { cookieStore } = NicoContext.get();
+    const cookie = await cookieStore.cookieHeader(`${LIVE_ORIGIN}/`, cookieStore.resolve(this.account));
     if (this.stopped) return;
     // Node (undici) の WebSocket は第2引数オブジェクトで headers を渡せる (ブラウザ非互換の拡張)
     const WS = WebSocket as unknown as new (
@@ -358,6 +373,7 @@ export class LiveSession {
       });
     });
     ws.addEventListener('message', (ev) => {
+      if (this.stopped) return;
       try {
         this.onWsMessage(JSON.parse(String(ev.data)) as WsMessage);
       } catch (e) {
@@ -389,11 +405,12 @@ export class LiveSession {
     // cleanupConnection で this.ws を外してから閉じるので、close ハンドラの自動再接続は走らない
     this.cleanupConnection();
     try {
-      const page = await fetchLiveWatchPage(this.programId);
+      const page = await fetchLiveWatchPage(this.programId, this.account);
       if (this.stopped) return;
       if (!page.webSocketUrl) throw unavailableError(page);
       await this.connect(page.webSocketUrl, false);
     } catch (e) {
+      if (this.stopped) return;
       log.warn('retry without chasePlay failed:', e);
       this.emit({ type: 'state', state: 'error', message: e instanceof Error ? e.message : String(e) });
     }
@@ -411,7 +428,8 @@ export class LiveSession {
     await new Promise((r) => setTimeout(r, Math.min(2000 * this.reconnects, RECONNECT_MAX_DELAY_MS)));
     if (this.stopped) return;
     try {
-      const page = await fetchLiveWatchPage(this.programId);
+      const page = await fetchLiveWatchPage(this.programId, this.account);
+      if (this.stopped) return;
       if (!page.webSocketUrl) {
         this.ended = true;
         this.stopMessageClients();
@@ -427,6 +445,7 @@ export class LiveSession {
       }
       await this.connect(page.webSocketUrl, Date.now() - this.disconnectedAt < FRESH_CONNECT_AFTER_MS);
     } catch (e) {
+      if (this.stopped) return;
       log.warn('reconnect failed:', e);
       void this.reconnect();
     }

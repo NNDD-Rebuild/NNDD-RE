@@ -63,6 +63,14 @@ export class CookieStore {
     return this.state;
   }
 
+  /**
+   * 控えておいた組 (current() の値) のアカウントの、今の Jar を返す。
+   * 切り替えて戻ってきたときや、同じアカウントでログインし直したときは、読み直した方を使う
+   */
+  resolve(session?: CookieSession): CookieSession {
+    return !session || session.filePath === this.state.filePath ? this.state : session;
+  }
+
   /** Jar をJSON化して保存 */
   async save(): Promise<void> {
     await CookieStore.write(this.state);
@@ -84,7 +92,7 @@ export class CookieStore {
   async receive(setCookies: string[], url: string, session: CookieSession): Promise<void> {
     if (session.discarded) return;
     // 別のアカウントへ替わってから戻ってきた場合は、読み直した今の Jar に入れる (古い Jar で上書きしない)
-    const target = session.filePath === this.state.filePath ? this.state : session;
+    const target = this.resolve(session);
     // 替わった後にファイルが消えていたら、アカウントの削除などで破棄されたもの
     if (target !== this.state && !fs.existsSync(target.filePath)) return;
     await CookieStore.applySetCookies(target.jar, setCookies, url);
