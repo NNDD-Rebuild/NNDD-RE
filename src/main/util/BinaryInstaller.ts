@@ -112,7 +112,7 @@ export class BinaryInstaller {
     }
     if (await this.checkWinget()) {
       log.info('winget install yt-dlp.yt-dlp');
-      await runCommand('winget', ['install', '--id', 'yt-dlp.yt-dlp', '-e', '--accept-package-agreements', '--accept-source-agreements'], onProgress, signal);
+      await runWinget(['install', '--id', 'yt-dlp.yt-dlp', '-e', '--accept-package-agreements', '--accept-source-agreements'], onProgress, signal);
       return;
     }
     await this.downloadYtDlp(onProgress, signal);
@@ -120,7 +120,7 @@ export class BinaryInstaller {
 
   /**
    * ffmpeg スイートのインストール/更新。
-   * - winget: `winget install Gyan.FFmpeg` / `winget upgrade Gyan.FFmpeg`
+   * - winget: `winget install Gyan.FFmpeg` / `winget upgrade Gyan.FFmpeg` (更新は PATH 上の ffmpeg を使っているときだけ)
    * - それ以外: yt-dlp/FFmpeg-Builds アーカイブDL
    */
   static async installFfmpegSuite(
@@ -128,10 +128,15 @@ export class BinaryInstaller {
     onProgress: (pct: number) => void,
     signal?: AbortSignal
   ): Promise<void> {
-    if (await this.checkWinget()) {
+    // 更新は、今使っている ffmpeg の入れ方に合わせる
+    const current = isUpdate ? this.findFfmpeg() : null;
+    if (current && path.isAbsolute(current) && current !== this.ffmpegLocalPath()) {
+      throw new Error(`指定された場所の ffmpeg はここから更新できません。入手元で更新してください: ${current}`);
+    }
+    if (current !== this.ffmpegLocalPath() && (await this.checkWinget())) {
       const subCmd = isUpdate ? 'upgrade' : 'install';
       log.info(`winget ${subCmd} Gyan.FFmpeg`);
-      await runCommand('winget', [subCmd, '--id', 'Gyan.FFmpeg', '-e', '--accept-package-agreements', '--accept-source-agreements'], onProgress, signal);
+      await runWinget([subCmd, '--id', 'Gyan.FFmpeg', '-e', '--accept-package-agreements', '--accept-source-agreements'], onProgress, signal);
       return;
     }
     await this.downloadFfmpegSuite(onProgress, signal);
@@ -255,6 +260,49 @@ function getFfmpegVersion(exePath: string): Promise<string | null> {
   });
 }
 
+/** 更新が無い (すでに最新) ときの winget の終了コード: APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE */
+const WINGET_UPDATE_NOT_APPLICABLE = 0x8a15002b;
+/** 対象が見つからないときの winget の終了コード: APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND */
+const WINGET_NO_APPLICATIONS_FOUND = 0x8a150014;
+
+async function runWinget(args: string[], onProgress: (pct: number) => void, signal?: AbortSignal): Promise<void> {
+  try {
+    await runCommand('winget', args, onProgress, signal);
+  } catch (e) {
+    const code = e instanceof CommandError ? e.exitCode >>> 0 : null;
+    if (code === WINGET_NO_APPLICATIONS_FOUND) {
+      throw new Error('winget で入れたものではないため、ここから更新できません。入手元で更新してください');
+    }
+    if (code !== WINGET_UPDATE_NOT_APPLICABLE) throw e;
+    log.info('winget: already up to date');
+    onProgress(1);
+  }
+  await refreshUserPath();
+}
+
+/** winget が追加した PATH は起動中のアプリに届かないので、レジストリから読んで足す (再起動しなくても見つかるように) */
+async function refreshUserPath(): Promise<void> {
+  try {
+    const { stdout } = await execAsync('reg query HKCU\\Environment /v Path', { timeout: 5000, windowsHide: true });
+    const value = stdout.match(/\sPath\s+REG_(?:EXPAND_)?SZ\s+(.*)/i)?.[1].trim() ?? '';
+    const current = (process.env.PATH ?? '').split(';');
+    const known = new Set(current.map((p) => p.toLowerCase()));
+    const added = value
+      .split(';')
+      .map((p) => p.trim().replace(/%([^%]+)%/g, (raw, name: string) => process.env[name] ?? raw))
+      .filter((p) => p && !known.has(p.toLowerCase()));
+    if (added.length > 0) process.env.PATH = [...current, ...added].join(';');
+  } catch (e) {
+    log.warn('user PATH refresh failed:', e);
+  }
+}
+
+class CommandError extends Error {
+  constructor(cmd: string, readonly exitCode: number) {
+    super(`${cmd} 終了コード ${exitCode}`);
+  }
+}
+
 /** コマンドを spawn して完了を待つ。進捗は indeterminate (0.1 → 1.0 on done) */
 function runCommand(
   cmd: string,
@@ -277,7 +325,7 @@ function runCommand(
         onProgress(1.0);
         resolve();
       } else {
-        reject(new Error(`${cmd} 終了コード ${code}`));
+        reject(new CommandError(cmd, code));
       }
     });
 

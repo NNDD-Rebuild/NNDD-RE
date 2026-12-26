@@ -184,9 +184,10 @@ export function ExternalToolsSettings(): JSX.Element {
     ? 'yt-dlp --update'
     : hasWinget ? 'winget でインストール' : 'ダウンロード';
 
-  const ffmpegInstallLabel = hasWinget
-    ? (status?.ffmpeg.found ? 'winget で更新' : 'winget でインストール')
-    : (status?.ffmpeg.found ? '再ダウンロード' : 'ダウンロード');
+  // 更新は、今使っている ffmpeg の入れ方に合わせる (PATH 上のものは winget、アプリが取得したものは再ダウンロード)
+  const ffmpegInstallLabel = status?.ffmpeg.found
+    ? (hasWinget && status.ffmpeg.path === 'ffmpeg' ? 'winget で更新' : '再ダウンロード')
+    : (hasWinget ? 'winget でインストール' : 'ダウンロード');
 
   return (
     <SettingsPage>
