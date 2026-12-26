@@ -19,16 +19,17 @@ export function registerDownloadHandlers(ctx: IpcHandlerContext): void {
     for (const wc of webContents.getAllWebContents()) {
       wc.send(IpcChannel.DOWNLOAD_PROGRESS_EVENT, item);
     }
+    const doneText = (item.videoName || item.videoId) + (item.warning ? `\n${item.warning}` : '');
     // 完了通知
     if (item.status === DownloadStatusType.SUCCESS) {
       trayManager?.notify(
         'ダウンロード完了',
-        item.videoName || item.videoId
+        doneText
       );
       if (getConfigStore().store.webhookNotify.notifyOnDownloadComplete) {
         void sendWebhookNotify({
           title: 'ダウンロード完了',
-          description: item.videoName || item.videoId,
+          description: doneText,
           level: 'success',
           videoId: item.videoId
         });

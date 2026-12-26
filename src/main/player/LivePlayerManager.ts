@@ -8,6 +8,7 @@ import { createLogger } from '../util/Logger';
 import { openLink } from '../util/ExternalLinkOpener';
 import { forwardRendererConsole } from '../util/RendererConsole';
 import { getDiscordRpcManager } from '../discord/DiscordRpcManager';
+import { LiveDownloader } from '../nicovideo/live/LiveDownloader';
 import { LiveSession, cookieMatches, type LiveStreamCookie } from '../nicovideo/live/LiveSession';
 
 const log = createLogger('LivePlayerManager');
@@ -193,7 +194,15 @@ export class LivePlayerManager {
       (ev: LiveEvent) => {
         if (!sender.isDestroyed()) sender.send(IpcChannel.LIVE_EVENT, ev);
       },
-      (cookies) => this.streamCookies.set(ses, cookies)
+      (cookies) => this.streamCookies.set(ses, cookies),
+      {
+        beforeConnect: (id) => {
+          // 同じアカウントで視聴を始めると、録画・ダウンロード側の視聴セッションが切断される
+          if (LiveDownloader.isActive(id)) {
+            throw new Error('この番組は録画・ダウンロード中です。視聴すると録画が途中で止まるため、開けません。');
+          }
+        }
+      }
     );
     this.sessions.set(sender.id, session);
     const id = sender.id;

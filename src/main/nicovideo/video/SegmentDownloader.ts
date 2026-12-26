@@ -63,7 +63,7 @@ export class SegmentDownloader {
       }
       try {
         const ciphertext = await (opts.fetcher ?? nicoHlsFetcher).getBinary(seg.url, opts.signal);
-        await opts.rateLimiter?.consume(ciphertext.length);
+        await opts.rateLimiter?.consume(ciphertext.length, opts.signal);
         const plaintext =
           opts.key && opts.iv
             ? Aes128Decryptor.decrypt(ciphertext, opts.key, opts.iv)

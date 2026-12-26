@@ -79,6 +79,8 @@ export interface DownloadQueueItem {
   recordFromStart?: boolean;
   /** 失敗したが、録画データは残っていて保存し直せるか (リトライで結合からやり直す。削除すると録画データも消える) */
   hasUnsavedRecording?: boolean;
+  /** 完了したが、途中までしか保存できなかったときなどの理由 */
+  warning?: string;
   /** 生放送のサムネイルの URL (一覧で見えていたもの。番組情報から取れないときの代わり) */
   liveThumbnailUrl?: string;
   /** 開始時刻 */

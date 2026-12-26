@@ -69,6 +69,14 @@ interface WsMessage {
 }
 
 const MAX_RECONNECTS = 5;
+/** 再接続の間隔の上限 */
+const RECONNECT_MAX_DELAY_MS = 30_000;
+
+/** タイムシフト視聴時は視聴WebSocketの URL が .../watch/{id}/timeshift になる */
+function isTimeshiftUrl(wsUrl: string): boolean {
+  return /\/timeshift(\?|$)/.test(wsUrl);
+}
+
 /** 投稿中に返る ws error の code → 利用者向けの理由。未掲載のコードはコードだけ表示する */
 const LIVE_POST_ERROR_MESSAGES: Record<string, string> = {
   COMMENT_LOCKED: '放送者によりコメントが制限されています',
@@ -180,6 +188,10 @@ export class LiveSession {
       archiveMaxMessages?: number;
       /** 追っかけ再生 (放送開始から巻き戻せる HLS) で始める。使えない会員・番組では通常の視聴で始まる (stream の chasePlay で分かる) */
       startWithChasePlay?: boolean;
+      /** 切断時に再接続を試みる回数 (録画用に増やす)。未指定は MAX_RECONNECTS */
+      maxReconnects?: number;
+      /** 番組IDが分かり、視聴を始める直前に呼ぶ。例外を投げると視聴を始めない */
+      beforeConnect?: (programId: string) => void;
     } = {}
   ) {}
 
@@ -189,8 +201,8 @@ export class LiveSession {
     this.program = page.program;
     this.akashicInfo = page.akashic;
     if (!page.webSocketUrl) throw unavailableError(page);
-    // タイムシフト視聴時は視聴WebSocketの URL が .../watch/{id}/timeshift になる
-    this.isTimeshift = /\/timeshift(\?|$)/.test(page.webSocketUrl);
+    this.options.beforeConnect?.(page.program.programId);
+    this.isTimeshift = isTimeshiftUrl(page.webSocketUrl);
     // 追っかけ再生はプレミアム会員限定。program.isChasePlayEnabled は会員種別に関係なく true になるため、
     // 一般会員・未ログインで chasePlay: true を送ると NO_PERMISSION / NO_STREAM_AVAILABLE で断られる
     this.isLoggedIn = page.isLoggedIn;
@@ -370,19 +382,25 @@ export class LiveSession {
   }
 
   private async reconnect(): Promise<void> {
-    if (this.reconnects >= MAX_RECONNECTS) {
+    if (this.reconnects >= (this.options.maxReconnects ?? MAX_RECONNECTS)) {
       this.emit({ type: 'state', state: 'error', message: 'サーバーとの接続が切れました。' });
       return;
     }
     this.reconnects++;
     this.emit({ type: 'state', state: 'reconnecting' });
-    await new Promise((r) => setTimeout(r, 2000 * this.reconnects));
+    await new Promise((r) => setTimeout(r, Math.min(2000 * this.reconnects, RECONNECT_MAX_DELAY_MS)));
     if (this.stopped) return;
     try {
       const page = await fetchLiveWatchPage(this.programId);
       if (!page.webSocketUrl) {
         this.ended = true;
         this.emit({ type: 'state', state: 'ended', message: describeUnavailable(page) });
+        return;
+      }
+      if (!this.isTimeshift && isTimeshiftUrl(page.webSocketUrl)) {
+        // 切れている間に放送が終わった。放送の続きとしてタイムシフトにつながないようにする
+        this.ended = true;
+        this.emit({ type: 'state', state: 'ended', message: '番組が終了しました。' });
         return;
       }
       await this.connect(page.webSocketUrl, true);

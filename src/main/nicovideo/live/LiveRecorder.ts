@@ -13,8 +13,12 @@ const POLL_MIN_MS = 500;
 const POLL_MAX_MS = 3000;
 /** セグメントを同時に取得する数 */
 const SEGMENT_CONCURRENCY = 4;
-/** 取得に連続して失敗したら録画を打ち切る回数 */
-const MAX_CONSECUTIVE_FAILURES = 20;
+/** 通信が切れても、この時間までは回復を待って録画を続ける */
+const MAX_OUTAGE_MS = 30 * 60_000;
+/** 失敗が続いている間の、取り直す間隔の上限 */
+const FAILURE_RETRY_MAX_MS = 10_000;
+/** この回数続けて失敗するたびに、映像・音声の URL を取り直す */
+const REFRESH_URLS_EVERY_FAILURES = 5;
 /** 番組終了を知ってから、ENDLIST が見えなくても取得をやめるまでの猶予 */
 const ENDED_GRACE_MS = 20_000;
 
@@ -232,6 +236,7 @@ export class LiveRecorder {
 
     const runTrack = async (t: TrackRecorder): Promise<RecordResult['stopReason']> => {
       let failures = 0;
+      let failingSince = 0;
       while (true) {
         if (ctx.signal.aborted) throw new Error('aborted');
         if (ctx.stopSignal.aborted) return 'stopped';
@@ -245,8 +250,14 @@ export class LiveRecorder {
         } catch (e) {
           if (ctx.signal.aborted) throw e;
           failures++;
-          log.warn(`${t.name} poll failed (${failures}/${MAX_CONSECUTIVE_FAILURES}):`, e);
-          if (failures >= MAX_CONSECUTIVE_FAILURES) return 'error';
+          if (failures === 1) failingSince = Date.now();
+          const outageMs = Date.now() - failingSince;
+          log.warn(`${t.name} poll failed (${failures}, ${Math.round(outageMs / 1000)}s):`, e);
+          if (outageMs >= MAX_OUTAGE_MS) return 'error';
+          intervalMs = Math.min(FAILURE_RETRY_MAX_MS, failures * 1000);
+          if (failures % REFRESH_URLS_EVERY_FAILURES === 0) {
+            await refreshUrls().catch((err) => log.warn('refresh variant urls failed:', err));
+          }
         }
         if (programEndedAt > 0 && Date.now() - programEndedAt > ENDED_GRACE_MS) return 'program-ended';
         await sleep(intervalMs, ctx.signal, ctx.stopSignal);

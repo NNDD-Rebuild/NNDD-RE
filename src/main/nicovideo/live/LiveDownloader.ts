@@ -4,6 +4,7 @@ import type { LiveEvent, LiveProgramInfo, NNDDREComment } from '@shared/types';
 import { VideoFileSuffix } from '@shared/constants/paths';
 import { extractBracketedVideoId } from '@shared/utils/videoId';
 import { NicoContext } from '../NicoContext';
+import { NicoApiError } from '../NicoHttp';
 import { NicoHeaders } from '@shared/constants';
 import { createLogger } from '../../util/Logger';
 import { M3U8Parser } from '../video/M3U8Parser';
@@ -23,6 +24,7 @@ import {
 } from './RecordingStore';
 import {
   LIVE_ORIGIN,
+  LiveUnavailableError,
   TIMESHIFT_ACTIVATION_REQUIRED,
   activateTimeshift,
   describeUnavailable,
@@ -41,6 +43,18 @@ const COMMENT_TAIL_MS = 2000;
 const START_WAIT_POLL_MS = 10_000;
 /** 放送開始の予定時刻をこれだけ過ぎても始まらなければ、待つのをやめる */
 const START_WAIT_GRACE_MS = 60 * 60_000;
+/** 放送開始待ちの間、通信エラーがこれだけ続いたら待つのをやめる */
+const START_WAIT_OUTAGE_MS = 30 * 60_000;
+/** 録画の接続を始めるときの、通信エラーでのやり直し回数と間隔 */
+const RECORD_CONNECT_RETRIES = 10;
+const RECORD_CONNECT_RETRY_MS = 5000;
+/** 録画中に視聴セッションが切れたときの再接続の回数 (間隔は最大30秒なので、約30分間) */
+const RECORD_MAX_RECONNECTS = 65;
+/** CDN からの取得の制限時間。通信が切れたときに応答待ちのまま止まらないようにする */
+const PLAYLIST_TIMEOUT_MS = 15_000;
+const SEGMENT_TIMEOUT_MS = 60_000;
+/** 録画では、切断中の停止操作で長く待たせないよう短くする (放送に追いつける速度なら十分な時間) */
+const RECORD_SEGMENT_TIMEOUT_MS = 20_000;
 /** 録画中に取り込む過去コメントの上限 (録画の開始前後を埋める程度でよい) */
 const RECORD_ARCHIVE_MAX_MESSAGES = 3000;
 /** 録画中に、途中経過 (番組情報・開始時刻) とコメントを中間フォルダへ書き出す間隔 */
@@ -106,6 +120,8 @@ export interface LiveDownloadResult {
   commentCount: number;
   /** 保存した動画の長さ (秒) */
   durationSec: number;
+  /** 放送の終わりまで録画できなかったときの理由 */
+  interruptedReason?: string;
 }
 
 /** 結合中の動画に付ける拡張子 */
@@ -117,6 +133,28 @@ interface NewLiveFile {
   /** 拡張子を除いたパス */
   basePath: string;
   videoPath: string;
+}
+
+/** 待てば直る見込みのあるエラー (通信断・サーバー側の一時的なエラー) か */
+function isTransientError(e: unknown): boolean {
+  if (e instanceof LiveUnavailableError) return false;
+  if (!(e instanceof NicoApiError)) return true;
+  return e.httpStatus >= 500 || e.httpStatus === 408 || e.httpStatus === 429;
+}
+
+/** ms 待つ。中断・停止で早く戻る */
+function waitOrStop(ms: number, opts: Pick<LiveDownloadOptions, 'signal' | 'stopSignal'>): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const signals = [opts.signal, ...(opts.stopSignal ? [opts.stopSignal] : [])];
+    if (signals.some((sg) => sg.aborted)) return resolve();
+    const done = (): void => {
+      clearTimeout(timer);
+      for (const sg of signals) sg.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    for (const sg of signals) sg.addEventListener('abort', done);
+  });
 }
 
 /** unix ms → M/D HH:MM */
@@ -138,11 +176,29 @@ export class LiveDownloader {
   /** 保存中のファイルが使っている保存用ID (同じ番組を同時に保存しても、同じ名前にしないため) */
   private static readonly reservedFileIds = new Set<string>();
 
+  /** 視聴セッションを使っている番組 (録画・タイムシフトの取得中)。同じ番組は同時に1つしか視聴できない */
+  private static readonly activePrograms = new Set<string>();
+
+  /** その番組を録画・ダウンロード中か (放送開始待ちは含まない) */
+  static isActive(programId: string): boolean {
+    return this.activePrograms.has(programId);
+  }
+
   static async download(programId: string, opts: LiveDownloadOptions): Promise<LiveDownloadResult> {
+    // 予約録画などで放送開始前に呼ばれることがあるので、始まるまで待つ
+    if (opts.mode === 'record') await this.waitForOnAir(programId, opts);
+    if (this.activePrograms.has(programId)) throw new Error('この番組はすでに録画・ダウンロード中です');
+    this.activePrograms.add(programId);
+    try {
+      return await this.downloadProgram(programId, opts);
+    } finally {
+      this.activePrograms.delete(programId);
+    }
+  }
+
+  private static async downloadProgram(programId: string, opts: LiveDownloadOptions): Promise<LiveDownloadResult> {
     const { signal } = opts;
     const record = opts.mode === 'record';
-    // 予約録画などで放送開始前に呼ばれることがあるので、始まるまで待つ
-    if (record) await this.waitForOnAir(programId, opts);
     opts.onPhaseChange?.('connect');
 
     const comments = new Map<number, NNDDREComment>();
@@ -169,6 +225,8 @@ export class LiveDownloader {
     streamPromise.catch(() => {});
 
     let gotStream = false;
+    /** 録画中に視聴セッションが切れた理由 (番組の終了を除く) */
+    let sessionError: string | undefined;
     const addComments = (list: NNDDREComment[]): void => {
       for (const c of list) {
         if (!comments.has(c.no)) comments.set(c.no, c);
@@ -202,7 +260,10 @@ export class LiveDownloader {
           break;
         case 'state':
           if (ev.state === 'error' || ev.state === 'ended') {
-            if (gotStream) onEnded(ev.message || ev.state);
+            if (gotStream) {
+              if (ev.state === 'error') sessionError ??= ev.message || '視聴セッションが切れました';
+              onEnded(ev.message || ev.state);
+            }
             else onFatal(new Error(ev.message || '視聴セッションを開始できませんでした'));
           }
           break;
@@ -223,7 +284,8 @@ export class LiveDownloader {
               fetchAllComments: true,
               // 最初から録画するときは、開始以降のコメントが全部要る
               archiveMaxMessages: opts.fromStart ? undefined : RECORD_ARCHIVE_MAX_MESSAGES,
-              startWithChasePlay: opts.fromStart
+              startWithChasePlay: opts.fromStart,
+              maxReconnects: RECORD_MAX_RECONNECTS
             }
           : { fetchAllComments: true }
       );
@@ -240,7 +302,7 @@ export class LiveDownloader {
     try {
       let started;
       try {
-        started = await openSession();
+        started = record ? await this.retryConnect(openSession, opts) : await openSession();
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
         // 録画は放送中の番組が対象なので、タイムシフトの予約は関係しない
@@ -263,7 +325,7 @@ export class LiveDownloader {
       log.info(`start ${opts.mode} ${programId}: ${program.title}`);
 
       const streamUri = await this.waitFor(streamPromise, STREAM_WAIT_MS, signal, 'ストリームの取得がタイムアウトしました');
-      const fetcher = this.createFetcher(() => cookies);
+      const fetcher = this.createFetcher(() => cookies, record ? RECORD_SEGMENT_TIMEOUT_MS : SEGMENT_TIMEOUT_MS);
       // 保存先を使えないときは、録画・取得を始める前に失敗させる
       fs.mkdirSync(opts.saveDir, { recursive: true });
       // 番組情報のサムネは、放送中でサムネ未設定だとコミュニティアイコン (404 のことがある) になるので、一覧で見えていたものを優先する
@@ -283,7 +345,7 @@ export class LiveDownloader {
           comments
         });
         const stoppedAt = Date.now();
-        return await this.saveRecording({
+        const result = await this.saveRecording({
           opts,
           saveDir: opts.saveDir,
           programId,
@@ -299,6 +361,9 @@ export class LiveDownloader {
             return [...comments.values()];
           }
         });
+        if (rec.stopReason === 'error') result.interruptedReason = '通信エラーが続いたため';
+        else if (rec.stopReason === 'program-ended') result.interruptedReason = sessionError;
+        return result;
       }
 
       const masterText = await fetcher.getText(streamUri, signal);
@@ -496,6 +561,21 @@ export class LiveDownloader {
     }
   }
 
+  /** 録画の視聴セッションを始める。通信エラーなら少し待ってやり直す (一瞬の切断で録画の機会を逃さないため) */
+  private static async retryConnect<T>(connect: () => Promise<T>, opts: LiveDownloadOptions): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await connect();
+      } catch (e) {
+        if (!isTransientError(e) || attempt > RECORD_CONNECT_RETRIES) throw e;
+        log.warn(`record connect failed (${attempt}/${RECORD_CONNECT_RETRIES}), retrying:`, e);
+        await waitOrStop(RECORD_CONNECT_RETRY_MS, opts);
+        if (opts.signal.aborted) throw new Error('aborted');
+        if (opts.stopSignal?.aborted) throw new Error('接続前に録画を中止しました');
+      }
+    }
+  }
+
   /**
    * 放送が始まるまで待つ (番組ページに視聴 WebSocket の URL が出るまで)。
    * 録画の停止が押されたら、まだ何も録っていないのでエラーで終わる
@@ -503,9 +583,23 @@ export class LiveDownloader {
   private static async waitForOnAir(programId: string, opts: LiveDownloadOptions): Promise<void> {
     const stopSignal = opts.stopSignal;
     let announced = false;
+    let failingSince = 0;
     while (true) {
       if (opts.signal.aborted) throw new Error('aborted');
-      const page = await fetchLiveWatchPage(programId);
+      let page: Awaited<ReturnType<typeof fetchLiveWatchPage>>;
+      try {
+        page = await fetchLiveWatchPage(programId);
+        failingSince = 0;
+      } catch (e) {
+        // 長時間待つ間の一時的な通信エラーでは、待つのをやめない
+        if (failingSince === 0) failingSince = Date.now();
+        if (!isTransientError(e) || Date.now() - failingSince > START_WAIT_OUTAGE_MS) throw e;
+        log.warn('waiting for on air: page fetch failed, retrying:', e);
+        opts.onPhaseChange?.('waiting', '通信エラーのため再試行中');
+        await waitOrStop(START_WAIT_POLL_MS, opts);
+        if (stopSignal?.aborted) throw new Error('放送の開始前に録画を中止しました');
+        continue;
+      }
       if (page.webSocketUrl) return;
       if (page.program.status !== 'RELEASED') throw new Error(describeUnavailable(page));
       const begin = page.program.beginTimeMs;
@@ -518,17 +612,7 @@ export class LiveDownloader {
         log.info(`wait for on air: ${programId} (begin=${begin > 0 ? new Date(begin).toISOString() : '?'})`);
       }
       opts.onPhaseChange?.('waiting', begin > 0 ? `${formatClock(begin)} 開始予定` : undefined);
-      await new Promise<void>((resolve) => {
-        const signals = [opts.signal, ...(stopSignal ? [stopSignal] : [])];
-        if (signals.some((sg) => sg.aborted)) return resolve();
-        const done = (): void => {
-          clearTimeout(timer);
-          for (const sg of signals) sg.removeEventListener('abort', done);
-          resolve();
-        };
-        const timer = setTimeout(done, START_WAIT_POLL_MS);
-        for (const sg of signals) sg.addEventListener('abort', done);
-      });
+      await waitOrStop(START_WAIT_POLL_MS, opts);
       if (stopSignal?.aborted) throw new Error('放送の開始前に録画を中止しました');
     }
   }
@@ -643,8 +727,9 @@ export class LiveDownloader {
   }
 
   /** 署名Cookie (パス別) を付けて CDN から取得する */
-  private static createFetcher(getCookies: () => LiveStreamCookie[]): HlsFetcher {
-    const request = async (url: string, signal?: AbortSignal): Promise<Response> => {
+  private static createFetcher(getCookies: () => LiveStreamCookie[], segmentTimeoutMs: number): HlsFetcher {
+    const request = async (url: string, timeoutMs: number, signal?: AbortSignal): Promise<Response> => {
+      const timeout = AbortSignal.timeout(timeoutMs);
       const target = new URL(url);
       const cookie = getCookies()
         .filter((c) => cookieMatches(c, target))
@@ -659,14 +744,14 @@ export class LiveDownloader {
         },
         noCookie: true,
         noCookieReceive: true,
-        signal
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout
       });
       if (!res.ok) throw new Error(`GET ${url} failed: HTTP ${res.status}`);
       return res;
     };
     return {
-      getText: async (url, signal) => (await request(url, signal)).text(),
-      getBinary: async (url, signal) => Buffer.from(await (await request(url, signal)).arrayBuffer())
+      getText: async (url, signal) => (await request(url, PLAYLIST_TIMEOUT_MS, signal)).text(),
+      getBinary: async (url, signal) => Buffer.from(await (await request(url, segmentTimeoutMs, signal)).arrayBuffer())
     };
   }
 

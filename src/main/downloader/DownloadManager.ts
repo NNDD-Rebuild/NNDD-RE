@@ -280,6 +280,7 @@ export class DownloadManager extends EventEmitter {
       item.status = DownloadStatusType.WAIT;
       item.progress = 0;
       item.errorMessage = null;
+      item.warning = undefined;
       item.retryCount = 0;
       this.emit('change', item);
       this.tick();
@@ -882,9 +883,13 @@ export class DownloadManager extends EventEmitter {
       };
       this.library.videoDao.insertOrUpdate(video, this.library.videoDao.ensureFileDir(item.saveDir));
       item.hasUnsavedRecording = false;
+      if (result.interruptedReason && !stop.signal.aborted) {
+        item.warning = `途中までの録画です (${result.interruptedReason})`;
+        item.message = item.warning;
+      }
     } catch (e) {
       // 放送の開始前に停止した場合は、録画していないのでキャンセル扱いにする (失敗としてリトライさせない)
-      if (record && stop.signal.aborted && phase === 'waiting') ac.abort();
+      if (record && stop.signal.aborted && (phase === 'waiting' || phase === 'connect')) ac.abort();
       // 録画できた分が残っているなら、中間ファイルを消さずに保存し直せるようにする
       keepTemp = record && !signal.aborted && isRecoverable(tempDir);
       item.hasUnsavedRecording = keepTemp;
