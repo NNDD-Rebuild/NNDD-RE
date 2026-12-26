@@ -39,6 +39,7 @@ import { useLiveDiscordPresence } from './hooks/live/useLiveDiscordPresence';
 import { useLiveCommentWindow } from './hooks/live/useLiveCommentWindow';
 import { useSidebarResize } from './hooks/player/useSidebarResize';
 import { useApplyTheme } from './hooks/useApplyTheme';
+import { useMyAnonymousId } from './hooks/live/useMyAnonymousId';
 import { useLiveMoveOrder } from './hooks/live/useLiveMoveOrder';
 
 /** タイムシフト予約・視聴開始が必要なときに main から返るエラーコード (LiveWatchPage.ts) */
@@ -137,8 +138,7 @@ export default function LivePlayerApp(): JSX.Element {
   const [selfUserId, setSelfUserId] = useState<string | undefined>(undefined);
   const [accountInfo, setAccountInfo] = useState<{ isLoggedIn: boolean; accountType: string }>({ isLoggedIn: false, accountType: '' });
   const selfUserIdRef = useRef<string | undefined>(undefined);
-  /** 184 で投稿した直後の本文。流れてきた自分のコメントを見分けるのに使う */
-  const postedAnonTextsRef = useRef<Array<{ text: string; at: number }>>([]);
+  const { notePosted, matchComments } = useMyAnonymousId((id) => rendererRef.current?.addMyAnonymousId(id));
   const akashicBusRef = useRef(createAkashicBus());
   const [state, setState] = useState<LiveConnectionState>('connecting');
   const [stateMessage, setStateMessage] = useState('');
@@ -235,17 +235,7 @@ export default function LivePlayerApp(): JSX.Element {
           pushAkashicBatch(akashicBusRef.current, ev.batch);
           break;
         case 'comments': {
-          // 自分が 184 で投稿した本文と一致する匿名コメントから、自分の匿名ユーザーIDを知る (以降の 184 コメントも枠で囲める)
-          const posted = postedAnonTextsRef.current;
-          if (posted.length > 0) {
-            for (const c of ev.comments) {
-              if (!c.isAnonymity) continue;
-              const i = posted.findIndex((p) => p.text === c.text.trim() && Date.now() - p.at < 30_000);
-              if (i < 0) continue;
-              posted.splice(i, 1);
-              rendererRef.current?.addMyAnonymousId(c.userId);
-            }
-          }
+          matchComments(ev.comments);
           handleLiveComments(ev.comments);
           break;
         }
@@ -849,7 +839,7 @@ export default function LivePlayerApp(): JSX.Element {
               accountType={accountInfo.accountType}
               getVpos={() => Math.max(0, Math.round(currentVposRef.current()))}
               onPosted={(text, anonymous) => {
-                if (anonymous) postedAnonTextsRef.current.push({ text, at: Date.now() });
+                if (anonymous) notePosted(text);
               }}
             />
           )}
