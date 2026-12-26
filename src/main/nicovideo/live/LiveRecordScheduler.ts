@@ -4,7 +4,9 @@ import type { DownloadManager } from '../../downloader/DownloadManager';
 import type { TrayManager } from '../../tray/TrayManager';
 import { createLogger } from '../../util/Logger';
 import { setSleepBlocked } from '../../util/SleepBlocker';
+import { NicoApiError } from '../NicoHttp';
 import { AccountManager } from '../auth/AccountManager';
+import { fetchLiveWatchPage } from './LiveWatchPage';
 
 const log = createLogger('LiveRecordScheduler');
 
@@ -26,6 +28,8 @@ const KEEP_AWAKE_MS = 60 * 60_000;
  */
 export class LiveRecordScheduler {
   private timer: NodeJS.Timeout | null = null;
+  /** 終了予定を過ぎた予約の、番組の状態を確認しているもの */
+  private readonly checking = new Set<LiveRecordReservation['programId']>();
 
   constructor(
     private readonly dlManager: DownloadManager,
@@ -108,18 +112,54 @@ export class LiveRecordScheduler {
     // 録画を始めたあとは DownloadManager が防ぐ
     setSleepBlocked('reservation', mine.some((r) => !due.includes(r) && now >= r.beginAtMs - KEEP_AWAKE_MS));
     if (due.length === 0) return;
-    // 先に予約から外してから積む (積んだあとの失敗で、次の確認で二重に積まれないように)
-    getConfigStore().set(
-      'liveRecordReservations',
-      all.filter((r) => !due.includes(r))
-    );
-    for (const r of due) {
-      if (r.endAtMs > 0 && now > r.endAtMs) {
-        // アプリが止まっている間に放送が終わった
-        log.warn(`reservation expired: ${r.programId} (ended ${new Date(r.endAtMs).toISOString()})`);
-        this.trayManager?.notify('録画予約を実行できませんでした', `${r.title} は放送が終了していました`);
-        continue;
+    // アプリが止まっている間に終了予定を過ぎたもの。延長して放送中のことがあるので、番組の状態を見て決める
+    const overdue = due.filter((r) => r.endAtMs > 0 && now > r.endAtMs);
+    for (const r of overdue) void this.checkOverdue(r);
+    this.begin(due.filter((r) => !overdue.includes(r)));
+  }
+
+  /** 予約を外す。取り消し済みで残っていなければ false */
+  private take(r: LiveRecordReservation): boolean {
+    const all = this.all();
+    const next = all.filter((x) => !(x.programId === r.programId && x.account === r.account));
+    if (next.length === all.length) return false;
+    getConfigStore().set('liveRecordReservations', next);
+    return true;
+  }
+
+  /** 終了予定を過ぎた予約を、放送中なら録画し、終わっていれば知らせる */
+  private async checkOverdue(r: LiveRecordReservation): Promise<void> {
+    if (this.checking.has(r.programId)) return;
+    this.checking.add(r.programId);
+    const account = AccountManager.key;
+    try {
+      let ended: boolean;
+      try {
+        ended = (await fetchLiveWatchPage(r.programId)).program.status === 'ENDED';
+      } catch (e) {
+        // 番組が削除されたなど。それ以外 (通信エラー) は予約を残し、次の確認でやり直す
+        if (!(e instanceof NicoApiError) || (e.httpStatus !== 404 && e.httpStatus !== 410)) throw e;
+        ended = true;
       }
+      if (AccountManager.key !== account) return;
+      if (!ended) {
+        this.begin([r]);
+        return;
+      }
+      if (!this.take(r)) return;
+      log.warn(`reservation expired: ${r.programId} (ended ${new Date(r.endAtMs).toISOString()})`);
+      this.trayManager?.notify('録画予約を実行できませんでした', `${r.title} は放送が終了していました`);
+    } catch (e) {
+      log.warn(`overdue reservation check failed, retrying later: ${r.programId}`, e);
+    } finally {
+      this.checking.delete(r.programId);
+    }
+  }
+
+  private begin(list: LiveRecordReservation[]): void {
+    for (const r of list) {
+      // 先に予約から外してから積む (積んだあとの失敗で、次の確認で二重に積まれないように)
+      if (!this.take(r)) continue;
       log.info(`start reserved record: ${r.programId}`);
       this.dlManager.enqueue({ videoId: r.programId, record: true, thumbnailUrl: r.thumbnailUrl || undefined, source: 'live_record' });
       this.trayManager?.notify('録画予約を開始', r.title);
