@@ -3,18 +3,12 @@ import { useAppStore } from '@renderer/store/useAppStore';
 
 interface FormLoginResult {
   ok: boolean;
-  mfaRequired?: boolean;
-  mfaSubmitUrl?: string;
   error?: string;
 }
 
 interface Props {
   onClose: () => void;
   onLoggedIn: () => void;
-  /** MFA-only起動時に 'mfa' を渡す */
-  initialStage?: 'credentials' | 'mfa';
-  /** MFA-only起動時の送信先URL */
-  initialMfaSubmitUrl?: string;
   /** 別アカウントの追加ログイン。アクティブアカウントの保存メール/パスワードを引き継がない */
   addAccount?: boolean;
 }
@@ -40,18 +34,15 @@ const SSO_BUTTONS: { id: SsoProvider; label: string }[] = [
 export function LoginModal({
   onClose,
   onLoggedIn,
-  initialStage,
-  initialMfaSubmitUrl,
   addAccount
 }: Props): JSX.Element {
   const showToast = useAppStore((s) => s.showToast);
-  const [stage, setStage] = useState<Stage>(initialStage ?? 'credentials');
+  const [stage, setStage] = useState<Stage>('credentials');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [savePassword, setSavePassword] = useState(false);
   const [hasSavedCredentials, setHasSavedCredentials] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
-  const [mfaSubmitUrl, setMfaSubmitUrl] = useState(initialMfaSubmitUrl ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -100,11 +91,6 @@ export function LoginModal({
       onClose();
       return;
     }
-    if (res.mfaRequired && res.mfaSubmitUrl) {
-      setMfaSubmitUrl(res.mfaSubmitUrl);
-      setStage('mfa');
-      return;
-    }
     setError(res.error ?? 'ログインに失敗しました');
   };
 
@@ -137,7 +123,7 @@ export function LoginModal({
     try {
       const res = await window.nndd.invoke<FormLoginResult>(
         window.nndd.channels.AUTH_LOGIN_MFA,
-        { mfaSubmitUrl, code: mfaCode }
+        { code: mfaCode }
       );
       if (!res.ok) {
         setError(res.error ?? '2段階認証に失敗しました');
@@ -153,7 +139,7 @@ export function LoginModal({
   const handleClose = (): void => {
     if (stage === 'mfa') {
       void window.nndd
-        .invoke(window.nndd.channels.AUTH_LOGIN_MFA, { mfaSubmitUrl, code: '' })
+        .invoke(window.nndd.channels.AUTH_LOGIN_MFA, { code: '' })
         .catch(() => undefined);
     }
     onClose();

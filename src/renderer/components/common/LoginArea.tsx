@@ -3,11 +3,6 @@ import { useAppStore } from '@renderer/store/useAppStore';
 import type { AccountsState, AutoReloginResult, NicoAccount } from '@shared/types';
 import { LoginModal } from './LoginModal';
 
-interface SessionExpiredPayload {
-  mfaRequired?: boolean;
-  mfaSubmitUrl?: string;
-}
-
 /** 起動時に通信できなかったとき、ログイン状態を確認し直す間隔 (失敗のたびに倍にし、上限で止める) */
 const RECHECK_INITIAL_MS = 10_000;
 const RECHECK_MAX_MS = 5 * 60_000;
@@ -15,8 +10,6 @@ const RECHECK_MAX_MS = 5 * 60_000;
 interface SwitchResult {
   ok: boolean;
   needLogin?: boolean;
-  mfaRequired?: boolean;
-  mfaSubmitUrl?: string;
   error?: string;
 }
 
@@ -66,8 +59,6 @@ export function LoginArea(): JSX.Element {
   const [switching, setSwitching] = useState(false);
   /** 通信できず、ログイン状態を確認できていない */
   const [unreachable, setUnreachable] = useState(false);
-  const [autoMfaOpen, setAutoMfaOpen] = useState(false);
-  const [autoMfaUrl, setAutoMfaUrl] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
 
   const active = accountsState.accounts.find((a) => a.id === accountsState.activeId) ?? null;
@@ -123,9 +114,6 @@ export function LoginArea(): JSX.Element {
         waiting = true;
         timer = window.setTimeout(() => void check(), delay);
         delay = Math.min(delay * 2, RECHECK_MAX_MS);
-      } else if (result.mfaRequired && result.mfaSubmitUrl) {
-        setAutoMfaUrl(result.mfaSubmitUrl);
-        setAutoMfaOpen(true);
       } else if (rechecking && result.error) {
         showToast(result.error, 5000);
       }
@@ -144,22 +132,12 @@ export function LoginArea(): JSX.Element {
 
   // セッション切れ通知 (定期チェックで main から送信)
   useEffect(() => {
-    const unsub = window.nndd.on(
-      window.nndd.channels.AUTH_SESSION_EXPIRED,
-      (payload: unknown) => {
-        const { mfaRequired, mfaSubmitUrl } = (payload ?? {}) as SessionExpiredPayload;
-        setLoggedIn(false);
-        setUnreachable(false);
-        showToast('セッションが切れました。再ログインしてください。', 5000);
-        if (mfaRequired && mfaSubmitUrl) {
-          setAutoMfaUrl(mfaSubmitUrl);
-          setAutoMfaOpen(true);
-        } else {
-          setLoginOpen(true);
-        }
-      }
-    );
-    return unsub;
+    return window.nndd.on(window.nndd.channels.AUTH_SESSION_EXPIRED, () => {
+      setLoggedIn(false);
+      setUnreachable(false);
+      showToast('セッションが切れました。再ログインしてください。', 5000);
+      setLoginOpen(true);
+    });
   }, [setLoggedIn, showToast]);
 
   // メニュー外クリックで閉じる
@@ -192,10 +170,7 @@ export function LoginArea(): JSX.Element {
         setLoggedIn(true);
         return;
       }
-      if (res.mfaRequired && res.mfaSubmitUrl) {
-        setAutoMfaUrl(res.mfaSubmitUrl);
-        setAutoMfaOpen(true);
-      } else if (res.needLogin) {
+      if (res.needLogin) {
         if (res.error) showToast(res.error, 5000);
         setLoginOpen(true);
       } else {
@@ -339,16 +314,6 @@ export function LoginArea(): JSX.Element {
           onLoggedIn={() => {
             // 新アカウントがアクティブになっている。ビューに再取得させるため一度未ログインを挟む
             setLoggedIn(false);
-            void refreshStatus();
-          }}
-        />
-      )}
-      {autoMfaOpen && (
-        <LoginModal
-          initialStage="mfa"
-          initialMfaSubmitUrl={autoMfaUrl}
-          onClose={() => setAutoMfaOpen(false)}
-          onLoggedIn={() => {
             void refreshStatus();
           }}
         />

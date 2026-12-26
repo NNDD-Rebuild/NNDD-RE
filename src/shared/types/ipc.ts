@@ -39,7 +39,7 @@ export const IpcChannel = {
   AUTH_GET_SAVED_EMAIL: 'nndd:auth:getSavedEmail',
   /** 保存済み認証情報でログイン → FormLoginResult */
   AUTH_LOGIN_WITH_SAVED: 'nndd:auth:loginWithSaved',
-  /** セッション期限切れ通知 (main→renderer) → { mfaRequired?: boolean; mfaSubmitUrl?: string } */
+  /** セッション期限切れ通知 (main→renderer) */
   AUTH_SESSION_EXPIRED: 'nndd:auth:sessionExpired',
   /** ログイン中に2段階認証コードが必要になった通知 (main→renderer) → { error?: string }。応答は AUTH_LOGIN_MFA の { code } (空文字=キャンセル) */
   AUTH_MFA_REQUEST: 'nndd:auth:mfaRequest',
@@ -152,7 +152,6 @@ export const IpcChannel = {
   /** サムネイルホバープレビュー用。常に視聴履歴を残さずにストリームURLを取得する */
   VIDEO_GET_PREVIEW_STREAM_URL: 'nndd:video:getPreviewStreamUrl',
   /** ストリーミング (yt-dlp 経由) の進捗通知 */
-  VIDEO_STREAM_PROGRESS_EVENT: 'nndd:video:streamProgress',
 
   // 履歴
   HISTORY_LIST: 'nndd:history:list',
@@ -632,8 +631,6 @@ export interface AccountDataTransferRequest {
 
 export interface AutoReloginResult {
   ok: boolean;
-  mfaRequired?: boolean;
-  mfaSubmitUrl?: string;
   /** 保存済み認証情報なし — 何もしない */
   noCredentials?: boolean;
   /** 通信できず、ログイン状態を確認できなかった (期限切れとは限らない) */

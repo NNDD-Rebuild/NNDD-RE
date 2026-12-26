@@ -31,8 +31,8 @@ export function registerAuthHandlers(): void {
 
   ipcMain.handle(
     IpcChannel.AUTH_LOGIN_MFA,
-    async (_e, params: { mfaSubmitUrl: string; code: string }) => {
-      return AuthManager.completeMfa(params.mfaSubmitUrl, params.code);
+    (_e, params: { code: string }) => {
+      return AuthManager.completeMfa(params.code);
     }
   );
 
@@ -131,10 +131,7 @@ export function startSessionCheck(ctx: IpcHandlerContext): void {
         if (AccountManager.key !== account) return;
         const mainWin = mainWindowGetter?.();
         if (mainWin && !mainWin.isDestroyed()) {
-          mainWin.webContents.send(IpcChannel.AUTH_SESSION_EXPIRED, {
-            mfaRequired: result.mfaRequired,
-            mfaSubmitUrl: result.mfaSubmitUrl
-          });
+          mainWin.webContents.send(IpcChannel.AUTH_SESSION_EXPIRED);
         }
       } catch (e) {
         log.warn('session check error:', e);

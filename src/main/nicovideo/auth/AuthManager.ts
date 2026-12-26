@@ -15,17 +15,10 @@ const log = createLogger('AuthManager');
 /** ログインウィンドウは全員が同じ partition を使うため、同時に 1 つだけ動かす */
 const LOGIN_WINDOW_LOCK = 'login-window';
 
-/**
- * ID/Pass ログインの結果。
- * 2FA は LoginWindow (実ブラウザ) 上でユーザーが完結させるため、mfaRequired/mfaSubmitUrl は
- * 現在使用しない (IPC/renderer 型互換のためフィールドは残す)。
- */
+/** ID/Pass ログインの結果 */
 export interface FormLoginResult {
   ok: boolean;
-  mfaRequired?: boolean;
-  mfaSubmitUrl?: string;
   error?: string;
-  blocked?: boolean;
 }
 
 /** ログイン確認 API のタイムアウト */
@@ -169,8 +162,6 @@ export class AuthManager {
   static async switchAccount(id: string): Promise<{
     ok: boolean;
     needLogin?: boolean;
-    mfaRequired?: boolean;
-    mfaSubmitUrl?: string;
     error?: string;
   }> {
     if (!(await AccountManager.activate(id))) {
@@ -185,8 +176,6 @@ export class AuthManager {
     return {
       ok: false,
       needLogin: true,
-      mfaRequired: result.mfaRequired,
-      mfaSubmitUrl: result.mfaSubmitUrl,
       error: result.noCredentials ? undefined : result.error
     };
   }
@@ -247,7 +236,7 @@ export class AuthManager {
    * 2段階認証コードをログインウィンドウへ渡す (空文字=キャンセル)。
    * 戻り値は「受理した」ことのみを表し、ログイン完了は元の loginWithCredentials の結果で通知される。
    */
-  static async completeMfa(_mfaSubmitUrl: string, code: string): Promise<FormLoginResult> {
+  static completeMfa(code: string): FormLoginResult {
     const pending = this.pendingMfa;
     if (!pending) return { ok: false, error: '2段階認証の待機中ではありません' };
     this.pendingMfa = null;
@@ -295,7 +284,7 @@ export class AuthManager {
 
   /**
    * 起動時セッション確認 + 期限切れなら自動再ログイン。
-   * MFAが必要な場合は { mfaRequired: true, mfaSubmitUrl } を返す (renderer側でMFA入力要求)。
+   * 2段階認証が必要なときは失敗にし、手動のログインに任せる。
    */
   static autoRelogin(): Promise<AutoReloginResult> {
     // 起動時などに複数経路から同時に呼ばれると、2段階認証や端末登録が重複するため、
