@@ -3,13 +3,14 @@ productName: NNDD-RE
 directories:
   buildResources: build
   output: dist
+# 入れるものだけを挙げる (手元の作業ファイルがアプリに混ざらないように)。
+# package.json と本番用の node_modules は、書かなくても入る
 files:
-  - "!**/.vscode/*"
-  - "!src/*"
-  - "!electron.vite.config.{js,ts,mjs,cjs}"
-  - "!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}"
-  - "!{.env,.env.*,.npmrc,pnpm-lock.yaml}"
-  - "!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}"
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - resources/**
+  - LICENSE
 asar: true
 asarUnpack:
   - resources/**
