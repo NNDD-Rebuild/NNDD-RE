@@ -1,4 +1,4 @@
-import type { Session } from 'electron';
+import type { Session, WebContents } from 'electron';
 import { NicoApi } from '@shared/constants';
 import { NicoContext } from '../nicovideo/NicoContext';
 
@@ -9,20 +9,23 @@ const NICO_URL_PATTERNS = [
 ];
 
 /**
- * セッションごとの実効 hideWatchHistory 状態。
+ * webContents ごとの実効 hideWatchHistory 状態。
+ * メインウィンドウ (プレビュー用に常にゲスト扱い) とプレイヤーは同じ defaultSession を使うことがあるため、
+ * セッション単位で持つと後から開いた方の状態で上書きされる。
  * config生値ではなくPlayerManager.open()が計算した実効値 (forceAllowHistory加味後) を保持する。
- * setupHlsSessionInterceptor呼び出しのたびに更新され、既存リスナーもこれを都度参照する。
  */
-const sessionState = new WeakMap<Session, { hideHistory: boolean }>();
+const hideHistoryByContents = new Map<number, boolean>();
+/** リスナーを登録済みのセッション */
+const interceptedSessions = new WeakSet<Session>();
 
-export function setupHlsSessionInterceptor(ses: Session, hideHistory: boolean): void {
-  const existing = sessionState.get(ses);
-  if (existing) {
-    existing.hideHistory = hideHistory;
-    return;
-  }
-  const state = { hideHistory };
-  sessionState.set(ses, state);
+export function setupHlsSessionInterceptor(wc: WebContents, hideHistory: boolean): void {
+  const id = wc.id;
+  hideHistoryByContents.set(id, hideHistory);
+  wc.once('destroyed', () => hideHistoryByContents.delete(id));
+
+  const ses = wc.session;
+  if (interceptedSessions.has(ses)) return;
+  interceptedSessions.add(ses);
 
   ses.webRequest.onBeforeSendHeaders({ urls: NICO_URL_PATTERNS }, (details, callback) => {
     void (async () => {
@@ -36,7 +39,9 @@ export function setupHlsSessionInterceptor(ses: Session, hideHistory: boolean): 
         // ヘッダーへ付与する。hls.js の XHR/fetch は withCredentials を設定していないため、
         // Electron の自動Cookie送信(ブラウザのCORSクレデンシャルポリシー)に任せると送られない。
         const headers = { ...details.requestHeaders };
-        if (!state.hideHistory) {
+        // 要求元が分からないものは、履歴を残さない側 (ゲスト扱い) に倒す
+        const hide = hideHistoryByContents.get(details.webContentsId ?? -1) ?? true;
+        if (!hide) {
           const cookie = await NicoContext.get().cookieStore.cookieHeader(details.url);
           if (cookie) headers['Cookie'] = cookie;
         } else {
@@ -65,10 +70,9 @@ export function setupHlsSessionInterceptor(ses: Session, hideHistory: boolean): 
 
 /**
  * 「履歴非表示中は再生できない動画」ダイアログでユーザーが履歴を残す方を選んだ場合、
- * ウィンドウを開き直さずに同一セッションのままCookie扱いだけ切り替える。
- * setupHlsSessionInterceptorで既にリスナー登録済みのセッションに対してのみ効果がある。
+ * ウィンドウを開き直さずに同一ウィンドウのままCookie扱いだけ切り替える。
+ * setupHlsSessionInterceptorで既にリスナー登録済みのウィンドウに対してのみ効果がある。
  */
-export function updateSessionHideHistory(ses: Session, hideHistory: boolean): void {
-  const existing = sessionState.get(ses);
-  if (existing) existing.hideHistory = hideHistory;
+export function updateHideHistory(wc: WebContents, hideHistory: boolean): void {
+  if (hideHistoryByContents.has(wc.id)) hideHistoryByContents.set(wc.id, hideHistory);
 }

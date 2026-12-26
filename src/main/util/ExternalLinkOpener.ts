@@ -15,11 +15,12 @@ export const NICONICO_PARTITION = 'persist:niconico';
 export const INAPP_BROWSER_PARTITION = 'persist:niconico-browser';
 
 /** NicoContext の Cookie (user_session 等) を指定 partition の session へ注入し、ログイン状態を引き継ぐ */
-export async function injectNicoCookies(partition: string = NICONICO_PARTITION): Promise<void> {
+export async function injectNicoCookies(partition: string): Promise<void> {
   try {
     const nicoSes = session.fromPartition(partition);
     const cookies = await NicoContext.get().cookieStore.rawJar.getCookies(NicoApi.TOP);
     for (const c of cookies) {
+      // 1 つ書き込めなくても、残りは続ける
       await nicoSes.cookies.set({
         url: NicoApi.WWW_BASE,
         name: c.key,
@@ -31,11 +32,33 @@ export async function injectNicoCookies(partition: string = NICONICO_PARTITION):
         ...(c.expires && c.expires !== 'Infinity'
           ? { expirationDate: Math.floor((c.expires instanceof Date ? c.expires : new Date(c.expires as string)).getTime() / 1000) }
           : {})
-      });
+      }).catch((e: unknown) => log.warn(`cookie injection failed (${c.key}):`, e));
     }
   } catch (e) {
     log.warn('cookie injection failed:', e);
   }
+}
+
+/** ニコニコのログイン状態を持つ Cookie */
+const LOGIN_COOKIES = ['user_session', 'user_session_secure'];
+
+/**
+ * 埋め込みプレイヤーのログイン状態を、設定「ログイン情報を引き継ぐ」に合わせる。
+ * partition は永続するため、引き継がない設定のときや NNDD-RE がログアウト中のときは、以前に渡した Cookie を消す
+ */
+export async function prepareEmbedLogin(): Promise<void> {
+  try {
+    const ses = session.fromPartition(NICONICO_PARTITION);
+    for (const name of LOGIN_COOKIES) {
+      for (const c of await ses.cookies.get({ name })) {
+        const host = (c.domain ?? NICO_COOKIE_DOMAIN).replace(/^\./, '');
+        await ses.cookies.remove(`https://${host}${c.path ?? '/'}`, name);
+      }
+    }
+  } catch (e) {
+    log.warn('failed to clear embed login cookies:', e);
+  }
+  if (getConfigStore().get('player').niconicoInheritLogin) await injectNicoCookies(NICONICO_PARTITION);
 }
 
 const isHttpUrl = (url: string): boolean => /^https?:\/\//i.test(url);

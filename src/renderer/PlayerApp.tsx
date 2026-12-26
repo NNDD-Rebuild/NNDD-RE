@@ -307,6 +307,8 @@ export default function PlayerApp(): JSX.Element {
         }
       }
     );
+    // 受け取れるようになったことを知らせる (これより前に送られた指定は届かないため、メイン側はこの通知を待って送る)
+    window.nndd.send(IpcChannel.PLAYER_READY);
     return off;
   }, []);
 

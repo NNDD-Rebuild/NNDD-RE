@@ -38,6 +38,10 @@ export class PlayerManager {
   private windowHideHistory = new WeakMap<BrowserWindow, boolean>();
   /** 音声のみ用に小型化・リサイズ/最大化ロックしているウィンドウ */
   private miniLockedWindows = new WeakSet<BrowserWindow>();
+  /** 画面側が起動パラメータを受け取れる状態になったウィンドウ */
+  private readyWindows = new WeakSet<BrowserWindow>();
+  /** 画面の準備ができたら渡す起動パラメータ。準備中に別の動画を開いたら新しい方で置き換える */
+  private pendingInit = new WeakMap<BrowserWindow, OpenPlayerParams>();
 
   /**
    * プレイヤーウィンドウを開く。既存ウィンドウがあれば再利用して新しい動画パラメータを送信。
@@ -56,12 +60,8 @@ export class PlayerManager {
         log.info(`hideWatchHistory 切替 (${existingHideHistory} → ${hideHistory}), 既存プレイヤーを閉じて再生成`);
         existing.close();
       } else {
-        const resolved: OpenPlayerParams = { ...params };
-        if (resolved.localPath && !resolved.localFiles) {
-          resolved.localFiles = this.resolveLocalFiles(resolved.localPath);
-        }
         this.applyWindowMode(existing, !!params.audioOnly);
-        existing.webContents.send('nndd:player:init', resolved);
+        this.sendInit(existing, params);
         if (!params.autoNext || !existing.isMinimized()) {
           existing.show();
           existing.focus();
@@ -113,29 +113,20 @@ export class PlayerManager {
     });
 
     // 'native' モード用: hls.js → ニコニコCDN直接アクセスに必要なCookie/CORS処理
-    setupHlsSessionInterceptor(win.webContents.session, hideHistory);
+    setupHlsSessionInterceptor(win.webContents, hideHistory);
     // partition (hideWatchHistory=ON) はdefaultSessionと別セッションのため、
     // nndd-re-local:// プロトコルを個別に登録しないとローカル再生が失敗する。
     if (partition) {
       registerProtocolHandlerForSession(win.webContents.session);
     }
 
-    // ローカル再生時、付帯ファイル群を自動探索
-    const resolved: OpenPlayerParams = { ...params };
-    if (resolved.localPath && !resolved.localFiles) {
-      resolved.localFiles = this.resolveLocalFiles(resolved.localPath);
-    }
+    this.sendInit(win, params);
 
     // レンダラーのコンソールログをメインプロセスのログに転送
     forwardRendererConsole(win.webContents, log, 'renderer');
 
     // 埋め込みプレイヤーのビューを作り直したときにも発生するので、1 回だけ受ける
-    // (毎回受けると、最初に開いた動画の指定を送り直して元の動画に戻ってしまう)
-    win.once('ready-to-show', () => {
-      win.show();
-      // 起動パラメータを renderer に渡す
-      win.webContents.send('nndd:player:init', resolved);
-    });
+    win.once('ready-to-show', () => win.show());
     // BrowserWindow レベルのフルスクリーン（OSボタン）を renderer に通知
     win.on('enter-full-screen', () => {
       win.webContents.send('nndd:player:window:fullscreen', true);
@@ -161,6 +152,27 @@ export class PlayerManager {
 
     this.windows.set(win.id, win);
     return win;
+  }
+
+  /** 起動パラメータを画面へ渡す。画面の準備がまだなら、markReady() まで持っておく */
+  private sendInit(win: BrowserWindow, params: OpenPlayerParams): void {
+    const resolved: OpenPlayerParams = { ...params };
+    // ローカル再生時、付帯ファイル群を自動探索
+    if (resolved.localPath && !resolved.localFiles) {
+      resolved.localFiles = this.resolveLocalFiles(resolved.localPath);
+    }
+    if (this.readyWindows.has(win)) win.webContents.send('nndd:player:init', resolved);
+    else this.pendingInit.set(win, resolved);
+  }
+
+  /** 画面側が起動パラメータの受け取りを始めたときに呼ぶ (PLAYER_READY) */
+  markReady(win: BrowserWindow): void {
+    if (this.windows.get(win.id) !== win) return;
+    this.readyWindows.add(win);
+    const params = this.pendingInit.get(win);
+    if (!params) return;
+    this.pendingInit.delete(win);
+    win.webContents.send('nndd:player:init', params);
   }
 
   /**

@@ -173,7 +173,9 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - **`LocalVideoProtocol`**: `nndd-re-local://` の Electron カスタムプロトコルハンドラ (`protocol.handle()`、ローカルファイル再生)。実装されているカスタムプロトコルはこれのみ
 - **`StreamServer`**: 通常の Node `http` サーバー (`/hls/proxy` 等)。HLSプロキシ再生 (`streamingMode: 'hls'`) 用
 - **`HlsProxy`**: `StreamServer` 上で master/variant m3u8 とセグメントをプロキシするロジック
-- **`HlsSessionInterceptor`**: HLSセッション関連のリクエストインターセプト
+- **`HlsSessionInterceptor`**: HLSセッション関連のリクエストインターセプト。ログイン扱い / ゲスト扱い (履歴を残さない) は webContents ごとに持つ (メインウィンドウのプレビューとプレイヤーが同じセッションを使うため)
+- **プレイヤーの起動パラメータ**: `PlayerManager` は、画面から `PLAYER_READY` が届くまで `nndd:player:init` を送らずに持っておく。準備中に別の動画を開いたら新しい方で置き換える
+- **`util/httpRange.ts` / `util/pathInside.ts`**: Range ヘッダーの解釈と「フォルダの配下か」の判定。配信系 (`StreamServer` / `LocalVideoProtocol` / `NnddHttpServer`) とファイル操作はこれを使い、`startsWith` で判定しない
 - **`CommentWindowManager`**: コメント別ウィンドウの管理
 - **`LivePlayerManager`** / **`LiveCommentWindowManager`**: 生放送プレイヤー / コメントリスト浮動ウィンドウ (下記「ニコニコ生放送」)
 - **`ExternalPlayer`**: 外部プレイヤー起動

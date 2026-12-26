@@ -2,7 +2,8 @@ import { ipcMain, BrowserWindow, WebContentsView, screen } from 'electron';
 import { IpcChannel } from '@shared/types';
 import type { DiscordActivityInfo } from '@shared/types';
 import { watchUrl } from '@shared/utils/nicoUrl';
-import { NICONICO_PARTITION, injectNicoCookies } from '../../util/ExternalLinkOpener';
+import { NICONICO_PARTITION, prepareEmbedLogin } from '../../util/ExternalLinkOpener';
+import { PlayerManager } from '../../player/PlayerManager';
 import { getDiscordRpcManager } from '../../discord/DiscordRpcManager';
 import { createLogger } from '../../util/Logger';
 
@@ -19,6 +20,11 @@ const adjustWatched = new Set<number>();
  * niconico モードの WebContentsView (PLAYER_NICONICO_*)・窓の高さ調整 (PLAYER_WINDOW_*)。
  */
 export function registerPlayerHandlers(): void {
+  ipcMain.on(IpcChannel.PLAYER_READY, (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (win) PlayerManager.get().markReady(win);
+  });
+
   // --- Discord Rich Presence ---
   ipcMain.handle(IpcChannel.DISCORD_RPC_STATUS, () => {
     return getDiscordRpcManager().status();
@@ -89,15 +95,15 @@ export function registerPlayerHandlers(): void {
     const entry: NiconicoEntry = { view, bounds: null };
     win.contentView.addChildView(view);
 
-    // NicoContext の Cookie (user_session 等) を persist:niconico session に注入してログイン状態を引き継ぐ
-    void injectNicoCookies();
-
     // 文書が読み込まれるたびにレイアウト固定の CSS とズームを適用する
     view.webContents.on('dom-ready', () => {
       applyEmbedZoom(entry);
       void view.webContents.insertCSS(EMBED_CSS);
     });
-    view.webContents.loadURL(watchUrl(videoId));
+    // ログイン状態の用意 (Cookie の書き込み) が終わってから読み込む。先に読み込むと未ログインの画面になることがある
+    void prepareEmbedLogin().then(() => {
+      if (!view.webContents.isDestroyed()) void view.webContents.loadURL(watchUrl(videoId)).catch(() => undefined);
+    });
     niconicoViews.set(win.id, entry);
 
     // niconicoプレイヤー内の requestFullscreen() を拾ってviewをリサイズ

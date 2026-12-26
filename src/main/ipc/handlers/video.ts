@@ -16,7 +16,7 @@ import {
   type OpenPlayerParams
 } from '../../player/PlayerManager';
 import { allowUserOpenedFile, buildLocalVideoUrl } from '../../player/LocalVideoProtocol';
-import { updateSessionHideHistory } from '../../player/HlsSessionInterceptor';
+import { updateHideHistory } from '../../player/HlsSessionInterceptor';
 import { buildHlsProxyBase, buildLocalMediaUrl } from '../../player/StreamServer';
 import { encodeProxyUrl } from '../../player/HlsProxy';
 import { isSavedLiveId } from '@shared/utils/liveId';
@@ -219,7 +219,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
       // (guestFetched=false) で取得されている。ウィンドウ自体はguest partitionのままなので、
       // HlsSessionInterceptorに実効状態を伝えてCookie扱いを切り替える (ウィンドウ再生成不要)。
       if (watchInfo && !watchInfo.guestFetched) {
-        updateSessionHideHistory(_e.sender.session, false);
+        updateHideHistory(_e.sender, false);
       }
       if (session.domandBidCookie) {
         await injectDomandBidCookie(_e.sender.session, session.domandBidCookie);
@@ -237,7 +237,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
         return { contentUrl: null, isDMS: false, error: e instanceof Error ? e.message : String(e) };
       }
       if (watchInfo && !watchInfo.guestFetched) {
-        updateSessionHideHistory(_e.sender.session, false);
+        updateHideHistory(_e.sender, false);
       }
       if (session.domandBidCookie) {
         await injectDomandBidCookie(_e.sender.session, session.domandBidCookie);

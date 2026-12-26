@@ -151,7 +151,7 @@ function createMainWindow(): BrowserWindow {
 
   // サムネイルホバー時のプレビュー再生 (常にゲスト扱い) が domand CDN に直接アクセスするため、
   // プレイヤーウィンドウと同様に CORS ヘッダー注入が必要
-  setupHlsSessionInterceptor(win.webContents.session, true);
+  setupHlsSessionInterceptor(win.webContents, true);
 
   if (winConfig.maximized) {
     win.maximize();

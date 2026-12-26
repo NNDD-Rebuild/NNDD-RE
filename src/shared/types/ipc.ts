@@ -344,6 +344,9 @@ export const IpcChannel = {
   LOG_EXPORT_SYNC: 'nndd:log:exportSync',
   LOG_EXPORT_DELETE: 'nndd:log:exportDelete',
 
+  /** プレイヤー画面が起動パラメータ (nndd:player:init) を受け取れるようになった通知 (renderer → main) */
+  PLAYER_READY: 'nndd:player:ready',
+
   // niconicoモード WebContentsView制御 (one-way)
   PLAYER_NICONICO_INIT: 'nndd:player:niconico:init',
   PLAYER_NICONICO_RESIZE: 'nndd:player:niconico:resize',
