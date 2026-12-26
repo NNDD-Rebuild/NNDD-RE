@@ -6,7 +6,7 @@
  * 既存のオフライン NNDD ライブラリ DB をそのまま読み込めるようにする。
  */
 
-export const DB_SCHEMA_VERSION = '19';
+export const DB_SCHEMA_VERSION = '20';
 
 export const CREATE_TABLES = [
   /* NNDDREVideo - 動画本体 */
@@ -95,6 +95,7 @@ export const CREATE_TABLES = [
     enabled INTEGER,
     lastRun REAL,
     makeSubfolder INTEGER DEFAULT 0,
+    activeSince REAL,
     PRIMARY KEY (account, id)
   );`,
 
@@ -317,8 +318,8 @@ export const Q = {
   SELECT_SCHEDULES: `SELECT * FROM schedule WHERE account = ?;`,
   INSERT_SCHEDULE: `
     INSERT OR REPLACE INTO schedule
-      (id, account, name, targetType, targetMyListUrl, targetId, daysOfWeek, time, enabled, lastRun, makeSubfolder)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+      (id, account, name, targetType, targetMyListUrl, targetId, daysOfWeek, time, enabled, lastRun, makeSubfolder, activeSince)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
   UPDATE_SCHEDULE_LAST_RUN: `UPDATE schedule SET lastRun = ? WHERE account = ? AND id = ?;`,
   DELETE_SCHEDULE: `DELETE FROM schedule WHERE account = ? AND id = ?;`,
   DELETE_ALL_SCHEDULE: `DELETE FROM schedule WHERE account = ?;`,

@@ -71,7 +71,7 @@ export class ScheduleManager {
    * - 直近の設定時刻 (対象曜日、現在時刻以前、最大7日前まで遡る) を求め、最終実行がそれより前なら実行する。
    *   前回実行から今回までの間に設定時刻を過ぎていれば、何日空いていても1回だけ実行する
    *   (起動していなかった・スリープ中だった分の取り逃がしを拾う)
-   * - 一度も実行していないスケジュールは、作成直後の誤発火を避けるため設定時刻ちょうどの分のみ
+   * - 追加・時刻の変更・有効化より前の設定時刻は、取り逃がしではないので実行しない
    */
   private isDue(s: Schedule, now: Date): boolean {
     if (!s.enabled) return false;
@@ -83,8 +83,10 @@ export class ScheduleManager {
       if (d <= now && s.daysOfWeek.includes(d.getDay())) latest = d;
     }
     if (!latest) return false;
-    if (!s.lastRun) return now.getTime() - latest.getTime() < 60_000;
-    return new Date(s.lastRun) < latest;
+    // 設定時刻と同じ分のうちに追加した場合は実行するよう、分単位で比べる
+    const activeSinceMin = s.activeSince ? Math.floor(s.activeSince.getTime() / 60_000) : 0;
+    if (Math.floor(latest.getTime() / 60_000) < activeSinceMin) return false;
+    return !s.lastRun || s.lastRun < latest;
   }
 
   /** フォロー中ユーザーの表示名を取得する (取れなければユーザーIDを返す) */

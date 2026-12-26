@@ -126,7 +126,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 
 #### アカウント別のデータ
 
-マイリスト (`mylist`)・マイリスト入力履歴 (`mylist_history`)・自作プレイリスト (`playlist` / `playlist_sync_dismissed`)・スケジュール (`schedule`)・コメントNG (`ng_list` / `ng_sync_base`)・ニコ動視聴履歴 (`nico_watch_history`) は `account` 列 (ニコニコのユーザーID。未ログインは空文字) を持ち、アカウントごとに分かれる。スキーマ版 18 で `mylist` / `mylist_history` / `playlist` / `playlist_sync_dismissed` / `schedule` に、版 19 で `ng_list` / `nico_watch_history` に追加した (`playlist` 以外は一意制約を `account` 付きに変えるため `Database.rebuildWithAccount` で表を作り直す。`playlist` は `ALTER TABLE` で列だけ足す)。
+マイリスト (`mylist`)・マイリスト入力履歴 (`mylist_history`)・自作プレイリスト (`playlist` / `playlist_sync_dismissed`)・スケジュール (`schedule`)・コメントNG (`ng_list` / `ng_sync_base`)・ニコ動視聴履歴 (`nico_watch_history`) は `account` 列 (ニコニコのユーザーID。未ログインは空文字) を持ち、アカウントごとに分かれる。スキーマ版 18 で `mylist` / `mylist_history` / `playlist` / `playlist_sync_dismissed` / `schedule` に、版 19 で `ng_list` / `nico_watch_history` に追加した (`playlist` 以外は一意制約を `account` 付きに変えるため `Database.rebuildWithAccount` で表を作り直す。`playlist` は `ALTER TABLE` で列だけ足す)。版 20 で `schedule` に `activeSince` (追加・日時変更・再有効化した時刻) を足した。`ScheduleManager` は、これより前の予定時刻を実行し忘れとみなさない。
 
 - DAO の一覧・追加・削除は第1引数に `account` を取る。IPC ハンドラは `AccountManager.key` を渡す。非同期の長い処理 (スケジュール実行、マイリスト一括更新、プレイリストの取り込み) は、開始時点の `account` を控えて渡す。途中で切り替わっても、始めたアカウントの行を更新するため
 - `playlist_item` / `playlist_sync_base` は `playlist_id` で結びつくので `account` を持たない。ニコニコ側に触れるプレイリスト操作は、`library.ts` の `assertOwnPlaylist` で今のアカウントのものか確かめる

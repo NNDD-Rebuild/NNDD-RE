@@ -310,7 +310,7 @@ export function LibraryView(): JSX.Element {
       else if (r.removalSkipped === 'empty') {
         showToast(`ライブラリが空に見えるため、DBからの削除は行いませんでした。フォルダ/ドライブの接続を確認してください (${summary})`, 6000);
       } else if (r.removalSkipped === 'unreadable') {
-        showToast(`読み込めないフォルダがあるため、その配下の動画はDBから削除していません (${summary})`, 6000);
+        showToast(`読み込めないフォルダ・未接続のドライブがあるため、その配下の動画はDBから削除していません (${summary})`, 6000);
       } else showToast(`スキャン完了: ${summary}`);
     } finally {
       setScanning(false);

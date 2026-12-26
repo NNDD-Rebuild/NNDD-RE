@@ -205,6 +205,15 @@ export class NnddDatabase {
       }
       log.info('added account scope to ng_list / nico_watch_history');
     }
+    // v19 → v20: schedule に activeSince カラム追加 (これより前の設定時刻は、取り逃がしとして実行しない)
+    if (Number(from) <= 19) {
+      const cols = this.db.prepare(`PRAGMA table_info(schedule);`).all() as { name: string }[];
+      if (!cols.some((c) => c.name === 'activeSince')) {
+        this.db.exec(`ALTER TABLE schedule ADD COLUMN activeSince REAL;`);
+      }
+      this.db.prepare(`UPDATE schedule SET activeSince = ? WHERE activeSince IS NULL;`).run(Date.now() / 1000);
+      log.info('added schedule.activeSince column');
+    }
   }
 
   /** account カラムを持つ定義で表を作り直し、既存の行は account='' で引き継ぐ (既に account があれば何もしない) */

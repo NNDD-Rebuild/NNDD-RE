@@ -13,6 +13,7 @@ interface ScheduleRow {
   enabled: number;
   lastRun: number | null;
   makeSubfolder: number | null;
+  activeSince: number | null;
 }
 
 /**
@@ -36,11 +37,23 @@ export class ScheduleDao {
       time: r.time,
       enabled: r.enabled === 1,
       makeSubfolder: r.makeSubfolder === 1,
-      lastRun: r.lastRun ? new Date(r.lastRun * 1000) : null
+      lastRun: r.lastRun ? new Date(r.lastRun * 1000) : null,
+      activeSince: r.activeSince ? new Date(r.activeSince * 1000) : null
     }));
   }
 
+  /**
+   * 追加・更新する。activeSince は引数の値を使わず、ここで決める
+   * (追加したとき、実行日時を変えたとき、有効に戻したときに現在時刻。それ以外は前の値)
+   */
   upsert(account: string, s: Schedule): void {
+    const prev = this.list(account).find((x) => x.id === s.id);
+    const unchanged =
+      prev &&
+      prev.time === s.time &&
+      prev.daysOfWeek.join(',') === s.daysOfWeek.join(',') &&
+      (prev.enabled || !s.enabled);
+    const activeSince = (unchanged && prev.activeSince) || new Date();
     this.db
       .prepare(Q.INSERT_SCHEDULE)
       .run(
@@ -54,7 +67,8 @@ export class ScheduleDao {
         s.time,
         s.enabled ? 1 : 0,
         s.lastRun ? s.lastRun.getTime() / 1000 : null,
-        s.makeSubfolder ? 1 : 0
+        s.makeSubfolder ? 1 : 0,
+        activeSince.getTime() / 1000
       );
   }
 

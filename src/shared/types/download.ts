@@ -130,6 +130,8 @@ export interface Schedule {
   makeSubfolder: boolean;
   /** 最終実行 */
   lastRun: Date | null;
+  /** この設定で有効になった時刻 (保存時に main が決める)。これより前の設定時刻は実行しない */
+  activeSince?: Date | null;
 }
 
 /**

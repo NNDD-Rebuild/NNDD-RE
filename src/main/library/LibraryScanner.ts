@@ -115,6 +115,20 @@ async function mapLimit<T>(
 
 const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
+/**
+ * ファイルが「消えた」のか、ドライブの未接続などで「見えないだけ」なのかを調べる。
+ * 走査したフォルダの外にあるファイルは、親フォルダが中身ごと見えているときだけ消えたと判断する
+ * (未接続のドライブは親フォルダが無いか、マウント先の空フォルダに見える)
+ */
+async function checkOutsideFile(p: string): Promise<'exists' | 'missing' | 'unknown'> {
+  if (await fileExists(p)) return 'exists';
+  try {
+    return (await fs.promises.readdir(path.dirname(p))).length > 0 ? 'missing' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 function isUnder(dir: string, target: string): boolean {
   const rel = path.relative(dir, target);
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
@@ -172,6 +186,8 @@ export class LibraryScanner {
     // 走査で見えたファイルは後段の「消えた動画の判定」にも使い、DB 全件への存在確認を省く。
     const seenFiles = new Set<string>();
     const failedDirs: string[] = [];
+    /** リンク (シンボリックリンク・ジャンクション)。走査で中に入らないので、先が見えるかは別に調べる */
+    const links: string[] = [];
     const videoFiles: VideoFileEntry[] = [];
     const commentXmls: CommentXmlEntry[] = [];
     // 「コメントのみ」登録の候補 (動画ファイルが無くコメントXMLだけある動画) を拾うための集計
@@ -195,6 +211,7 @@ export class LibraryScanner {
           subDirs.push(p);
           continue;
         }
+        if (ent.isSymbolicLink()) links.push(p);
         if (!ent.isFile()) continue;
         seenFiles.add(p);
         const ext = path.extname(ent.name).toLowerCase();
@@ -311,7 +328,13 @@ export class LibraryScanner {
       // 走査で見えなかった行 (ライブラリ外のパス・シンボリックリンク等) だけ実在確認する
       const missing: ScanSnapshotRow[] = [];
       await mapLimit(candidates, IO_CONCURRENCY, async (row) => {
-        if (!(await fileExists(row.uri))) missing.push(row);
+        // 走査できたフォルダの中なら、見えなかったファイルは無いと言い切れる
+        const scanned = isUnder(root, row.uri) && !links.some((l) => l === row.uri || isUnder(l, row.uri));
+        const state = scanned
+          ? (await fileExists(row.uri)) ? 'exists' : 'missing'
+          : await checkOutsideFile(row.uri);
+        if (state === 'missing') missing.push(row);
+        else if (state === 'unknown') result.removalSkipped = 'unreadable';
       });
       library.videoDao.runInTransaction(() => {
         for (const row of missing) {
