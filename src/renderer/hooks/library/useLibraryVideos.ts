@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { NNDDREVideo } from '@shared/types';
 import { useAppStore } from '@renderer/store/useAppStore';
 
+/** DL 完了による再読み込みをまとめる間隔。一括DLで短い動画やコメントだけの取得が続くと、完了のたびに全件を読み直すことになるため */
+const DOWNLOAD_RELOAD_DELAY_MS = 1500;
+
 /**
  * ライブラリタブの動画一覧 + フォルダ一覧の読み込み。
  * 初回マウント時・ライブラリタブに戻ったとき・DL 完了時に reload する。
@@ -59,14 +62,22 @@ export function useLibraryVideos() {
   }, [activeTab]);
 
   useEffect(() => {
+    let timer: number | null = null;
     const off = window.nndd.on(
       window.nndd.channels.DOWNLOAD_PROGRESS_EVENT,
       (...args: unknown[]) => {
         const item = args[0] as { status?: string } | null;
-        if (item?.status === 'success') reload();
+        if (item?.status !== 'success' || timer !== null) return;
+        timer = window.setTimeout(() => {
+          timer = null;
+          reload();
+        }, DOWNLOAD_RELOAD_DELAY_MS);
       }
     );
-    return off;
+    return () => {
+      off();
+      if (timer !== null) window.clearTimeout(timer);
+    };
   }, []);
 
   return { videos, setVideos, commentOnlyVideos, setCommentOnlyVideos, loading, fsFolders, reload };

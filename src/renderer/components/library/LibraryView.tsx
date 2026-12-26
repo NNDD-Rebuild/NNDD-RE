@@ -77,6 +77,8 @@ export function LibraryView(): JSX.Element {
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
+  // 一覧の仮想スクロール用。要素が付いた時点で描画し直せるよう ref ではなく state で持つ
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
 
   // 動画一覧の読み込み (初回・タブ復帰時・DL 完了時に reload)
   const { videos, setVideos, commentOnlyVideos, setCommentOnlyVideos, loading, fsFolders, reload } = useLibraryVideos();
@@ -539,7 +541,7 @@ export function LibraryView(): JSX.Element {
               onScan={handleScan}
               onScanCancel={handleScanCancel}
             />
-            <div className="flex-1 overflow-auto">
+            <div ref={setScrollElement} className="flex-1 overflow-auto">
               {loading ? (
                 <div className="p-4 text-nndd-subtext">読み込み中…</div>
               ) : filtered.length === 0 ? (
@@ -553,6 +555,7 @@ export function LibraryView(): JSX.Element {
               ) : displayMode === 'grid' ? (
                 <LibraryGridView
                   videos={sorted}
+                  scrollElement={scrollElement}
                   selected={selected}
                   selectedVideoIds={selectedVideoIds}
                   {...itemHandlers}
@@ -560,6 +563,7 @@ export function LibraryView(): JSX.Element {
               ) : (
                 <LibraryTableView
                   videos={sorted}
+                  scrollElement={scrollElement}
                   selected={selected}
                   selectedVideoIds={selectedVideoIds}
                   onSort={handleSort}

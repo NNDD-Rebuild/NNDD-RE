@@ -529,6 +529,9 @@ window.nndd.on(
 6. **ライブラリ** (`components/library/LibraryView.tsx`)
    - ダウンロード済み動画
    - 検索・フィルター
+   - 一覧は、表 (`LibraryTableView`)・グリッド (`LibraryGridView`) とも見えている行だけを描画する。表は前後の空行で高さを確保し、列幅は `table-fixed` で固定する (描画中の行で列幅が変わると、行の高さも変わり続けるため)。列を足すときは幅も指定する
+   - 表示から外れた動画は、選択 (`selectedVideoIds`) からも外す
+   - DL完了による再読み込みは 1.5 秒ごとにまとめる (`useLibraryVideos`)
    - 「LANライブラリ」（`LAN_STATUS`/`LAN_LIBRARY_LIST`/`LAN_VIDEO_STREAM` を利用、リモートNNDD/NNDD-RE参照）はサイドバー選択で `LanLibraryPane.tsx` を表示
 
 7. **履歴** (`components/history/HistoryView.tsx`)
@@ -548,7 +551,7 @@ window.nndd.on(
 - **`StatusBar.tsx`**: 下部ステータスバー
 - **`LoginModal.tsx`**: ログイン モーダル
 - **`LoginArea.tsx`**: ログイン状態表示エリア
-- **`VirtualizedItemList.tsx`**: 仮想スクロールの一覧 (`@tanstack/react-virtual`)
+- **`VirtualizedItemList.tsx`**: 仮想スクロールの一覧 (`@tanstack/react-virtual`)。タブを隠したときの 0x0 通知を無視する設定は `virtualizerOptions.ts` にあり、`useVirtualizer` を直接使うときも指定する
 - **`OpenVideoDialog.tsx`** / **`MaintenanceBanner.tsx`** / **`ErrorNotice.tsx`**: 動画ID・URL・ローカルファイルを開くダイアログ / メンテナンス告知 / エラー表示
 - **`AddToPlaylistMenuItem.tsx`**: プレイリスト追加メニュー項目
 - **`ContinuousPlayButton.tsx`**: 連続再生ボタン
