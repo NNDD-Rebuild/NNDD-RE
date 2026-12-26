@@ -4,7 +4,8 @@ import { LibraryManager } from '../db/LibraryManager';
 import { MyListAutoDownloader } from './MyListAutoDownloader';
 import { SeriesAutoDownloader } from './SeriesAutoDownloader';
 import { FollowUserAutoDownloader } from './FollowUserAutoDownloader';
-import { FollowFeedClient } from '../nicovideo/follow/FollowFeedClient';
+import { NicoEndpoint } from '@shared/constants/api';
+import { NicoContext } from '../nicovideo/NicoContext';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
 import { createLogger } from '../util/Logger';
 
@@ -97,14 +98,13 @@ export class ScheduleManager {
     return !s.lastRun || s.lastRun < latest;
   }
 
-  /** フォロー中ユーザーの表示名を取得する (取れなければユーザーIDを返す) */
+  /** 投稿者の表示名を取得する。通信に失敗したら例外にする (ID 名のフォルダに分かれて保存されないよう、後でやり直す) */
   private async resolveUserName(userId: string): Promise<string> {
-    try {
-      const users = await FollowFeedClient.fetchUsers(100);
-      return users.find((u) => u.id === userId)?.nickname || userId;
-    } catch {
-      return userId;
-    }
+    const res = await NicoContext.get().http.getJson<{ data?: { user?: { nickname?: string } } }>(
+      NicoEndpoint.user(userId),
+      { timeoutMs: 8000 }
+    );
+    return res.data?.user?.nickname || userId;
   }
 
   private async execute(account: string, s: Schedule, now: Date): Promise<void> {
