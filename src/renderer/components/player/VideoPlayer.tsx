@@ -409,6 +409,13 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
     } else if (/\.flv(\?|$)/i.test(src) && mpegts.isSupported()) {
       const player = mpegts.createPlayer({ type: 'flv', url: src });
       mpegtsRef.current = player;
+      const seekTo = pendingSeekRef?.current ?? 0;
+      const listeners = new AbortController();
+      if (seekTo > 0) {
+        video.addEventListener('loadedmetadata', () => {
+          video.currentTime = seekTo;
+        }, { once: true, signal: listeners.signal });
+      }
       player.attachMediaElement(video);
       player.load();
       Promise.resolve(player.play()).catch(() => {});
@@ -424,6 +431,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
         onVideoError?.(4, msg);
       });
       return () => {
+        listeners.abort();
         player.destroy();
         mpegtsRef.current = null;
       };
