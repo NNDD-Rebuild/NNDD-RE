@@ -45,7 +45,7 @@ export function registerSystemHandlers(ctx: IpcHandlerContext): void {
     userData: app.getPath('userData'),
     libraryRoot: library.rootDir,
     dbPath: path.join(library.systemDir, 'library.db'),
-    cookiePath: path.join(library.systemDir, 'cookies.json'),
+    cookiePath: NicoContext.get().cookieStore.filePath,
     logPath: getLogFilePath(),
     cacheDir: YtDlpStreamer.cacheDir(),
   }));

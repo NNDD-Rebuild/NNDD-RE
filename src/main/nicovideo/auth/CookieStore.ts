@@ -24,6 +24,11 @@ export interface CookieSession {
 export class CookieStore {
   private constructor(private state: CookieSession) {}
 
+  /** 使用中のアカウントの Cookie を保存しているファイル */
+  get filePath(): string {
+    return this.state.filePath;
+  }
+
   static async load(filePath: string): Promise<CookieStore> {
     return new CookieStore({ jar: await CookieStore.readJar(filePath), filePath });
   }
