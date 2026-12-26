@@ -41,15 +41,18 @@ export class YtDlpDownloader {
     const exePath = this.findExe();
     const cookieStore = NicoContext.get().cookieStore;
 
-    const cookiesPath = path.join(os.tmpdir(), `nndd-cookies-${Date.now()}.txt`);
     const netscape = await cookieStore.exportNetscape();
-    fs.writeFileSync(cookiesPath, Buffer.from(netscape, 'utf8'));
+    // ログイン情報なので、このユーザーだけが読める専用のフォルダに置く
+    const cookiesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nndd-cookies-'));
+    const cookiesPath = path.join(cookiesDir, 'cookies.txt');
 
     // 書きかけを保存先に残さず、保存済みの動画も成功するまで残すため、一時フォルダへ保存してから置き換える
     const workDir = path.join(opts.tempDir, 'yt-dlp');
-    const workPath = path.join(workDir, 'video.mp4');
+    const workName = 'video.mp4';
+    const workPath = path.join(workDir, workName);
     const partPath = `${opts.outputPath}.part`;
     try {
+      fs.writeFileSync(cookiesPath, netscape, { mode: 0o600 });
       fs.mkdirSync(path.dirname(opts.outputPath), { recursive: true });
       // 前回の残りがあると「ダウンロード済み」とみなされる
       await fs.promises.rm(workDir, { recursive: true, force: true });
@@ -58,7 +61,8 @@ export class YtDlpDownloader {
       const url = watchUrl(videoId);
       const args = [
         '--cookies', cookiesPath,
-        '--output', workPath,
+        // 出力先はテンプレートとして解釈される。パスに含まれる % や $ が置き換わらないよう、作業フォルダからの名前だけを渡す
+        '--output', workName,
         '--format', 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best',
         '--merge-output-format', 'mp4',
         '--no-playlist',
@@ -85,7 +89,7 @@ export class YtDlpDownloader {
       let lastVideoPercent = 0;
 
       await new Promise<void>((resolve, reject) => {
-        const proc = spawn(exePath, args, { windowsHide: true });
+        const proc = spawn(exePath, args, { windowsHide: true, cwd: workDir });
 
         // 止めたあと、プロセスの終了 (close) を待ってから戻る。待たずに再開すると同じファイルへ同時に書いてしまう
         const onAbort = (): void => killTree(proc);
@@ -141,7 +145,9 @@ export class YtDlpDownloader {
       await fs.promises.rm(partPath, { force: true }).catch(() => {});
       throw e;
     } finally {
-      try { fs.unlinkSync(cookiesPath); } catch { /* ignore */ }
+      await fs.promises
+        .rm(cookiesDir, { recursive: true, force: true })
+        .catch((e) => log.warn('cookie file cleanup failed:', e));
     }
   }
 }
