@@ -20,10 +20,10 @@ class DiscordRpcManagerImpl {
   private client: Client | null = null;
   private connectedClientId = '';
   private connecting: Promise<boolean> | null = null;
-  /** 設定変更時に再送するため、最後に送ったPresence情報を保持する */
-  private lastInfo: DiscordActivityInfo | null = null;
-  /** 現在のPresenceを送ったプレイヤーウィンドウ (webContents.id)。複数ウィンドウで別ウィンドウの表示を消さないために使う */
-  private ownerId: number | null = null;
+  /** プレイヤーウィンドウ (webContents.id) ごとの再生中の情報。最後に更新されたものが末尾で、それを表示する */
+  private readonly activities = new Map<number, DiscordActivityInfo>();
+  private syncing: Promise<void> | null = null;
+  private dirty = false;
 
   private async ensureConnected(clientId: string): Promise<boolean> {
     if (this.client?.isConnected && this.connectedClientId === clientId) {
@@ -67,13 +67,61 @@ class DiscordRpcManagerImpl {
     }
   }
 
-  async setActivity(info: DiscordActivityInfo, ownerId?: number): Promise<void> {
-    this.lastInfo = info;
-    this.ownerId = ownerId ?? null;
-    const cfg = getConfigStore().store.discordRpc;
-    if (!cfg.enabled || !DISCORD_CLIENT_ID) return;
+  setActivity(info: DiscordActivityInfo, ownerId: number): Promise<void> {
+    this.activities.delete(ownerId);
+    this.activities.set(ownerId, info);
+    return this.sync();
+  }
+
+  /** ownerId のウィンドウの表示をやめる。ほかに再生中のウィンドウがあれば、その表示に戻す */
+  clearActivity(ownerId: number): Promise<void> {
+    if (!this.activities.delete(ownerId)) return Promise.resolve();
+    return this.sync();
+  }
+
+  /** 設定変更時に呼ぶ。無効化された場合は切断し、それ以外は再生中のPresenceを新しい設定で送り直す */
+  onConfigChanged(): Promise<void> {
+    return this.sync();
+  }
+
+  /**
+   * 今の状態を Discord へ反映する。接続や送信を待つ間に状態が変わったら、終わった後にもう一度反映する
+   * (並行して送ると、接続を待つ間に閉じたウィンドウの表示が後から出て残る)
+   */
+  private sync(): Promise<void> {
+    this.dirty = true;
+    this.syncing ??= (async () => {
+      try {
+        while (this.dirty) {
+          this.dirty = false;
+          await this.applyLatest();
+        }
+      } finally {
+        this.syncing = null;
+      }
+    })();
+    return this.syncing;
+  }
+
+  private async applyLatest(): Promise<void> {
+    if (!getConfigStore().store.discordRpc.enabled) {
+      await this.disconnect();
+      return;
+    }
+    if (this.activities.size === 0) {
+      if (!this.client?.isConnected) return;
+      try {
+        await this.client.user?.clearActivity();
+      } catch (e) {
+        log.warn('clearActivity failed:', e);
+      }
+      return;
+    }
     const ok = await this.ensureConnected(DISCORD_CLIENT_ID);
-    if (!ok || !this.client) return;
+    // 接続を待つ間に変わっていたら、古い内容は送らず sync の次の周回に任せる
+    if (!ok || !this.client || this.dirty) return;
+    const info = [...this.activities.values()][this.activities.size - 1];
+    const cfg = getConfigStore().store.discordRpc;
 
     const endTimestamp = info.durationSec
       ? info.startedAtMs + info.durationSec * 1000
@@ -110,28 +158,6 @@ class DiscordRpcManagerImpl {
     } catch (e) {
       log.warn('setActivity failed:', e);
     }
-  }
-
-  /** ownerId 指定時は、そのウィンドウが送ったPresenceのときだけクリアする */
-  async clearActivity(ownerId?: number): Promise<void> {
-    if (ownerId !== undefined && this.ownerId !== null && this.ownerId !== ownerId) return;
-    this.lastInfo = null;
-    this.ownerId = null;
-    if (!this.client?.isConnected) return;
-    try {
-      await this.client.user?.clearActivity();
-    } catch (e) {
-      log.warn('clearActivity failed:', e);
-    }
-  }
-
-  /** 設定変更時に呼ぶ。無効化された場合は切断し、それ以外は再生中のPresenceを新しい設定で送り直す */
-  async onConfigChanged(): Promise<void> {
-    if (!getConfigStore().store.discordRpc.enabled) {
-      await this.disconnect();
-      return;
-    }
-    if (this.lastInfo) await this.setActivity(this.lastInfo);
   }
 
   status(): { connected: boolean } {
