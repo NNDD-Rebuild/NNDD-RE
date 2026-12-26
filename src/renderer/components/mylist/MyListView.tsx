@@ -792,6 +792,9 @@ export function MyListView(): JSX.Element {
     setLastClickedId(videoId);
   };
 
+  // 選択なしの一括DLが全ページ分を対象にするか (絞り込み中は、絞り込んだ一覧だけが対象)
+  const bulkAll = selected?.kind === 'mylist' && !searchText.trim() && totalItems > items.length;
+
   /** 選択なしで一括DLした際、複数ページにまたがるマイリストなら全ページ分を対象にする */
   const handleBulkDownload = async (subDir?: string): Promise<void> => {
     if (bulkDling) return;
@@ -803,7 +806,9 @@ export function MyListView(): JSX.Element {
       let dlSet = downloadedIds;
       if (selectedIds.size > 0) {
         candidates = filteredItems.filter((it) => selectedIds.has(it.videoId));
-      } else if (selected?.kind === 'mylist' && allItems === null && totalItems > items.length) {
+      } else if (bulkAll && allItems !== null) {
+        candidates = sortMylistItems(allItems, currentSort);
+      } else if (bulkAll && selected?.kind === 'mylist') {
         setLoadingAll(true);
         setLoadedCount(0);
         cancelLoadAllRef.current = false;
@@ -815,7 +820,7 @@ export function MyListView(): JSX.Element {
           return;
         }
         setAllItems(all);
-        candidates = all;
+        candidates = sortMylistItems(all, currentSort);
         dlSet = (await checkDownloaded(all.map((i) => i.videoId))) ?? new Set();
       } else {
         candidates = filteredItems;
@@ -888,7 +893,7 @@ export function MyListView(): JSX.Element {
     });
   const bulkLabel = selectedIds.size > 0
     ? `一括DL (${selectedIds.size}件選択)`
-    : selected?.kind === 'mylist' && !searchText.trim() && totalItems > items.length
+    : bulkAll
       ? `一括DL (全${totalItems}件)`
       : `一括DL (${filteredItems.length}件)`;
   const isPlaylistSelected = selected?.kind === 'playlist';
