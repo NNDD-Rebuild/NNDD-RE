@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { LiveCommentRange, LiveListItem, LiveStartResult, NNDDREComment } from '@shared/types';
 import { CommentPosition } from '@shared/types';
@@ -147,6 +147,14 @@ export function useLiveCommentFeed({
       }, done ? 0 : commentFetchModeRef.current === 'seek' ? 300 : ARCHIVE_APPLY_INTERVAL_MS);
     },
     [setArchiveLoading, addListItems, isTimeshiftRef, rendererRef, commentFetchModeRef, currentVposRef, loadedRangesRef]
+  );
+
+  useEffect(
+    () => () => {
+      if (archiveFlushTimer.current !== null) window.clearTimeout(archiveFlushTimer.current);
+      archiveFlushTimer.current = null;
+    },
+    []
   );
 
   return { handleLiveComments, handleArchiveComments };

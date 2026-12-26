@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { LiveListItem } from '@shared/types';
 import { pushToCommentWindow, trimLiveComments } from './liveCommentUtils';
@@ -73,6 +73,14 @@ export function useLiveCommentList({ currentVposRef, isTimeshiftRef, sendSnapsho
     }, LIST_FLUSH_MS);
     // 引数はすべて ref で不変
   }, []);
+
+  useEffect(
+    () => () => {
+      if (listFlushTimer.current !== null) window.clearTimeout(listFlushTimer.current);
+      listFlushTimer.current = null;
+    },
+    []
+  );
 
   return { listItems, listItemsRef, pendingPushRef, commentWindowOpenRef, addListItems };
 }

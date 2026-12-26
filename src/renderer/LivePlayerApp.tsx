@@ -92,6 +92,8 @@ export default function LivePlayerApp(): JSX.Element {
   /** コメントウィンドウへ全件 (snapshot) を送る */
   const sendSnapshotRef = useRef((): void => {
     pendingPushRef.current = [];
+    // 届いたばかりの行は、まだ並べ替えられていない
+    listItemsRef.current.sort((a, b) => a.vposMs - b.vposMs);
     pushToCommentWindow({
       type: 'snapshot',
       items: listItemsRef.current,
