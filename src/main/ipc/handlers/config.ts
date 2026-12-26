@@ -63,6 +63,17 @@ export function registerConfigHandlers(ctx: IpcHandlerContext): void {
       log.warn('CONFIG_SET: telemetry.* は TELEMETRY_SET_CONSENT で変更してください:', key);
       return false;
     }
+    // 保存先は、フォルダを使えることを確かめてから保存する (使えない場所を保存すると、次回以降の起動に影響する)
+    const newVideoDir =
+      key === 'libraryRoot' ? (typeof value === 'string' && value ? value : library.defaultVideoDir) : null;
+    if (newVideoDir) {
+      try {
+        fs.mkdirSync(newVideoDir, { recursive: true });
+      } catch (err) {
+        log.warn(`CONFIG_SET: libraryRoot is not available: ${newVideoDir}:`, err);
+        throw new Error(`保存先のフォルダを使えません: ${newVideoDir}`);
+      }
+    }
     getConfigStore().set(key, value);
     if (key === 'ui.theme') {
       const bgColor = value === 'light' ? '#f0f0f0' : '#1e1e1e';
@@ -84,12 +95,10 @@ export function registerConfigHandlers(ctx: IpcHandlerContext): void {
     if (key.startsWith('discordRpc.')) {
       void getDiscordRpcManager().onConfigChanged();
     }
-    if (key === 'libraryRoot') {
-      const dir = typeof value === 'string' && value ? value : library.defaultVideoDir;
-      library.videoDir = dir;
-      fs.mkdirSync(dir, { recursive: true });
+    if (newVideoDir) {
+      library.videoDir = newVideoDir;
       const cacheRoot = getConfigStore().get('cacheRoot');
-      const extraPaths = [library.libraryDir, library.rootDir, dir];
+      const extraPaths = [library.libraryDir, library.rootDir, newVideoDir];
       if (cacheRoot) extraPaths.push(path.join(String(cacheRoot), 'cache', 'movie'));
       autoConfigureAllowedRoots(extraPaths);
     }

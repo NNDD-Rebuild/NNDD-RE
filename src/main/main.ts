@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme } from 'electron';
 import { IpcChannel } from '@shared/types';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -238,10 +238,18 @@ app.whenReady().then(async () => {
     library.libraryDir,
     library.systemDir,
     library.tempDir,
-    library.playlistDir,
-    library.videoDir
+    library.playlistDir
   ]) {
     if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
+  }
+  // 動画保存先は外付けドライブ・ネットワークドライブのことがあり、未接続だと作成に失敗する。
+  // 起動は続け、保存先の設定も変えない (既定の保存先に切り替えると、次に接続したときに元へ戻らないため)
+  let videoDirError: string | null = null;
+  try {
+    fs.mkdirSync(library.videoDir, { recursive: true });
+  } catch (e) {
+    videoDirError = e instanceof Error ? e.message : String(e);
+    log.warn(`Video directory is not available: ${library.videoDir}:`, videoDirError);
   }
   log.info('Library root:', library.rootDir, '/ videoDir:', library.videoDir);
 
@@ -288,6 +296,19 @@ app.whenReady().then(async () => {
 
   // IPC 登録 (トレイ参照・メインウィンドウ参照・バックアップマネージャーを渡して連携)
   cmdApi = registerIpcHandlers(library, trayManager, () => mainWindow, backupManager);
+
+  if (videoDirError && mainWindow) {
+    // 閉じられるまで待たない (起動処理を止めない)
+    void dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'NNDD-RE',
+      message: '動画の保存先を開けません',
+      detail:
+        `${library.videoDir}\n\n` +
+        'ドライブが接続されているか確認してください。接続するまで、この場所の動画の再生と、この場所へのダウンロードはできません。\n' +
+        '保存先は「設定」から変更できます。'
+    });
+  }
 
   // 初回起動時、nndd-re-cmd:// URL経由の起動なら処理 (Windows/Linuxはargv、未起動時のみここで拾う)
   const initialCmdUrl = extractCmdUrlFromArgv(process.argv);
