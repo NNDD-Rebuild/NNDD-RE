@@ -179,14 +179,15 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
   // ローカル動画ファイル用 URL を生成。
   // シークが壊れる protocol.handle を避け、ループバック HTTP 配信を優先する。
   // サーバー未起動などで失敗した場合のみカスタムプロトコルへフォールバック。
-  ipcMain.handle(IpcChannel.VIDEO_BUILD_LOCAL_URL, (_e, absolutePath: string) => {
+  const localMediaUrl = (absolutePath: string): string => {
     try {
       return buildLocalMediaUrl(absolutePath);
     } catch (e) {
       log.warn('buildLocalMediaUrl 失敗 → custom protocol へフォールバック:', e);
       return buildLocalVideoUrl(absolutePath);
     }
-  });
+  };
+  ipcMain.handle(IpcChannel.VIDEO_BUILD_LOCAL_URL, (_e, absolutePath: string) => localMediaUrl(absolutePath));
 
   // ストリーミング再生。
   // streamingMode:
@@ -206,7 +207,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
     const cachedPath = YtDlpStreamer.getCachedPath(videoId);
     if (cachedPath) {
       log.verbose('cache: reuse local file', cachedPath);
-      return { contentUrl: buildLocalVideoUrl(cachedPath), isDMS: false };
+      return { contentUrl: localMediaUrl(cachedPath), isDMS: false };
     }
 
     // --- native モード: hls.js でニコニコCDNに直接アクセス ---
@@ -262,7 +263,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
     }
     const cachedPath = YtDlpStreamer.getCachedPath(videoId);
     if (cachedPath) {
-      return { contentUrl: buildLocalVideoUrl(cachedPath), isHls: false };
+      return { contentUrl: localMediaUrl(cachedPath), isHls: false };
     }
     try {
       const watchInfo = await WatchInfoHandler.fetchWatchInfo(videoId, false, true, true);

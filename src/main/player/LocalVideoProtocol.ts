@@ -110,27 +110,14 @@ export function isPlayablePath(filePath: string): boolean {
 }
 
 /**
- * Electron 起動前に呼ぶ。
- * カスタムスキームの権限 (streaming, secure, supportFetchAPI) を宣言する。
+ * app.whenReady() より前に呼ぶ。動画の再生と fetch ができるよう、カスタムスキームの権限を宣言する。
+ * standard が無いと、このスキームの動画を開いたときに画面のプロセスが落ちる (Electron 43 で確認)。
+ * registerSchemesAsPrivileged は後の呼び出しが前の宣言を置き換えるため、同じものを呼ぶ統計の SDK (initTelemetry) より後に呼ぶこと
  */
-/** main.ts の registerSchemesAsPrivileged に渡すエントリを返す */
-export function getLocalSchemePrivilege(): Electron.CustomScheme {
-  return {
-    scheme: SCHEME,
-    privileges: {
-      standard: true,
-      secure: true,
-      supportFetchAPI: true,
-      stream: true,
-      bypassCSP: false,
-      corsEnabled: true
-    }
-  };
-}
-
-/** @deprecated main.ts で registerSchemesAsPrivileged を一括呼び出しするため不要。後方互換用。 */
 export function registerScheme(): void {
-  // no-op: 登録は main.ts の registerAllSchemes() で行う
+  protocol.registerSchemesAsPrivileged([
+    { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }
+  ]);
 }
 
 /**

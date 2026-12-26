@@ -175,7 +175,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 ### プレイヤー・カスタムプロトコル
 
 - **`PlayerManager`**: 動画プレイヤー BrowserWindow の生成・管理（既存ウィンドウがあれば再利用して新しい動画パラメータを送る。`hideWatchHistory` が切り替わったときだけ作り直す）
-- **`LocalVideoProtocol`**: `nndd-re-local://` の Electron カスタムプロトコルハンドラ (`protocol.handle()`、ローカルファイル再生)。実装されているカスタムプロトコルはこれのみ
+- **`LocalVideoProtocol`**: `nndd-re-local://` の Electron カスタムプロトコルハンドラ (`protocol.handle()`、ローカルファイル再生)。`registerScheme()` で権限を宣言する。`standard` を外すと、このスキームの動画を開いた画面のプロセスが落ちる (Electron 43 で確認)。統計の SDK も同じ API を呼び、後の呼び出しだけが有効になるため、`initTelemetry()` より後に呼ぶ。実装されているカスタムプロトコルはこれのみ
 - **`StreamServer`**: 通常の Node `http` サーバー (`/hls/proxy` 等)。HLSプロキシ再生 (`streamingMode: 'hls'`) 用
 - **`HlsProxy`**: `StreamServer` 上で master/variant m3u8 とセグメントをプロキシするロジック
 - **`HlsSessionInterceptor`**: HLSセッション関連のリクエストインターセプト。ログイン扱い / ゲスト扱い (履歴を残さない) は webContents ごとに持つ (メインウィンドウのプレビューとプレイヤーが同じセッションを使うため)

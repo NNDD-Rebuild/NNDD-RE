@@ -75,12 +75,12 @@ if (!app.isPackaged) {
   app.commandLine.appendSwitch('remote-debugging-port', '9222');
 }
 
-// app.whenReady() より前にスキーム登録が必要
-registerScheme();
-
 // 匿名統計 (Aptabase) の初期化は app ready より前に行う必要がある (SDK の制約)。
 // initialize 自体は何も送らない。送信は同意済みのときだけ startTelemetry / track() が行う
 initTelemetry();
+
+// 動画・画像用のスキーム。app.whenReady() より前に登録が必要
+registerScheme();
 
 // 外部 (ブラウザ拡張等) からの起動用プロトコル (nndd-re-cmd://) を登録。
 // 開発時 (electron-vite経由でelectronバイナリを直接起動) はexecPathがelectron.exe自体を
