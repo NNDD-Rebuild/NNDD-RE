@@ -10,6 +10,9 @@ import { createLogger } from '../util/Logger';
 
 const log = createLogger('Scheduler');
 
+/** 失敗したスケジュールをやり直すまでの間隔 (分)。すべて失敗したら次の設定時刻まで待つ */
+const RETRY_INTERVALS_MIN = [2, 5, 15, 30, 60];
+
 /**
  * スケジュール実行マネージャ。
  *
@@ -23,6 +26,8 @@ const log = createLogger('Scheduler');
 export class ScheduleManager {
   private intervalId: NodeJS.Timeout | null = null;
   private running = false;
+  /** スケジュールID → 失敗した回数と、次にやり直す時刻 */
+  private readonly retries = new Map<string, { count: number; nextAt: number }>();
 
   constructor(
     private readonly library: LibraryManager,
@@ -58,7 +63,10 @@ export class ScheduleManager {
       const account = AccountManager.key;
       const schedules = this.library.scheduleDao.list(account);
       for (const s of schedules) {
+        // 実行中にアカウントが切り替わったら、残りは元のアカウントに戻ったときに実行する (Cookie が別人のものになるため)
+        if (AccountManager.key !== account) break;
         if (!this.isDue(s, now)) continue;
+        if ((this.retries.get(s.id)?.nextAt ?? 0) > Date.now()) continue;
         await this.execute(account, s, now);
       }
     } finally {
@@ -103,6 +111,7 @@ export class ScheduleManager {
     const targetType = s.targetType || ScheduleTargetType.MYLIST;
     log.info(`executing schedule: ${s.name} (${targetType})`);
 
+    let failed = false;
     try {
       switch (targetType) {
         case ScheduleTargetType.SERIES: {
@@ -144,9 +153,16 @@ export class ScheduleManager {
       }
     } catch (e) {
       log.warn(`schedule execution failed: ${s.name}`, e);
+      failed = true;
     } finally {
-      // 最終実行時刻を更新
-      this.library.scheduleDao.setLastRun(account, s.id, now);
+      // 起動やスリープ復帰の直後は通信できないことがあるため、失敗したら実行済みにせず、間隔を空けてやり直す
+      const count = this.retries.get(s.id)?.count ?? 0;
+      if (failed && count < RETRY_INTERVALS_MIN.length) {
+        this.retries.set(s.id, { count: count + 1, nextAt: Date.now() + RETRY_INTERVALS_MIN[count] * 60_000 });
+      } else {
+        this.retries.delete(s.id);
+        this.library.scheduleDao.setLastRun(account, s.id, now);
+      }
     }
   }
 }

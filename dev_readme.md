@@ -160,7 +160,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
   - `enqueue(opts: EnqueueOptions)` (`videoId`・`commentOnly`・`saveDir` など) でキューに追加
   - `on('change', item)` / `on('changeAll', list)` を購読して `DOWNLOAD_PROGRESS_EVENT` で renderer へ通知
 - **`MyListAutoDownloader`** / **`SeriesAutoDownloader`** / **`FollowUserAutoDownloader`**: マイリスト・シリーズ・フォローユーザーの新着を取得 + enqueue
-- **`ScheduleManager`**: 曜日・時刻指定のスケジュール実行 (上記3つの自動DLを呼ぶ)
+- **`ScheduleManager`**: 曜日・時刻指定のスケジュール実行 (上記3つの自動DLを呼ぶ)。失敗したら実行済みにせず、間隔を空けて最大 5 回やり直す
 - **`ChannelWatcher`**: チャンネル新着監視 (トレイ通知)
 
 ### プレイヤー・カスタムプロトコル
