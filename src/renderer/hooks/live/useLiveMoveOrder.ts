@@ -21,9 +21,15 @@ export interface LiveMoveOrderControl {
   dismissMoveOrder: () => void;
 }
 
+/** 移動先がニコ生の番組なら、その番組 (またはユーザー・チャンネル) のID */
+function liveIdOf(order: LiveMoveOrder): string | null {
+  return order.target.match(/(?:^|\/watch\/)((?:lv|co|ch)\d+)\b/)?.[1] ?? null;
+}
+
 /**
  * 放送者からの移動指示への追従。
  * 自動で従う設定なら、指定の待ち時間 (最短 5 秒) の後に移動する。
+ * 自動で移動するのは番組だけ。それ以外の URL は、バナーのボタンを押したときだけ外部ブラウザで開く。
  */
 export function useLiveMoveOrder({
   moveOrder,
@@ -38,15 +44,15 @@ export function useLiveMoveOrder({
   const followMoveOrder = useCallback((order: LiveMoveOrder): void => {
     setMoveOrder(null);
     setMoveDeadline(null);
-    const lv = order.target.match(/(?:^|\/watch\/)((?:lv|co|ch)\d+)\b/);
-    if (lv) void window.nndd.invoke(IpcChannel.LIVE_OPEN_PLAYER, lv[1]).catch(() => {});
+    const liveId = liveIdOf(order);
+    if (liveId) void window.nndd.invoke(IpcChannel.LIVE_OPEN_PLAYER, liveId).catch(() => {});
     else if (/^https?:\/\//.test(order.target)) void window.nndd.invoke(IpcChannel.SYS_OPEN_PATH, order.target);
     // setMoveOrder は state の setter で不変。分割前と同じくマウント時の関数を使い続ける
   }, []);
 
   // 自動で従う設定なら、指定の待ち時間 (最短 5 秒。中止できるように) の後に移動する
   useEffect(() => {
-    if (!moveOrder || autoFollowLoading || !autoFollowMoveOrder) {
+    if (!moveOrder || autoFollowLoading || !autoFollowMoveOrder || !liveIdOf(moveOrder)) {
       setMoveDeadline(null);
       return;
     }
