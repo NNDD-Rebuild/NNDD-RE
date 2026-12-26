@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import type { LiveListItem, NgListItem, NNDDREComment } from '@shared/types';
 import { CommentList } from '../player/CommentList';
 import { formatElapsed } from './liveFormat';
@@ -16,7 +16,7 @@ export function LiveSidePanel({
   listItems,
   ngList,
   onSeek,
-  positionMs,
+  getPositionMs,
   onAddNg,
   onRemoveNg,
   myUserId,
@@ -33,7 +33,8 @@ export function LiveSidePanel({
   ngList: NgListItem[];
   /** コメントリストからのシーク (タイムシフト・追っかけ再生のみ。それ以外は undefined) */
   onSeek: ((sec: number) => void) | undefined;
-  positionMs: number;
+  /** 今映っている位置 (番組の vpos 基準、ms) を返す関数 (不変) */
+  getPositionMs: () => number;
   onAddNg: (item: NgListItem) => Promise<void>;
   onRemoveNg: (item: NgListItem) => Promise<void>;
   /** 自分のユーザーID (コメントリストで自分のコメントを塗る) */
@@ -81,11 +82,11 @@ export function LiveSidePanel({
         </div>
         <div className="flex-1 min-h-0 overflow-hidden">
           {sideTab === 'comments' && showSideComments ? (
-            <CommentList
+            <LiveCommentList
               comments={listComments}
               ngList={ngList}
               onSeek={onSeek}
-              currentTimeMs={positionMs}
+              getPositionMs={getPositionMs}
               onAddNg={onAddNg}
               onRemoveNg={onRemoveNg}
               myUserId={myUserId}
@@ -110,6 +111,23 @@ export function LiveSidePanel({
       </aside>
     </div>
   );
+}
+
+/** 再生位置を追うコメントリスト。プレイヤー全体を描画し直さないよう、位置はここで持つ */
+function LiveCommentList({
+  getPositionMs,
+  ...rest
+}: Omit<ComponentProps<typeof CommentList>, 'currentTimeMs'> & { getPositionMs: () => number }): JSX.Element {
+  const [positionMs, setPositionMs] = useState(getPositionMs);
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      const nowMs = getPositionMs();
+      // 小さな変化では再描画しない (現在位置は 0.5 秒単位で十分)
+      setPositionMs((prev) => (Math.abs(prev - nowMs) >= 400 ? nowMs : prev));
+    }, 500);
+    return () => window.clearInterval(t);
+  }, [getPositionMs]);
+  return <CommentList {...rest} currentTimeMs={positionMs} />;
 }
 
 function TabButton({

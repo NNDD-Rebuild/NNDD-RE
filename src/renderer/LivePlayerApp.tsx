@@ -28,7 +28,7 @@ import { AkashicLayer, createAkashicBus, pushAkashicBatch } from './components/l
 import { LiveProgramInfo as ProgramInfo } from './components/live/LiveProgramInfo';
 import { LiveSidePanel } from './components/live/LiveSidePanel';
 import { LiveStatusOverlay, OperatorCommentBanner, StreamErrorOverlay } from './components/live/LivePlayerStatus';
-import { errorText, formatElapsed, formatLiveQuality, STATE_LABELS } from './components/live/liveFormat';
+import { errorText, formatLiveQuality, STATE_LABELS } from './components/live/liveFormat';
 import { pushToCommentWindow } from './hooks/live/liveCommentUtils';
 import { useLiveCommentList } from './hooks/live/useLiveCommentList';
 import { useLiveCommentFeed } from './hooks/live/useLiveCommentFeed';
@@ -127,6 +127,8 @@ export default function LivePlayerApp(): JSX.Element {
     const playingMs = hls?.playingDate?.getTime() ?? Date.now() - (hls?.latency ?? 0) * 1000;
     return (playingMs - base) / 10;
   });
+  /** 今映っている位置 (番組の vpos 基準、ms) */
+  const getPositionMs = useCallback((): number => currentVposRef.current() * 10, []);
   const { listItems, listItemsRef, pendingPushRef, commentWindowOpenRef, addListItems } = useLiveCommentList({
     currentVposRef,
     isTimeshiftRef,
@@ -159,6 +161,11 @@ export default function LivePlayerApp(): JSX.Element {
   const [commentLayout, setCommentLayout] = useState<LiveCommentLayout>('normal');
   /** video 要素 (VideoController に渡す) */
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  // 描画のたびに外れて付き直さないよう、関数を固定する
+  const attachVideo = useCallback((el: HTMLVideoElement | null): void => {
+    (videoRef as React.MutableRefObject<HTMLVideoElement | null>).current = el;
+    setVideoEl(el);
+  }, []);
   /** video を収める枠 (映像の比に合わせてウィンドウの縦幅を調整するための基準) */
   const videoBoxRef = useRef<HTMLDivElement>(null);
   const { ngList, addNg: handleAddNg, removeNg: handleRemoveNg } = useNgList();
@@ -168,7 +175,6 @@ export default function LivePlayerApp(): JSX.Element {
   const [quality, setQuality] = useState('abr');
   const [qualities, setQualities] = useState<string[]>([]);
   const [streamUri, setStreamUri] = useState('');
-  const [now, setNow] = useState(Date.now());
   const [showComments, setShowComments] = useState(true);
   /** コメントリストの表示方式 (side: タブ表示 / window: 浮動ウィンドウ)。初期値は設定から */
   const [defaultCommentDisplay, , commentDisplayLoading] = useConfig<'side' | 'window'>(
@@ -516,14 +522,6 @@ export default function LivePlayerApp(): JSX.Element {
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
 
-  // ---- 経過時間表示 ----
-  useEffect(() => {
-    const t = window.setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-    return () => window.clearInterval(t);
-  }, []);
-
   // ---- 周辺取得モードのコメント取得 ----
   useLiveAroundFetch({
     videoRef,
@@ -539,8 +537,8 @@ export default function LivePlayerApp(): JSX.Element {
   // ---- Discord Rich Presence ----
   useLiveDiscordPresence({ program, state, isTimeshift, currentVposRef });
 
-  // ---- コメントリストの再生位置・コメントウィンドウ (フロート) ----
-  const { positionMs, commentDisplay, setCommentDisplay } = useLiveCommentWindow({
+  // ---- コメントウィンドウ (フロート) ----
+  const { commentDisplay, setCommentDisplay } = useLiveCommentWindow({
     currentVposRef,
     commentWindowOpenRef,
     sendSnapshotRef,
@@ -727,11 +725,6 @@ export default function LivePlayerApp(): JSX.Element {
     controlsHideTimer.current = window.setTimeout(() => setControlsVisible(false), 3000);
   };
 
-  const elapsed = program && !isTimeshift ? formatElapsed(now - program.beginTimeMs) : '';
-  const remaining =
-    program && !isTimeshift && state === 'watching' && program.endTimeMs > now
-      ? formatElapsed(program.endTimeMs - now)
-      : '';
   const stateLabel = state === 'watching' ? (isTimeshift ? 'タイムシフト' : 'LIVE') : STATE_LABELS[state];
   const showSideComments = commentDisplay !== 'window';
 
@@ -753,10 +746,7 @@ export default function LivePlayerApp(): JSX.Element {
       >
         <div ref={videoBoxRef} className="flex-1 relative min-h-0" onDoubleClick={toggleFullscreen}>
           <video
-            ref={(el) => {
-              (videoRef as React.MutableRefObject<HTMLVideoElement | null>).current = el;
-              setVideoEl(el);
-            }}
+            ref={attachVideo}
             className={['absolute inset-0 w-full h-full object-contain', rewinding ? 'opacity-0' : ''].join(' ')}
           />
           {akashicInfo && program && !isTimeshift && (
@@ -786,7 +776,7 @@ export default function LivePlayerApp(): JSX.Element {
           {moveOrder && (
             <MoveOrderBanner
               order={moveOrder}
-              secondsLeft={moveDeadline !== null ? Math.max(0, Math.ceil((moveDeadline - now) / 1000)) : null}
+              deadlineMs={moveDeadline}
               onOpen={() => followMoveOrder(moveOrder)}
               onClose={dismissMoveOrder}
             />
@@ -904,7 +894,7 @@ export default function LivePlayerApp(): JSX.Element {
         listItems={listItems}
         ngList={effectiveNgList}
         onSeek={canSeek ? (sec) => seekToVpos(sec * 1000) : undefined}
-        positionMs={positionMs}
+        getPositionMs={getPositionMs}
         onAddNg={handleAddNg}
         onRemoveNg={handleRemoveNg}
         myUserId={selfUserId}
@@ -913,8 +903,8 @@ export default function LivePlayerApp(): JSX.Element {
           <ProgramInfo
             program={program}
             stateLabel={stateLabel}
-            elapsed={elapsed}
-            remaining={remaining}
+            showElapsed={!isTimeshift}
+            showRemaining={!isTimeshift && state === 'watching'}
             statistics={statistics}
             programId={programId}
             commentLock={commentLock}

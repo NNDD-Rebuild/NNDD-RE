@@ -3,24 +3,41 @@ import type { LiveCommentLock, LiveProgramInfo as LiveProgramInfoData, LiveStati
 import { IpcChannel } from '@shared/types';
 import { liveWatchUrl } from '@shared/utils/nicoUrl';
 import { useConfig } from '../../hooks/useConfig';
+import { useNow } from '../../hooks/useNow';
+import { formatElapsed } from './liveFormat';
 import { descriptionLinkUrl, openDescriptionUrl, sanitizeDescription } from '../player/VideoInfoView';
 import { ContextMenuPopup, MenuItem } from '../common/VideoCard';
 import { commentLockText } from './LiveOverlays';
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+function Elapsed({ beginMs }: { beginMs: number }): JSX.Element {
+  return <>{` ・ 経過 ${formatElapsed(useNow() - beginMs)}`}</>;
+}
+
+function Remaining({ endMs }: { endMs: number }): JSX.Element | null {
+  const now = useNow();
+  if (endMs <= now) return null;
+  const end = new Date(endMs);
+  return <>{` ・ 終了予定 ${pad(end.getHours())}:${pad(end.getMinutes())} (あと ${formatElapsed(endMs - now)})`}</>;
+}
 
 /** サイドパネル「番組情報」タブ (通常プレイヤーの「動画情報」タブと同じ構成) */
 export function LiveProgramInfo({
   program,
   stateLabel,
-  elapsed,
-  remaining,
+  showElapsed,
+  showRemaining,
   statistics,
   programId,
   commentLock
 }: {
   program: LiveProgramInfoData | null;
   stateLabel: string;
-  elapsed: string;
-  remaining: string;
+  /** 経過時間を出すか (タイムシフトでは出さない) */
+  showElapsed: boolean;
+  /** 終了予定と残り時間を出すか */
+  showRemaining: boolean;
   statistics: LiveStatistics | null;
   programId: string;
   commentLock: LiveCommentLock | null;
@@ -28,7 +45,7 @@ export function LiveProgramInfo({
   const [openVideoLinkInPlayer] = useConfig<boolean>('player.openVideoLinkInPlayer', true);
   const [ownerCtxMenu, setOwnerCtxMenu] = useState<{ x: number; y: number } | null>(null);
 
-  // 経過時間の表示で毎秒描画し直すので、説明文は変わったときだけ組み直す
+  // 来場者数などが届くたびに描画し直すので、説明文は変わったときだけ組み直す
   const description = program?.description ?? '';
   const descriptionHtml = useMemo(() => sanitizeDescription(description), [description]);
 
@@ -37,8 +54,6 @@ export function LiveProgramInfo({
   }
 
   const begin = program.beginTimeMs ? new Date(program.beginTimeMs) : null;
-  const end = program.endTimeMs ? new Date(program.endTimeMs) : null;
-  const pad = (n: number): string => String(n).padStart(2, '0');
   const liveUrl = liveWatchUrl(program.programId || programId);
   const supplier = program.supplier;
   const isUser = supplier?.type === 'user' && Boolean(supplier.id);
@@ -62,8 +77,8 @@ export function LiveProgramInfo({
       <div className="text-xs text-nndd-subtext mb-1">
         <span className="px-1.5 py-0.5 mr-1 rounded bg-nndd-accent text-white font-bold">{stateLabel}</span>
         {begin && `開始: ${begin.getFullYear()}/${pad(begin.getMonth() + 1)}/${pad(begin.getDate())} ${pad(begin.getHours())}:${pad(begin.getMinutes())}`}
-        {elapsed && ` ・ 経過 ${elapsed}`}
-        {end && remaining && ` ・ 終了予定 ${pad(end.getHours())}:${pad(end.getMinutes())} (あと ${remaining})`}
+        {showElapsed && <Elapsed beginMs={program.beginTimeMs} />}
+        {showRemaining && <Remaining endMs={program.endTimeMs} />}
         {statistics && ` ・ 来場 ${statistics.viewers.toLocaleString()} ・ コメ ${statistics.comments.toLocaleString()}`}
         {tsReservations !== undefined && ` ・ TS予約 ${tsReservations.toLocaleString()}`}
       </div>

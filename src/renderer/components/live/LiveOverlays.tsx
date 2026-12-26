@@ -4,6 +4,7 @@ import type {
   LiveEnquete,
   LiveMoveOrder
 } from '@shared/types';
+import { useNow } from '../../hooks/useNow';
 
 /**
  * 生放送プレイヤーの映像に重ねて表示する小さなパネル類。
@@ -148,16 +149,22 @@ export function CommentLockChip({ lock }: { lock: LiveCommentLock }): JSX.Elemen
   );
 }
 
+/** 自動で移動するまでの残り秒数 */
+function Countdown({ deadlineMs }: { deadlineMs: number }): JSX.Element {
+  const left = Math.max(0, Math.ceil((deadlineMs - useNow()) / 1000));
+  return <span className="tabular-nums">{left}秒後に移動</span>;
+}
+
 /** 別番組への移動指示。自動で移動するときはカウントダウンを出す */
 export function MoveOrderBanner({
   order,
-  secondsLeft,
+  deadlineMs,
   onOpen,
   onClose
 }: {
   order: LiveMoveOrder;
-  /** 自動で移動するまでの残り秒数 (自動移動しないときは null) */
-  secondsLeft: number | null;
+  /** 自動で移動する時刻 (unix ms。自動移動しないときは null) */
+  deadlineMs: number | null;
   onOpen: () => void;
   onClose: () => void;
 }): JSX.Element {
@@ -169,12 +176,12 @@ export function MoveOrderBanner({
       {order.message && <div className="break-words mb-1">{order.message}</div>}
       <div className="flex items-center gap-2">
         <span className="flex-1 min-w-0 truncate opacity-80">{order.target}</span>
-        {secondsLeft !== null && <span className="tabular-nums">{secondsLeft}秒後に移動</span>}
+        {deadlineMs !== null && <Countdown deadlineMs={deadlineMs} />}
         <button onClick={onOpen} className="shrink-0 px-2 py-0.5 rounded bg-white/25 hover:bg-white/40">
           移動する
         </button>
         <button onClick={onClose} className="shrink-0 px-2 py-0.5 rounded bg-white/10 hover:bg-white/25">
-          {secondsLeft !== null ? '中止' : '閉じる'}
+          {deadlineMs !== null ? '中止' : '閉じる'}
         </button>
       </div>
     </div>

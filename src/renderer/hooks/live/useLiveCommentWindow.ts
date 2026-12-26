@@ -21,15 +21,13 @@ export interface LiveCommentWindowOptions {
 }
 
 export interface LiveCommentWindow {
-  /** 今映っている位置 (番組の vpos 基準、ms)。コメントリストの現在位置表示に使う */
-  positionMs: number;
   /** コメントリストの表示方式 (side: タブ表示 / window: 浮動ウィンドウ)。設定を読み込むまでは null */
   commentDisplay: LiveCommentDisplay | null;
   setCommentDisplay: Dispatch<SetStateAction<LiveCommentDisplay | null>>;
 }
 
 /**
- * コメントリストの再生位置の追跡と、コメントウィンドウ (フロート) の開閉・イベント受信。
+ * コメントウィンドウ (フロート) の開閉・イベント受信と、再生位置の送信。
  */
 export function useLiveCommentWindow({
   currentVposRef,
@@ -39,17 +37,12 @@ export function useLiveCommentWindow({
   defaultCommentDisplay,
   commentDisplayLoading
 }: LiveCommentWindowOptions): LiveCommentWindow {
-  /** 今映っている位置 (番組の vpos 基準、ms)。コメントリストの現在位置表示に使う */
-  const [positionMs, setPositionMs] = useState(0);
   const [commentDisplay, setCommentDisplay] = useState<LiveCommentDisplay | null>(null);
 
-  // ---- コメントリストの再生位置 ----
+  // ---- コメントウィンドウへ再生位置を送る ----
   useEffect(() => {
     const t = window.setInterval(() => {
-      const nowMs = currentVposRef.current() * 10;
-      // 小さな変化では再描画しない (コメントリストの現在位置は 0.5 秒単位で十分)
-      setPositionMs((prev) => (Math.abs(prev - nowMs) >= 400 ? nowMs : prev));
-      if (commentWindowOpenRef.current) pushToCommentWindow({ type: 'position', vposMs: nowMs });
+      if (commentWindowOpenRef.current) pushToCommentWindow({ type: 'position', vposMs: currentVposRef.current() * 10 });
     }, 500);
     return () => window.clearInterval(t);
   }, []);
@@ -90,5 +83,5 @@ export function useLiveCommentWindow({
     return off;
   }, []);
 
-  return { positionMs, commentDisplay, setCommentDisplay };
+  return { commentDisplay, setCommentDisplay };
 }
