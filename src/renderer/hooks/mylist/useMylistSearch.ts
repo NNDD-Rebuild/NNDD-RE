@@ -13,13 +13,16 @@ export function useMylistSearch({
   selected,
   items,
   totalItems,
-  useAllItems = false
+  useAllItems = false,
+  onFetched
 }: {
   selected: Selected | null;
   items: VideoCardData[];
   totalItems: number;
   /** true のとき、検索語が空でも全ページ分 (allItems) を一覧の元にする (並び順を指定したとき) */
   useAllItems?: boolean;
+  /** 全件取得で1ページ届くたびに呼ぶ (一覧の項目に含まれない itemId を控えるため) */
+  onFetched?: (items: MyListItem[]) => void;
 }) {
   // タイトル検索 (選択中リスト内)
   const [searchText, setSearchText] = useState('');
@@ -64,6 +67,7 @@ export function useMylistSearch({
         { url: ml.myListUrl, type: ml.type, page: p, pageSize, cacheImages: false }
       );
       if (isCancelled()) return null;
+      onFetched?.(data.items);
       const mapped = data.items.map((d) => ({ ...d, pubDate: new Date(d.pubDate) }));
       merged.push(...mapped.map(mylistItemToCard));
       setLoadedCount(merged.length);

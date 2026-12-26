@@ -72,6 +72,14 @@ export function MyListView(): JSX.Element {
       : DEFAULT_MYLIST_SORT;
   const sortActive = sortable && (currentSort.key !== 'default' || currentSort.desc);
 
+  // 自分のマイリスト: 動画ID → サーバー側 itemId (削除用)
+  const mylistItemIdsRef = useRef<Map<string, number>>(new Map());
+  const rememberItemIds = (list: MyListItem[]): void => {
+    for (const d of list) {
+      if (d.itemId !== undefined) mylistItemIdsRef.current.set(d.videoId, d.itemId);
+    }
+  };
+
   // タイトル検索 (選択中リスト内) と、検索・一括DL用の全ページキャッシュ
   const {
     searchText,
@@ -88,7 +96,7 @@ export function MyListView(): JSX.Element {
     fetchAllMylistPages,
     handleSearchTextChange,
     handleSearchConfirm
-  } = useMylistSearch({ selected, items, totalItems, useAllItems: sortActive });
+  } = useMylistSearch({ selected, items, totalItems, useAllItems: sortActive, onFetched: rememberItemIds });
   // 並び順を適用した一覧 (以降の表示・連続再生・一括DLはすべてこれを使う)
   const filteredItems = useMemo(
     () => (selected?.kind === 'mylist' ? sortMylistItems(searchedItems, currentSort) : searchedItems),
@@ -141,8 +149,6 @@ export function MyListView(): JSX.Element {
   const mylistsRef = useRef<MyList[]>([]);
   // あとで見る: 動画ID → サーバー側 itemId (削除用)
   const watchLaterItemIdsRef = useRef<Map<string, number>>(new Map());
-  // 自分のマイリスト: 動画ID → サーバー側 itemId (削除用)
-  const mylistItemIdsRef = useRef<Map<string, number>>(new Map());
   // 左ペイン「×」の確認ダイアログ
   const [deleteTarget, setDeleteTarget] = useState<MyList | null>(null);
   const [deletePlaylistTarget, setDeletePlaylistTarget] = useState<Playlist | null>(null);
@@ -271,9 +277,7 @@ export function MyListView(): JSX.Element {
         const mapped = data.items.map((d) => ({ ...d, pubDate: new Date(d.pubDate) }));
         // 同期ONのマイリストは、削除に使う itemId (動画IDとは別) を控えておく。ページ送りでも引き継ぐ
         if (page === 1) mylistItemIdsRef.current = new Map();
-        for (const d of mapped) {
-          if (d.itemId !== undefined) mylistItemIdsRef.current.set(d.videoId, d.itemId);
-        }
+        rememberItemIds(mapped);
         setItems(mapped.map(mylistItemToCard));
         setTotalItems(data.total);
         void checkDownloaded(mapped.map((i) => i.videoId));
@@ -715,7 +719,10 @@ export function MyListView(): JSX.Element {
   const handleRemoveFromOwnMylist = async (videoId: string): Promise<void> => {
     if (selected?.kind !== 'mylist' || !isOwnMylist(selected.mylist)) return;
     const itemId = mylistItemIdsRef.current.get(videoId);
-    if (itemId === undefined) return;
+    if (itemId === undefined) {
+      showToast('マイリストから削除できませんでした。一覧を開き直してからお試しください');
+      return;
+    }
     try {
       await window.nndd.invoke(IpcChannel.MYLIST_SERVER_REMOVE_ITEM, {
         url: selected.mylist.myListUrl,
@@ -723,6 +730,7 @@ export function MyListView(): JSX.Element {
       });
       mylistItemIdsRef.current.delete(videoId);
       setItems((prev) => prev.filter((it) => it.videoId !== videoId));
+      setAllItems((prev) => prev && prev.filter((it) => it.videoId !== videoId));
       setTotalItems((n) => Math.max(0, n - 1));
     } catch (e) {
       showToast(`マイリストから削除できませんでした: ${toUserFriendlyErrorMessage(e)}`);
@@ -732,7 +740,10 @@ export function MyListView(): JSX.Element {
   const handleRemoveFromWatchLater = async (videoId: string): Promise<void> => {
     if (selected?.kind !== 'watchLater') return;
     const itemId = watchLaterItemIdsRef.current.get(videoId);
-    if (itemId === undefined) return;
+    if (itemId === undefined) {
+      showToast('あとで見るから削除できませんでした。一覧を開き直してからお試しください');
+      return;
+    }
     try {
       await window.nndd.invoke(IpcChannel.WATCH_LATER_REMOVE, { itemIds: [itemId] });
       watchLaterItemIdsRef.current.delete(videoId);
