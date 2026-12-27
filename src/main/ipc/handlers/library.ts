@@ -604,7 +604,8 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     const fsmod = await import('node:fs');
     if (!isInsideDir(library.videoDir, src) || !isInsideDir(library.videoDir, dest)) throw new Error('ライブラリの外のフォルダは移動できません');
     if (!fsmod.existsSync(src)) throw new Error('フォルダが見つかりません');
-    if (path.relative(path.resolve(src), path.resolve(dest)) === '') return dest;
+    // path.relative は Windows で大文字小文字を区別しないので、大文字小文字だけの変更を見落とさないよう文字列で比べる
+    if (path.resolve(src) === path.resolve(dest)) return dest;
     if (isInsideDir(src, dest)) throw new Error('フォルダを自分の中には移動できません');
     // 大文字小文字だけの変更は、大文字小文字を区別しない FS では dest が src 自身を指す。実体が同じかで見分ける
     // (区別する FS で別の同名フォルダがあるときは衝突として弾く)
