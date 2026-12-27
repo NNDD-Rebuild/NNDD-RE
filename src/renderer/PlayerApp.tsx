@@ -263,6 +263,8 @@ export default function PlayerApp(): JSX.Element {
    * 遅れて届いた前の動画の結果で上書きしないよう、待ったあとに番号が変わっていないか確かめる
    */
   const initSeqRef = useRef(0);
+  /** 今 video 要素に載せている映像を読み込んだときの initSeqRef。違えば、別の動画への切り替え中 */
+  const srcInitSeqRef = useRef(0);
 
   /** 映像の URL を差し替える。videoId はその URL の動画。keep を指定すると、再生中の動画の位置・速度・一時停止を引き継ぐ */
   const showSource = (url: string, hls: boolean, videoId: string, keep = false): void => {
@@ -274,6 +276,7 @@ export default function PlayerApp(): JSX.Element {
       keepPlaybackRef.current = { rate: el.playbackRate, paused: el.paused && !el.ended };
     }
     srcOwnerRef.current = { src: url, videoId };
+    srcInitSeqRef.current = initSeqRef.current;
     setSrc(url);
     setIsHls(hls);
     setSrcSeq((n) => n + 1);
@@ -420,6 +423,8 @@ export default function PlayerApp(): JSX.Element {
 
   /** 再生が終わったとき: リピートONなら同じ動画を最初から、OFFなら連続再生の次へ */
   const handleEnded = (): void => {
+    // 別の動画を読み込んでいる間に前の動画が終わった。ここで進むと、選んだ動画が飛ばされる
+    if (srcInitSeqRef.current !== initSeqRef.current) return;
     consecutiveSkipRef.current = 0;
     const v = videoElementRef.current;
     if (repeatRef.current && v) {

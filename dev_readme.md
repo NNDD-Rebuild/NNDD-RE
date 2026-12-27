@@ -174,6 +174,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 
 ### プレイヤー・カスタムプロトコル
 
+- **`openPlayer` (`ipc/handlers/video.ts`)**: 旧形式の変換・コピーを待つ間に別の動画が開かれたら、前の要求を捨てる。手動で選んだ動画の準備中は、連続再生 (`autoNext`) の要求を無視する
 - **`PlayerManager`**: 動画プレイヤー BrowserWindow の生成・管理（既存ウィンドウがあれば再利用して新しい動画パラメータを送る。`hideWatchHistory` が切り替わったときだけ作り直す）
 - **`LocalVideoProtocol`**: `nndd-re-local://` の Electron カスタムプロトコルハンドラ (`protocol.handle()`、ローカルファイル再生)。`registerScheme()` で権限を宣言する。`standard` を外すと、このスキームの動画を開いた画面のプロセスが落ちる (Electron 43 で確認)。統計の SDK も同じ API を呼び、後の呼び出しだけが有効になるため、`initTelemetry()` より後に呼ぶ。実装されているカスタムプロトコルはこれのみ
 - **`StreamServer`**: 通常の Node `http` サーバー (`/hls/proxy` 等)。HLSプロキシ再生 (`streamingMode: 'hls'`) 用

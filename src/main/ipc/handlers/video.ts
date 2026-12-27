@@ -39,6 +39,10 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
 
   // VIDEO_OPEN_PLAYER 時点でプリフェッチした WatchInfo を一時保持するキャッシュ
   const watchInfoPrefetchCache = new Map<string, Promise<WatchPageInfo>>();
+  /** openPlayer を呼ぶたびに増える番号。ファイルの準備を待つ間に別の動画が開かれたら、前の要求を捨てる */
+  let openSeq = 0;
+  /** 手動で選んだ動画の準備中なら、その番号 */
+  let manualOpening: number | null = null;
 
   // --- 動画 ---
   ipcMain.handle(IpcChannel.VIDEO_GET_WATCH_INFO, async (_e, videoId: string, forceAllowHistory?: boolean) => {
@@ -77,7 +81,20 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
     }
   }
 
-  async function openPlayer(rawParams: OpenPlayerParams): Promise<void> {
+  async function openPlayer(params: OpenPlayerParams): Promise<void> {
+    // 選んだ動画の準備中に前の動画が終わっても、連続再生で次へ進めない (選んだ動画が飛ばされる)
+    if (params.autoNext && manualOpening !== null) return;
+    const seq = ++openSeq;
+    manualOpening = params.autoNext ? null : seq;
+    try {
+      await openPlayerNow(params, () => seq === openSeq);
+    } finally {
+      if (manualOpening === seq) manualOpening = null;
+    }
+  }
+
+  /** @param isLatest これより後に別の動画が開かれていなければ true */
+  async function openPlayerNow(rawParams: OpenPlayerParams, isLatest: () => boolean): Promise<void> {
     // 「コメントのみ」登録の uri (コメントXML) は再生できないので、ストリーミング再生に回す
     const params = rawParams.localPath && isCommentOnlyUri(rawParams.localPath)
       ? { ...rawParams, localPath: undefined, localFiles: undefined, folderPlaylist: undefined }
@@ -106,11 +123,13 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
         const fsmod = await import('node:fs');
         if (fsmod.existsSync(video.uri)) {
           log.verbose('VIDEO_OPEN_PLAYER: found in library, using local file', video.uri);
+          const localPath = await ensurePlayableLocalPath(video.uri);
+          if (!isLatest()) return;
           PlayerManager.get().open({
             // 付帯ファイル (コメントXML等) は元ファイルの隣にあるため、
             // トランスコード後のキャッシュパスではなく元パスから解決する。
             localFiles: PlayerManager.get().resolveLocalFiles(video.uri),
-            localPath: await ensurePlayableLocalPath(video.uri),
+            localPath,
             originalPath: video.uri,
             videoId: params.videoId,
             searchPlaylist: params.searchPlaylist,
@@ -146,6 +165,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
     const resolvedLocalPath = params.localPath
       ? await ensurePlayableLocalPath(params.localPath)
       : params.localPath;
+    if (!isLatest()) return;
     track('video_play', { origin: params.localPath ? 'local' : 'stream' });
     PlayerManager.get().open({
       ...params,
