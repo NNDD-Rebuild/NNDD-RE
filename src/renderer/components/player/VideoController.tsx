@@ -422,7 +422,8 @@ export function VideoController({
 
   return (
     <div
-      className="flex items-center gap-2 px-2 py-1 bg-nndd-panel border-t border-nndd-border text-xs select-none"
+      // 幅が足りないときは折り返す (はみ出すと、サイドパネルに重なったり画面の外へ出たりする)
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1 bg-nndd-panel border-t border-nndd-border text-xs select-none"
       style={{ zoom: zoomFactor }}
     >
       {/* プレビュー描画用の非表示video (常時マウント、画面には出さずcanvasへ描画するだけ) */}
@@ -440,7 +441,7 @@ export function VideoController({
       {showBar ? (
         <div
           ref={seekBarRef}
-          className="flex-1 relative h-5 cursor-pointer flex items-center group"
+          className="flex-1 min-w-[4rem] relative h-5 cursor-pointer flex items-center group"
           onPointerDown={(e) => {
             seekingRef.current = true;
             (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
@@ -520,7 +521,7 @@ export function VideoController({
         <div className="flex-1" />
       ) : (
         /* ストリーミング中: durationが不定のため進捗バーで代替 */
-        <div className="flex-1 h-2 bg-nndd-border rounded overflow-hidden">
+        <div className="flex-1 min-w-[4rem] h-2 bg-nndd-border rounded overflow-hidden">
           <div
             className="h-full bg-blue-500 transition-all duration-300"
             style={{ width: `${Math.min(99, (currentTime / 300) * 100)}%` }}
@@ -530,7 +531,7 @@ export function VideoController({
 
       {live ? (
         <>
-          <span className="font-mono">
+          <span className="font-mono whitespace-nowrap">
             {(() => {
               const edge = live.getLiveSyncPosition?.() ?? seekEnd;
               return edge - currentTime > 5 ? `-${fmt(edge - currentTime)}` : 'LIVE';
@@ -544,7 +545,7 @@ export function VideoController({
           </Btn>
         </>
       ) : (
-        <span className="font-mono">
+        <span className="font-mono whitespace-nowrap">
           {fmt(currentTime)} / {isFinite(duration) && duration > 0 ? fmt(duration) : '...'}
         </span>
       )}
@@ -694,7 +695,7 @@ function Btn(props: React.ButtonHTMLAttributes<HTMLButtonElement>): JSX.Element 
     <button
       {...props}
       className={[
-        'px-2 py-0.5 bg-nndd-border hover:bg-nndd-accent rounded',
+        'px-2 py-0.5 bg-nndd-border hover:bg-nndd-accent rounded whitespace-nowrap',
         props.className ?? ''
       ].join(' ')}
     />

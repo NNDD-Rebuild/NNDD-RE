@@ -880,7 +880,7 @@ export default function LivePlayerApp(): JSX.Element {
             extraButtons={
               <button
                 onClick={() => setCommentDisplay((d) => (d === 'window' ? 'side' : 'window'))}
-                className="px-2 py-0.5 bg-nndd-border hover:bg-nndd-accent rounded"
+                className="px-2 py-0.5 bg-nndd-border hover:bg-nndd-accent rounded whitespace-nowrap"
                 title="コメントリストの表示方式 (タブ表示 / 浮動ウィンドウ) を切り替え"
               >
                 {commentDisplay === 'window' ? '💬 浮動' : '💬 タブ'}

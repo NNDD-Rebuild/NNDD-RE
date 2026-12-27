@@ -1119,7 +1119,7 @@ export default function PlayerApp(): JSX.Element {
       <div
         ref={containerRef}
         className={[
-          'flex-1 flex flex-col min-h-0 relative group',
+          'flex-1 flex flex-col min-w-0 min-h-0 relative group',
           isFullscreen && !showControls ? 'cursor-none' : ''
         ].join(' ')}
       >

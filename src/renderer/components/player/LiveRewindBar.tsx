@@ -37,7 +37,7 @@ export function LiveRewindBar({ beginMs, getPlayingMs, onSeekTo }: Props): JSX.E
   return (
     <div
       ref={barRef}
-      className="flex-1 relative h-5 cursor-pointer flex items-center group"
+      className="flex-1 min-w-[4rem] relative h-5 cursor-pointer flex items-center group"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         setDragPct(pctAt(e));
