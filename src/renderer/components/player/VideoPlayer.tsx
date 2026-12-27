@@ -36,7 +36,7 @@ interface Props {
   /** 流れているコメントの上で右クリックされたとき (座標は clientX/Y) */
   onCommentContextMenu?: (comment: NNDDREComment, x: number, y: number) => void;
   /** 同じ動画のまま src を差し替えるとき (画質の変更など) に引き継ぐ再生の状態。別の動画なら null */
-  keepPlaybackRef?: React.RefObject<PlaybackState | null>;
+  keepPlaybackRef?: React.MutableRefObject<PlaybackState | null>;
   /** 自分のユーザーID。自分の (非184の) コメントを黄色い枠で囲む */
   myUserId?: string;
 }
@@ -362,6 +362,17 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           return h;
         };
 
+        /** 同じ URL で作り直す。読み込めずに呼び出し元が URL を取り直すときも、この位置と状態から続ける */
+        const rebuildHls = (at: number): void => {
+          const state = { rate: video.playbackRate, paused: video.paused };
+          if (pendingSeekRef) pendingSeekRef.current = at;
+          if (keepPlaybackRef) keepPlaybackRef.current = state;
+          manifestReady = false;
+          keepPlayback(state);
+          hls.destroy();
+          hls = buildHls(at);
+        };
+
         /**
          * 復号などのエラーは、同じ URL で作り直して同じ位置から再開する (続けて起きたら諦める)。
          * 通信エラーは hls.js が再試行を使い切った後なので、URL の取り直しを呼び出し元に任せる
@@ -376,10 +387,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
             // hls.js のイベント処理の途中で破棄しないよう、抜けてから作り直す
             setTimeout(() => {
               if (cancelled) return;
-              manifestReady = false;
-              keepPlayback({ rate: video.playbackRate, paused: video.paused });
-              hls.destroy();
-              hls = buildHls(at);
+              rebuildHls(at);
               recovering = false;
             }, 0);
             return;
@@ -401,10 +409,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           if (!manifestReady || rebuilding || cancelled) return;
           if (video.currentTime >= 1) return;
           rebuilding = true;
-          manifestReady = false;
-          keepPlayback({ rate: video.playbackRate, paused: video.paused });
-          hls.destroy();
-          hls = buildHls(0);
+          rebuildHls(0);
           rebuilding = false;
         };
         video.addEventListener('seeking', onSeekingRebuild);

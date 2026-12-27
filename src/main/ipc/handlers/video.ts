@@ -2,7 +2,7 @@ import { isCommentOnlyUri } from '@shared/utils/commentOnly';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ipcMain } from 'electron';
-import type { Session } from 'electron';
+import type { Session, WebContents } from 'electron';
 import { IpcChannel } from '@shared/types';
 import type { WatchPageInfo } from '@shared/types';
 import { NICO_COOKIE_DOMAIN, NicoApi } from '@shared/constants';
@@ -46,6 +46,8 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
   let openSeq = 0;
   /** 手動で選んだ動画の準備中なら、その番号 */
   let manualOpening: number | null = null;
+  /** ウィンドウごとの、映像 URL の要求の番号 (先読みを除く) */
+  const streamSeqs = new WeakMap<WebContents, number>();
 
   // --- 動画 ---
   ipcMain.handle(IpcChannel.VIDEO_GET_WATCH_INFO, async (_e, videoId: string, forceAllowHistory?: boolean) => {
@@ -219,6 +221,8 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
   //   'niconico': 公式プレイヤー webview 埋め込み
   ipcMain.handle(IpcChannel.VIDEO_GET_STREAM_URL, async (_e, videoId: string, watchInfo?: WatchPageInfo, audioOnly?: boolean, videoQualityId?: string, preload?: boolean) => {
     const mode = getConfigStore().get('player').streamingMode ?? 'native';
+    const streamSeq = (streamSeqs.get(_e.sender) ?? 0) + (preload ? 0 : 1);
+    streamSeqs.set(_e.sender, streamSeq);
 
     // --- niconico モード ---
     if (mode === 'niconico') {
@@ -234,14 +238,19 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
     }
 
     // 履歴非表示中に「履歴を残して再生する」を選んだ動画は、ログイン扱い (guestFetched=false) で取得されている。
-    // 映像の取得も同じ扱いに揃える (食い違うと CDN に断られる)
+    // 映像の取得も同じ扱いに揃える (食い違うと CDN に断られる)。再生中に設定をオフにしても、ゲストで取得した動画はゲスト扱いのまま続ける
     const hide = watchInfo
-      ? (getConfigStore().get('hideWatchHistory') ?? false) && watchInfo.guestFetched
+      ? watchInfo.guestFetched && ((getConfigStore().get('hideWatchHistory') ?? false) || isHideHistory(_e.sender))
       : isHideHistory(_e.sender);
     // Cookie の扱いはウィンドウ単位なので、先読みで切り替えると再生中の動画が止まる。違うときは先読みしない
     if (preload && hide !== isHideHistory(_e.sender)) {
       return { contentUrl: null, isDMS: false, error: 'Cookie の扱いが違うため、先読みしません' };
     }
+
+    /** Cookie の扱いを、この動画に合わせる。待っている間に別の要求が来ていたら、そちらの扱いを上書きしない */
+    const applyHideHistory = (): void => {
+      if (!preload && streamSeqs.get(_e.sender) === streamSeq) updateHideHistory(_e.sender, hide);
+    };
 
     // --- native モード: hls.js でニコニコCDNに直接アクセス ---
     if (mode === 'native') {
@@ -251,7 +260,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
       } catch (e) {
         return { contentUrl: null, isDMS: false, error: e instanceof Error ? e.message : String(e) };
       }
-      updateHideHistory(_e.sender, hide);
+      applyHideHistory();
       if (session.domandBidCookie) {
         await injectDomandBidCookie(_e.sender.session, session.domandBidCookie);
       }
@@ -267,7 +276,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
       } catch (e) {
         return { contentUrl: null, isDMS: false, error: e instanceof Error ? e.message : String(e) };
       }
-      updateHideHistory(_e.sender, hide);
+      applyHideHistory();
       if (session.domandBidCookie) {
         await injectDomandBidCookie(_e.sender.session, session.domandBidCookie);
       }
