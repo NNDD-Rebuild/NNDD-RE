@@ -450,12 +450,14 @@ export default function PlayerApp(): JSX.Element {
     }
 
     const seq = initSeqRef.current;
+    // 読み込めずに終わったときは再生位置が 0 なので、続きから再生するはずだった位置を引き継ぐ
+    const resumeSec = videoElementRef.current?.currentTime || pendingSeekRef.current;
     setSrc('');
     setIsHls(false);
     await window.nndd.invoke(window.nndd.channels.VIDEO_DELETE_CACHE, vid);
     if (seq !== initSeqRef.current) return;
     try {
-      await initStreaming(vid, audioOnlyRef.current);
+      await initStreaming(vid, audioOnlyRef.current, resumeSec);
     } catch (e) {
       if (seq !== initSeqRef.current) return;
       giveUpPlayback(vid, toUserFriendlyErrorMessage(e));
