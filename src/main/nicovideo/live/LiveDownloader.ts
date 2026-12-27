@@ -55,8 +55,6 @@ const START_WAIT_OUTAGE_MS = 30 * 60_000;
 /** 録画の接続を始めるときの、通信エラーでのやり直し回数と間隔 */
 const RECORD_CONNECT_RETRIES = 10;
 const RECORD_CONNECT_RETRY_MS = 5000;
-/** 録画中に視聴セッションが切れたときの再接続の回数 (間隔は最大30秒なので、約30分間) */
-const RECORD_MAX_RECONNECTS = 65;
 /** CDN からの取得の制限時間。通信が切れたときに応答待ちのまま止まらないようにする */
 const PLAYLIST_TIMEOUT_MS = 15_000;
 const SEGMENT_TIMEOUT_MS = 60_000;
@@ -314,8 +312,7 @@ export class LiveDownloader {
               fetchAllComments: true,
               // 最初から録画するときは、開始以降のコメントが全部要る
               archiveMaxMessages: opts.fromStart ? undefined : RECORD_ARCHIVE_MAX_MESSAGES,
-              startWithChasePlay: opts.fromStart,
-              maxReconnects: RECORD_MAX_RECONNECTS
+              startWithChasePlay: opts.fromStart
             }
           : { account, fetchAllComments: true }
       );

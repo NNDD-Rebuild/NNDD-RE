@@ -19,20 +19,23 @@ export function OperatorCommentBanner({ notice }: { notice: LiveNotice }): JSX.E
 
 /**
  * 接続状態のメッセージ (エラー・終了・接続待ち)。
- * タイムシフトの視聴開始が必要な番組では、予約して視聴開始するボタンを出す
+ * タイムシフトの視聴開始が必要な番組では、予約して視聴開始するボタンを、視聴の途中で接続が切れたときは、接続し直すボタンを出す
  */
 export function LiveStatusOverlay({
   state,
   stateMessage,
   activationRequired,
   activating,
-  onActivate
+  onActivate,
+  onReconnect
 }: {
   state: LiveConnectionState;
   stateMessage: string;
   activationRequired: boolean;
   activating: boolean;
   onActivate: () => void;
+  /** 接続し直すボタンを出さないときは undefined */
+  onReconnect?: () => void;
 }): JSX.Element {
   return (
     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -52,7 +55,18 @@ export function LiveStatusOverlay({
             </button>
           </>
         )}
+        {onReconnect && <ReconnectButton onClick={onReconnect} />}
       </div>
+    </div>
+  );
+}
+
+function ReconnectButton({ onClick }: { onClick: () => void }): JSX.Element {
+  return (
+    <div>
+      <button onClick={onClick} className="mt-3 px-3 py-1 rounded bg-nndd-accent text-white hover:opacity-80">
+        接続し直す
+      </button>
     </div>
   );
 }
@@ -63,11 +77,7 @@ export function StreamErrorOverlay({ error, onRetry }: { error: LiveStreamError;
     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
       <div className="bg-black/70 text-white px-4 py-3 rounded text-sm text-center max-w-md pointer-events-auto">
         <div>{error.message}</div>
-        {error.failed && (
-          <button onClick={onRetry} className="mt-3 px-3 py-1 rounded bg-nndd-accent text-white hover:opacity-80">
-            接続し直す
-          </button>
-        )}
+        {error.failed && <ReconnectButton onClick={onRetry} />}
       </div>
     </div>
   );

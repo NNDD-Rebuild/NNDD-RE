@@ -70,7 +70,8 @@ interface WsMessage {
   data?: any;
 }
 
-const MAX_RECONNECTS = 5;
+/** 切断時に再接続を試みる回数。間隔は 2 秒ずつ延びて 30 秒までなので、30 分ほど続ける (コメントの受信と同じくらい) */
+const MAX_RECONNECTS = 65;
 /** 再接続の間隔の上限 */
 const RECONNECT_MAX_DELAY_MS = 30_000;
 /**
@@ -209,8 +210,6 @@ export class LiveSession {
       archiveMaxMessages?: number;
       /** 追っかけ再生 (放送開始から巻き戻せる HLS) で始める。使えない会員・番組では通常の視聴で始まる (stream の chasePlay で分かる) */
       startWithChasePlay?: boolean;
-      /** 切断時に再接続を試みる回数 (録画用に増やす)。未指定は MAX_RECONNECTS */
-      maxReconnects?: number;
       /** 番組IDが分かり、視聴を始める直前に呼ぶ。例外を投げると視聴を始めない */
       beforeConnect?: (programId: string) => void;
       /** 視聴に使うアカウント。未指定は今のアカウント */
@@ -430,7 +429,7 @@ export class LiveSession {
 
   /** 切断時: watchページから新しいトークン付きURLを取り直して再接続する */
   private async reconnect(): Promise<void> {
-    if (this.reconnects >= (this.options.maxReconnects ?? MAX_RECONNECTS)) {
+    if (this.reconnects >= MAX_RECONNECTS) {
       this.stopMessageClients();
       this.emit({ type: 'state', state: 'error', message: 'サーバーとの接続が切れました。' });
       return;
