@@ -78,7 +78,10 @@ export function useLiveCommentFeed({
   const appliedArchiveCountRef = useRef(0);
 
   const handleLiveComments = useCallback(
-    (comments: NNDDREComment[]): void => {
+    (received: NNDDREComment[]): void => {
+      // 「接続し直す」のあとは直近の分がもう一度届くので、受信済みのものを除く
+      const comments = received.filter((c) => !liveKeysRef.current.has(commentKey(c)));
+      if (comments.length === 0) return;
       // コメントサーバーからの到着は投稿時刻より遅れるため、そのまま渡すと
       // 「既に流れ始めていたはずの位置」= 画面の途中から出現する。
       // 既に出現済みのはずのものは、出現時刻 (vpos - 1秒) が今になるよう寄せて右端から流す
