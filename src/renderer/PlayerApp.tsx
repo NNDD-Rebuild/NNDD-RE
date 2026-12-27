@@ -265,8 +265,8 @@ export default function PlayerApp(): JSX.Element {
   /** 映像の URL を差し替える。videoId はその URL の動画。keep を指定すると、再生中の動画の位置・速度・一時停止を引き継ぐ */
   const showSource = (url: string, hls: boolean, videoId: string, keep = false): void => {
     const el = videoElementRef.current;
-    keepPlaybackRef.current = null;
-    // まだ読み込めていないときは、開始位置の指定 (続きから再生など) をそのまま使う
+    if (!keep) keepPlaybackRef.current = null;
+    // まだ読み込めていないときは、開始位置の指定 (続きから再生など) と、前回引き継いだ速度・一時停止をそのまま使う
     if (keep && el && el.readyState > 0) {
       pendingSeekRef.current = el.currentTime;
       keepPlaybackRef.current = { rate: el.playbackRate, paused: el.paused && !el.ended };
