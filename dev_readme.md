@@ -191,7 +191,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 
 ### GitHub同期バックアップ (`src/main/githubSync/`)
 
-- **`BackupManager`**: GitHub Gist を使った設定・データのバックアップ/同期。対象は「アプリ設定・NGリスト・マイリスト・スケジュール・保存検索・プレイリスト・視聴履歴」の7項目で、`SyncProfile.dataScope` ごとにON/OFF選択可能。`auth.*`/`developer.*`/`githubSync.*`（機微情報）や `libraryRoot` 等の端末固有パス、`ui.window`（モニタ構成依存）は `SYNCABLE_CONFIG_KEYS` ホワイトリストで除外。`httpServer` のうち公開範囲に関わる項目 (`bindMode` / `allowExternal` / `allowedHosts` / `shareAccountCookies`) も書き出さず、復元時は端末の値を保つ
+- **`BackupManager`**: GitHub Gist を使った設定・データのバックアップ/同期。対象は「アプリ設定・NGリスト・マイリスト・スケジュール・保存検索・プレイリスト・視聴履歴」の7項目で、`SyncProfile.dataScope` ごとにON/OFF選択可能。`auth.*`/`developer.*`/`githubSync.*`（機微情報）や `libraryRoot` 等の端末固有パス、`ui.window`（モニタ構成依存）は `SYNCABLE_CONFIG_KEYS` ホワイトリストで除外。画像の URL は `toPortableImageUrl` でネット上のものだけにし、動画IDの無いローカルファイルの履歴 (`videoId` がファイルのパス) は含めない。`httpServer` のうち公開範囲に関わる項目 (`bindMode` / `allowExternal` / `allowedHosts` / `shareAccountCookies`) も書き出さず、復元時は端末の値を保つ
 - 認証は GitHub Device Flow（`GitHubLoginArea.tsx` がログインUI、`DeviceFlowModal.tsx` がユーザーコード表示・認証待ちUI、進捗は `GITHUB_DEVICE_FLOW_EVENT` で Main→Renderer 通知）
 - 複数の「同期プロファイル」（`ProfileList.tsx`、`ProfileEditor.tsx`）を作成でき、プロファイルごとに1つのGistと紐付け・アクティブ切替が可能。既存Gistへの再連携もサポート
 - アップロードは手動または起動時・終了時の自動実行（内容ハッシュ比較で無変更時はスキップ）。ダウンロードは常に手動（ローカルデータを対象スコープについて全置換する破壊的操作のため、UI側で確認ダイアログを出す）

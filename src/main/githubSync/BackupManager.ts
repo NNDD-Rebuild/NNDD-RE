@@ -1,4 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
+import path from 'node:path';
 import { app } from 'electron';
 import { GitHubApi } from '@shared/constants';
 import type { BackupAccountData, BackupPayload, BackupResult, DataScope, GistRevision, GistSummary, SyncProfile } from '@shared/types';
@@ -8,7 +9,7 @@ import { fillConfigDefaults, getConfigStore, type NnddConfig } from '../config/C
 import { applyConfigToMain } from '../config/applyConfig';
 import { GitHubAuthManager } from '../github/GitHubAuthManager';
 import { GistClient } from '../github/GistClient';
-import { toStorableImageUrl } from '../util/imageOrigin';
+import { toPortableImageUrl } from '../util/imageOrigin';
 import { createLogger } from '../util/Logger';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
 
@@ -229,10 +230,14 @@ export class BackupManager {
     }
 
     if (scope.history) {
-      payload.history = this.library.historyDao.listAll().map((h) => ({
+      // 動画IDの無いローカルファイルの履歴は、videoId がファイルのパスになっている。別の PC では使えず、ユーザー名も含むので送らない
+      const portable = this.library.historyDao
+        .listAll()
+        .filter((h) => !path.win32.isAbsolute(h.videoId) && !path.posix.isAbsolute(h.videoId));
+      payload.history = portable.map((h) => ({
         videoId: h.videoId,
         title: h.title,
-        thumbnailUrl: toStorableImageUrl(h.thumbnailUrl),
+        thumbnailUrl: toPortableImageUrl(h.thumbnailUrl),
         watchedAt: h.watchedAt.toISOString(),
         isLocal: h.isLocal,
         watchSeconds: h.watchSeconds
@@ -277,7 +282,7 @@ export class BackupManager {
         items: this.library.playlistDao.getItems(p.id).map((it) => ({
           videoId: it.videoId,
           title: it.title,
-          thumbnailUrl: toStorableImageUrl(it.thumbnailUrl),
+          thumbnailUrl: toPortableImageUrl(it.thumbnailUrl),
           lengthSec: it.lengthSec
         }))
       }));
