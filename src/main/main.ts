@@ -466,39 +466,40 @@ app.on('before-quit', (event) => {
     if (quitCleanupStarted) return; // 保存を待っている間に「すぐに終了」が選ばれた
     quitCleanupStarted = true;
 
-    try {
-      saveTelemetryQueue();
-      stopStreamServer();
-      PlayerManager.get().closeAll();
-      // 内蔵HTTPサーバーと Tailscale への公開 (serve の設定・サイドカー) を止める。応答しなくても終了を妨げない
-      await Promise.race([shutdownHttpServer().catch(() => {}), new Promise<void>((r) => setTimeout(r, 5000))]);
-      // ストリーミングキャッシュ (userData/cache/movie) は次回シーク再生のため保持する
-      if (trayManager) {
-        trayManager.destroy();
-        trayManager = null;
+    /** 1 つ失敗しても、残りの処理 (データベースを閉じるなど) は続ける */
+    const step = async (name: string, fn: () => unknown): Promise<void> => {
+      try {
+        await fn();
+      } catch (e) {
+        log.error(`quit cleanup failed (${name}):`, e);
       }
-
-      // 終了時自動アップロード: library.close() より前に実行。前回アップロード時から
-      // 変更がなければ内部でスキップされる (無駄なアップロードの積み重ねを防ぐ)。
-      // ネットワーク遅延で終了処理がハングしないよう、最大8秒でタイムアウトして先へ進む。
-      if (backupManager) {
-        await Promise.race([
-          backupManager.autoUploadActiveProfile(),
-          new Promise<void>((resolve) => setTimeout(resolve, 8000))
-        ]);
-        backupManager = null;
-      }
-
-      if (library) {
-        library.close();
-        library = null;
-      }
-
-      // 終了処理の待ち時間中に増えた分も残す (送れなかった操作イベントは次回起動時に送る)
-      saveTelemetryQueue();
-    } catch (e) {
-      log.error('quit cleanup failed:', e);
-    }
+    };
+    await step('telemetry', saveTelemetryQueue);
+    await step('stream server', stopStreamServer);
+    await step('players', () => PlayerManager.get().closeAll());
+    // 内蔵HTTPサーバーと Tailscale への公開 (serve の設定・サイドカー) を止める。応答しなくても終了を妨げない
+    await step('http server', () => Promise.race([shutdownHttpServer(), new Promise<void>((r) => setTimeout(r, 5000))]));
+    // ストリーミングキャッシュ (userData/cache/movie) は次回シーク再生のため保持する
+    await step('tray', () => {
+      trayManager?.destroy();
+      trayManager = null;
+    });
+    // 終了時自動アップロード: library.close() より前に実行。前回アップロード時から
+    // 変更がなければ内部でスキップされる (無駄なアップロードの積み重ねを防ぐ)。
+    // ネットワーク遅延で終了処理がハングしないよう、最大8秒でタイムアウトして先へ進む。
+    await step('auto upload', () =>
+      Promise.race([
+        backupManager?.autoUploadActiveProfile(),
+        new Promise<void>((resolve) => setTimeout(resolve, 8000))
+      ])
+    );
+    backupManager = null;
+    await step('library', () => {
+      library?.close();
+      library = null;
+    });
+    // 終了処理の待ち時間中に増えた分も残す (送れなかった操作イベントは次回起動時に送る)
+    await step('telemetry', saveTelemetryQueue);
     quitCleanupDone = true;
     // ダウンロード済みの更新は、終了処理がすべて終わってから適用する
     try {
