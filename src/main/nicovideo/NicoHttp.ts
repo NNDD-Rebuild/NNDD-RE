@@ -62,8 +62,11 @@ async function buildApiError(url: string, res: Response, method = 'GET'): Promis
 
 /** 応答が止まった API で、画面や定期処理が待ち続けないようにする既定のタイムアウト */
 const DEFAULT_TIMEOUT_MS = 30_000;
-/** 動画セグメント・画像などの既定。遅い回線で大きなファイルを受信中に打ち切らないよう長めにする */
-const BINARY_TIMEOUT_MS = 120_000;
+/**
+ * 動画セグメント・画像などの既定。データがこの時間届かなければ打ち切る。
+ * 遅い回線で大きなファイルを受信しているときに打ち切らないよう、全体の時間では制限しない
+ */
+const BINARY_IDLE_TIMEOUT_MS = 60_000;
 
 export interface NicoHttpOptions extends Omit<RequestInit, 'headers'> {
   headers?: Record<string, string>;
@@ -73,7 +76,7 @@ export interface NicoHttpOptions extends Omit<RequestInit, 'headers'> {
   noCookie?: boolean;
   /** 自動的にレスポンスのSet-Cookieを取り込まない場合 true */
   noCookieReceive?: boolean;
-  /** 本文の受信が終わるまでのタイムアウト (ms)。既定は DEFAULT_TIMEOUT_MS。0 で無し (signal で管理する場合) */
+  /** 本文の受信が終わるまでのタイムアウト (ms)。既定は DEFAULT_TIMEOUT_MS (getBinary は BINARY_IDLE_TIMEOUT_MS)。0 で無し (signal で管理する場合) */
   timeoutMs?: number;
   /** APIレスポンスをダンプするフォルダパス */
   debugDumpPath?: string;
@@ -261,11 +264,40 @@ export class NicoHttp {
   }
 
   async getBinary(url: string, opts: NicoHttpOptions = {}): Promise<Buffer> {
-    const res = await this.fetch(url, { ...opts, timeoutMs: opts.timeoutMs ?? BINARY_TIMEOUT_MS });
+    if (opts.timeoutMs !== undefined) return this.receiveBinary(url, opts);
+    const idle = new AbortController();
+    const abort = (): void =>
+      idle.abort(new DOMException(`GET ${url}: ${BINARY_IDLE_TIMEOUT_MS / 1000}秒間データが届きませんでした`, 'TimeoutError'));
+    let timer = setTimeout(abort, BINARY_IDLE_TIMEOUT_MS);
+    try {
+      return await this.receiveBinary(
+        url,
+        { ...opts, timeoutMs: 0, signal: opts.signal ? AbortSignal.any([opts.signal, idle.signal]) : idle.signal },
+        () => {
+          clearTimeout(timer);
+          timer = setTimeout(abort, BINARY_IDLE_TIMEOUT_MS);
+        }
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** @param onData データが届くたびに呼ぶ */
+  private async receiveBinary(url: string, opts: NicoHttpOptions, onData?: () => void): Promise<Buffer> {
+    const res = await this.fetch(url, opts);
     if (!res.ok) {
       throw new Error(`GET ${url} failed: HTTP ${res.status}`);
     }
-    const ab = await res.arrayBuffer();
-    return Buffer.from(ab);
+    onData?.();
+    if (!res.body) return Buffer.alloc(0);
+    const chunks: Uint8Array[] = [];
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks);
+      onData?.();
+      chunks.push(value);
+    }
   }
 }
