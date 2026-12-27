@@ -50,6 +50,8 @@ export interface SyncProfile {
   autoUploadEnabled: boolean;
   /** 前回アップロード成功時のペイロードハッシュ (SHA256)。変更検知用、未アップロードなら undefined */
   lastUploadedContentHash?: string;
+  /** 送信中のペイロードハッシュ。応答を受け取れずに終わったとき、届いていたかを次回確かめるために使う */
+  pendingUploadHash?: string;
   /** 最後に同期したときの Gist の版。これと違えば、別の PC が更新している */
   lastSyncedRevision?: string;
   /** 自動アップロードを止めている理由。手動でアップロード・ダウンロードすると消える */

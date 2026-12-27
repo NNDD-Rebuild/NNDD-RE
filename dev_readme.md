@@ -140,7 +140,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - アカウント間の移動・コピーは `LibraryManager.transferAccountData` (DB) と `library.ts` の `ACCOUNT_DATA_TRANSFER` (録画予約は config)。UI は設定 > バックアップ・移行 > アカウントのデータ移動 (`general/AccountDataSection.tsx`)。プレイリストは移動・コピーでニコニコ側との同期を解除する。移動先に同じ URL / 番組 / ID があれば移動先を優先する
 - 録画予約 (`liveRecordReservations`) は各予約に `account` を持つ。`LiveRecordScheduler` は今のアカウントの予約だけ実行する
 - 切り替えで捨てる基準: `LiveFollowNotifier.seen` と `ChannelWatcher.lastSeenVideoId` はアカウントごとに持つ。renderer は `useAppStore` の `accounts.activeId` を依存にして読み込み直す
-- バックアップ (`BackupManager`) は `accounts` (ユーザーID → マイリスト・スケジュール・プレイリスト・コメントNG) を書き出す。形式 1 のアプリでも読めるよう、従来の `myList` / `schedule` / `playlist` に今のアカウント分を重ねて入れる。復元は `accounts` に入っているアカウント分だけを置き換える。同じ ID のスケジュールは実行の記録 (`lastRun`) を引き継ぐ。設定の復元後は、起動時にしか読まない項目を `applyConfigToMain` (`src/main/config/applyConfig.ts`) で反映する (トレイと内蔵HTTPサーバーは再起動後)。プレイリストの同期 (`syncKey` / `serverMylistId`) とアイコンも復元する。視聴履歴は置き換えずに、無いものだけ追加する。自動アップロードは、Gist の最新の版が最後に同期した版 (`lastSyncedRevision`) と違えば止めて `autoUploadBlocked` に理由を残す
+- バックアップ (`BackupManager`) は `accounts` (ユーザーID → マイリスト・スケジュール・プレイリスト・コメントNG) を書き出す。形式 1 のアプリでも読めるよう、従来の `myList` / `schedule` / `playlist` に今のアカウント分を重ねて入れる。復元は `accounts` に入っているアカウント分だけを置き換える。同じ ID のスケジュールは実行の記録 (`lastRun`) を引き継ぐ。設定の復元後は、起動時にしか読まない項目を `applyConfigToMain` (`src/main/config/applyConfig.ts`) で反映する (トレイと内蔵HTTPサーバーは再起動後)。プレイリストの同期 (`syncKey` / `serverMylistId`) とアイコンも復元する。視聴履歴は置き換えずに、無いものだけ追加する。自動アップロードは、Gist の最新の版が最後に同期した版 (`lastSyncedRevision`) と違えば止めて `autoUploadBlocked` に理由を残す。送信中の内容のハッシュは `pendingUploadHash` に残し、応答を受け取れずに終わったときは、次回の自動アップロードの前に Gist の内容と照合して、届いていれば自分の版として記録する (`settlePendingUpload`)
 
 #### DAO
 

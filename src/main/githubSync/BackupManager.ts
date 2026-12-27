@@ -109,6 +109,7 @@ export class BackupManager {
       lastSyncedAt: null,
       lastSyncDirection: null,
       lastUploadedContentHash: undefined,
+      pendingUploadHash: undefined,
       lastSyncedRevision: undefined,
       autoUploadBlocked: undefined
     });
@@ -471,6 +472,7 @@ export class BackupManager {
     const content = JSON.stringify(payload, null, 2);
     const client = new GistClient(token);
 
+    this.updateProfile(profile.id, { pendingUploadHash: hash });
     try {
       const gist = profile.gistId
         ? await client.update(profile.gistId, content)
@@ -480,6 +482,7 @@ export class BackupManager {
         lastSyncedAt: new Date().toISOString(),
         lastSyncDirection: 'upload',
         lastUploadedContentHash: hash,
+        pendingUploadHash: undefined,
         lastSyncedRevision: gist.revision,
         autoUploadBlocked: undefined
       });
@@ -502,11 +505,44 @@ export class BackupManager {
     return this.uploadPayload(token, profile, payload, hash);
   }
 
-  private markDownloaded(profileId: string, revision: string | undefined): void {
-    this.updateProfile(profileId, {
+  /**
+   * 復元したあとに、同期の記録を更新する。
+   * @param isLatest 最新の版を復元したか。過去の版なら Gist と内容が違うので、次の自動アップロードで送られるようにする
+   */
+  private markDownloaded(profile: SyncProfile, revision: string | undefined, isLatest: boolean): void {
+    this.updateProfile(profile.id, {
+      // 復元しただけの内容を「変更あり」とみなして送り返すと、元の PC の自動アップロードが衝突で止まる
+      lastUploadedContentHash: isLatest ? this.computeContentHash(this.buildPayload(profile.dataScope)) : undefined,
+      pendingUploadHash: undefined,
       lastSyncedAt: new Date().toISOString(),
       lastSyncDirection: 'download',
       lastSyncedRevision: revision,
+      autoUploadBlocked: undefined
+    });
+  }
+
+  /**
+   * 前回のアップロードで応答を受け取れていなければ (終了時の時間切れ・通信断)、届いていたかを Gist の内容で確かめて記録に反映する。
+   * 反映しないと、自分が送った版を別の PC が送ったものと取り違える
+   */
+  private async settlePendingUpload(token: string, profile: SyncProfile): Promise<SyncProfile> {
+    if (!profile.gistId || !profile.pendingUploadHash) return profile;
+    const gist = await new GistClient(token).get(profile.gistId);
+    const raw = gist.files[GitHubApi.BACKUP_FILE_NAME]?.content;
+    let arrived = false;
+    try {
+      arrived = !!raw && this.computeContentHash(parseBackupPayload(raw)) === profile.pendingUploadHash;
+    } catch (e) {
+      log.warn('pending upload check: remote content is not readable:', e);
+    }
+    if (!arrived) return this.updateProfile(profile.id, { pendingUploadHash: undefined });
+    log.info(`previous upload had arrived: ${profile.name}`);
+    return this.updateProfile(profile.id, {
+      lastSyncedAt: gist.updatedAt,
+      lastSyncDirection: 'upload',
+      lastUploadedContentHash: profile.pendingUploadHash,
+      lastSyncedRevision: gist.revision,
+      pendingUploadHash: undefined,
       autoUploadBlocked: undefined
     });
   }
@@ -542,7 +578,7 @@ export class BackupManager {
       if (!raw) return { ok: false, error: 'Gist内にバックアップファイルが見つかりません' };
       const payload = parseBackupPayload(raw);
       const applied = this.applyPayload(payload, profile.dataScope);
-      this.markDownloaded(profileId, gist.revision);
+      this.markDownloaded(profile, gist.revision, true);
       return { ok: true, applied };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -571,12 +607,13 @@ export class BackupManager {
         log.info('auto upload skipped: no active profile');
         return;
       }
-      const profile = cfg.profiles.find((p) => p.id === cfg.activeProfileId);
-      if (!profile || profile.autoUploadEnabled !== true) {
+      const active = cfg.profiles.find((p) => p.id === cfg.activeProfileId);
+      if (!active || active.autoUploadEnabled !== true) {
         log.info('auto upload skipped: disabled for active profile');
         return;
       }
 
+      const profile = await this.settlePendingUpload(token, active);
       const payload = this.buildPayload(profile.dataScope);
       const hash = this.computeContentHash(payload);
       if (profile.gistId && profile.lastUploadedContentHash === hash) {
@@ -643,7 +680,7 @@ export class BackupManager {
       if (!raw) return { ok: false, error: '指定バージョンにバックアップファイルが見つかりません' };
       const payload = parseBackupPayload(raw);
       const applied = this.applyPayload(payload, profile.dataScope);
-      this.markDownloaded(profileId, latest.revision);
+      this.markDownloaded(profile, latest.revision, sha === latest.revision);
       return { ok: true, applied };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
