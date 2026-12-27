@@ -10,18 +10,8 @@ import { pipeline } from 'node:stream/promises';
  */
 export async function concatBinary(files: string[], output: string): Promise<void> {
   await fs.promises.mkdir(path.dirname(output), { recursive: true });
-  const out = fs.createWriteStream(output);
-  try {
-    for (const f of files) {
-      // end: false で出力を開いたまま、ファイルを順に流し込む
-      await pipeline(fs.createReadStream(f), out, { end: false });
-    }
-  } catch (e) {
-    out.destroy();
-    throw e;
-  }
-  await new Promise<void>((resolve, reject) => {
-    out.once('error', reject);
-    out.end(resolve);
-  });
+  // ファイルごとに pipeline を呼ぶと、出力側にリスナーがファイルの数だけ残る。1 本の pipeline で順に流し込む
+  await pipeline(async function* () {
+    for (const f of files) yield* fs.createReadStream(f);
+  }, fs.createWriteStream(output));
 }
