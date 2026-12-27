@@ -234,7 +234,7 @@ export default function PlayerApp(): JSX.Element {
   const [showPostBar, setShowPostBar] = useConfig('player.showCommentPostBar', { initialOnly: true });
   /** ライブラリ以外 (ランキング等) から開いた DL 済み動画で、投稿に使うオンライン側の動画情報 */
   const [localPostWatch, setLocalPostWatch] = useState<WatchPageInfo | null>(null);
-  /** DL 済み動画を開いているときの、ログイン中の自分のユーザーID (オンラインの動画情報から取る) */
+  /** DL 済み動画を開いているときの、ログイン中の自分のユーザーID */
   const [localViewerId, setLocalViewerId] = useState<string | undefined>(undefined);
   const [repeat, setRepeat] = useConfig('player.repeat', { initialOnly: true });
   const repeatRef = useRef(repeat);
@@ -770,6 +770,13 @@ export default function PlayerApp(): JSX.Element {
     ]);
 
     if (seq !== initSeqRef.current) return;
+    // オンラインの動画情報は、履歴を残さない設定ではゲスト扱いで取得され、自分のIDが入らない
+    window.nndd
+      .invoke<AccountsState>(IpcChannel.ACCOUNT_LIST)
+      .then(({ activeId }) => {
+        if (activeId && seq === initSeqRef.current) setLocalViewerId(activeId);
+      })
+      .catch(() => {}); // ブラウザ版では使えない。オンラインの動画情報から取る
     // ローカルXMLにはシリーズ情報がないため、ニコニコIDが特定できる場合はAPIから非同期補完
     // (保存した生放送 lv12345 は動画APIに存在せず 400 になるので除く)
     if (extractedId && !isSavedLiveId(extractedId)) {
@@ -777,7 +784,7 @@ export default function PlayerApp(): JSX.Element {
         .invoke<WatchPageInfo | null>(window.nndd.channels.VIDEO_GET_WATCH_INFO, guessId)
         .then((online) => {
           if (seq !== initSeqRef.current) return;
-          setLocalViewerId(online?.viewerId);
+          setLocalViewerId((prev) => prev ?? online?.viewerId);
           // ライブラリ以外から開いたときは、オンラインの動画情報でコメントを投稿できるようにする
           if (noFolderPlaylist && online) setLocalPostWatch(online);
           if (online?.series) {
