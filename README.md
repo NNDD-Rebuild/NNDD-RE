@@ -163,7 +163,7 @@ npm install
 npm run dev
 ```
 
-これでメインプロセス + Vite (HMR付きReact) + Electron が同時起動します。Windowsではルート直下の `1_起動.bat` をダブルクリックしても同じことができます。
+これでメインプロセス + Vite (HMR付きReact) + Electron が同時起動します。
 
 ### 型チェック
 
