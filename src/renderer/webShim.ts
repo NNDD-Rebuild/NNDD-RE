@@ -1,4 +1,4 @@
-import { IpcChannel } from '@shared/types';
+import { IpcChannel, type OpenPlayerParams } from '@shared/types';
 
 /**
  * ブラウザ (Electron 外) で PlayerApp / LibraryView を動かすための window.nndd の代替実装。
@@ -127,16 +127,21 @@ async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
       return `/api/local-media?path=${encodeURIComponent(String(args[0]))}`;
     // プレイヤー内: 同じページ内で init を再発行 / ライブラリ等: プレイヤーページへ遷移
     case IpcChannel.VIDEO_OPEN_PLAYER: {
-      const p = (args[0] ?? {}) as { videoId?: string; localPath?: string; streamUrl?: string };
+      const p = (args[0] ?? {}) as OpenPlayerParams;
       const query: Record<string, string> = {};
       if (p.localPath) query['path'] = p.localPath;
       else if (p.videoId) query['videoId'] = p.videoId;
       else if (p.streamUrl) throw new Error('ブラウザ版ではLANライブラリの再生に対応していません');
       else throw new Error('再生対象が指定されていません');
-      const params = await loadInitParams(query);
+      const params = {
+        ...((await loadInitParams(query)) as OpenPlayerParams),
+        // サーバーの応答には、どう開いたかの情報が無い。連続再生による遷移かどうかをプレイヤーへ伝える
+        autoNext: p.autoNext,
+        keepFolderAutoNext: p.keepFolderAutoNext
+      };
       if (listeners.get(INIT_EVENT)?.size) {
         // プレイヤー表示中: 同じ PlayerApp に init を再発行
-        const vid = (params as { videoId?: string }).videoId;
+        const vid = params.videoId;
         if (vid) history.replaceState(history.state, '', `?videoId=${encodeURIComponent(vid)}`);
         emit(INIT_EVENT, params);
       } else {
