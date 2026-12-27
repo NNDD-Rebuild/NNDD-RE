@@ -162,7 +162,17 @@ export function registerIpcHandlers(
 
   return {
     openPlayer,
-    enqueueDownload: (opts) => dlManager.enqueue({ ...opts, source: 'cmd' }),
+    enqueueDownload: (opts) => {
+      const item = dlManager.enqueue({ ...opts, source: 'cmd' });
+      // 録画中の番組は重ねて登録されず、進行中の録画が返る
+      if (opts.record && opts.fromStart && !item.recordFromStart) {
+        trayManager?.notify(
+          '最初からの録画を始められません',
+          `${item.videoName || item.videoId}: すでに録画中です。DLリストで今の録画を停止してから、もう一度お試しください`
+        );
+      }
+      return item;
+    },
     navigateMylist,
     activeRecordings: () => dlManager.activeRecordings(),
     stopRecordingsForQuit: () => dlManager.stopRecordingsForQuit(),

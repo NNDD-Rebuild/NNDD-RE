@@ -1,4 +1,4 @@
-import type { DownloadKind } from '@shared/types/download';
+import type { DownloadKind, DownloadQueueItem } from '@shared/types/download';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 /**
@@ -79,12 +79,16 @@ export async function enqueueLiveDownload(
 export async function enqueueLiveRecord(programId: string, thumbnailUrl?: string): Promise<string | null> {
   const choice = await window.nndd.invoke<'fromStart' | 'now' | 'cancel'>(window.nndd.channels.LIVE_RECORD_ASK, programId);
   if (choice === 'cancel') return null;
-  await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, {
+  const item = await window.nndd.invoke<DownloadQueueItem>(window.nndd.channels.DOWNLOAD_ENQUEUE, {
     videoId: programId,
     record: true,
     fromStart: choice === 'fromStart',
     thumbnailUrl: thumbnailUrl || undefined
   });
+  // 録画中の番組は重ねて登録されず、進行中の録画が返る
+  if (choice === 'fromStart' && !item.recordFromStart) {
+    throw new Error('すでに録画中のため、最初からの録画を始められません。DLリストで今の録画を停止してから、もう一度お試しください');
+  }
   return choice === 'fromStart'
     ? '放送開始からの録画を開始しました (DLリストで停止できます)'
     : '録画を開始しました (DLリストで停止できます)';
