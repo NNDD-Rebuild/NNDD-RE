@@ -16,7 +16,7 @@ import {
   type OpenPlayerParams
 } from '../../player/PlayerManager';
 import { allowUserOpenedFile, buildLocalVideoUrl } from '../../player/LocalVideoProtocol';
-import { updateHideHistory } from '../../player/HlsSessionInterceptor';
+import { isHideHistory, updateHideHistory } from '../../player/HlsSessionInterceptor';
 import { buildHlsProxyBase, buildLocalMediaUrl } from '../../player/StreamServer';
 import { encodeProxyUrl } from '../../player/HlsProxy';
 import { isSavedLiveId } from '@shared/utils/liveId';
@@ -194,7 +194,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
   //   'native':   hls.js でニコニコCDNに直接アクセス (session.webRequest でCookie/CORS処理)
   //   'hls':      HLS プロキシで即時再生 (StreamServer+HlsProxy 経由、URL書き換えのみ)
   //   'niconico': 公式プレイヤー webview 埋め込み
-  ipcMain.handle(IpcChannel.VIDEO_GET_STREAM_URL, async (_e, videoId: string, watchInfo?: WatchPageInfo, audioOnly?: boolean, videoQualityId?: string) => {
+  ipcMain.handle(IpcChannel.VIDEO_GET_STREAM_URL, async (_e, videoId: string, watchInfo?: WatchPageInfo, audioOnly?: boolean, videoQualityId?: string, preload?: boolean) => {
     const mode = getConfigStore().get('player').streamingMode ?? 'native';
 
     // --- niconico モード ---
@@ -210,6 +210,16 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
       return { contentUrl: localMediaUrl(cachedPath), isDMS: false };
     }
 
+    // 履歴非表示中に「履歴を残して再生する」を選んだ動画は、ログイン扱い (guestFetched=false) で取得されている。
+    // 映像の取得も同じ扱いに揃える (食い違うと CDN に断られる)
+    const hide = watchInfo
+      ? (getConfigStore().get('hideWatchHistory') ?? false) && watchInfo.guestFetched
+      : isHideHistory(_e.sender);
+    // Cookie の扱いはウィンドウ単位なので、先読みで切り替えると再生中の動画が止まる。違うときは先読みしない
+    if (preload && hide !== isHideHistory(_e.sender)) {
+      return { contentUrl: null, isDMS: false, error: 'Cookie の扱いが違うため、先読みしません' };
+    }
+
     // --- native モード: hls.js でニコニコCDNに直接アクセス ---
     if (mode === 'native') {
       let session: { contentUrl: string; isDMS: boolean; domandBidCookie: string | null };
@@ -218,12 +228,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
       } catch (e) {
         return { contentUrl: null, isDMS: false, error: e instanceof Error ? e.message : String(e) };
       }
-      // 履歴非表示中に「履歴を残して再生する」を選んだ場合、watchInfoは通常ログイン扱い
-      // (guestFetched=false) で取得されている。ウィンドウ自体はguest partitionのままなので、
-      // HlsSessionInterceptorに実効状態を伝えてCookie扱いを切り替える (ウィンドウ再生成不要)。
-      if (watchInfo && !watchInfo.guestFetched) {
-        updateHideHistory(_e.sender, false);
-      }
+      updateHideHistory(_e.sender, hide);
       if (session.domandBidCookie) {
         await injectDomandBidCookie(_e.sender.session, session.domandBidCookie);
       }
@@ -239,9 +244,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
       } catch (e) {
         return { contentUrl: null, isDMS: false, error: e instanceof Error ? e.message : String(e) };
       }
-      if (watchInfo && !watchInfo.guestFetched) {
-        updateHideHistory(_e.sender, false);
-      }
+      updateHideHistory(_e.sender, hide);
       if (session.domandBidCookie) {
         await injectDomandBidCookie(_e.sender.session, session.domandBidCookie);
       }

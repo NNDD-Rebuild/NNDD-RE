@@ -68,9 +68,14 @@ export function setupHlsSessionInterceptor(wc: WebContents, hideHistory: boolean
   });
 }
 
+/** このウィンドウの通信をゲスト扱い (Cookie を付けない) にしているか */
+export function isHideHistory(wc: WebContents): boolean {
+  return hideHistoryByContents.get(wc.id) ?? true;
+}
+
 /**
- * 「履歴非表示中は再生できない動画」ダイアログでユーザーが履歴を残す方を選んだ場合、
- * ウィンドウを開き直さずに同一ウィンドウのままCookie扱いだけ切り替える。
+ * 再生する動画の視聴情報に合わせて、Cookie の扱いを切り替える (ウィンドウは開き直さない)。
+ * 「履歴を残して再生」した動画の次に、ゲストで取得した動画を開いたときは、ゲスト扱いに戻す。
  * setupHlsSessionInterceptorで既にリスナー登録済みのウィンドウに対してのみ効果がある。
  */
 export function updateHideHistory(wc: WebContents, hideHistory: boolean): void {

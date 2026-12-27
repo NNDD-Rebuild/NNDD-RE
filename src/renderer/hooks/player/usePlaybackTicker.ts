@@ -105,7 +105,7 @@ export function usePlaybackTicker({
                   .sort((a, b) => b.qualityLevel - a.qualityLevel);
                 const qualityId = pickDefaultQualityId(avail, defaultQualityRef.current);
                 const stream = await window.nndd.invoke<StreamUrlResult>(
-                  window.nndd.channels.VIDEO_GET_STREAM_URL, nextId, watchInfo, pending.audioOnly, qualityId
+                  window.nndd.channels.VIDEO_GET_STREAM_URL, nextId, watchInfo, pending.audioOnly, qualityId, true
                 );
                 if (preloadRef.current !== pending) return;
                 if (!stream.error) {
