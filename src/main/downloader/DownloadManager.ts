@@ -134,6 +134,13 @@ const FINISHED_STATUSES = new Set<DownloadStatusTypeValue>([
   DownloadStatusType.CANCELED
 ]);
 
+/** 録画の取得が終わり、保存している状態 */
+const SAVING_STATUSES = new Set<DownloadStatusTypeValue>([
+  DownloadStatusType.COMMENT,
+  DownloadStatusType.MERGE,
+  DownloadStatusType.THUMB
+]);
+
 /** 秒 → H:MM:SS */
 function formatElapsed(sec: number): string {
   const s = Math.floor(sec);
@@ -252,6 +259,7 @@ export class DownloadManager extends EventEmitter {
     const duplicate = this.queue.find(
       (q) =>
         !FINISHED_STATUSES.has(q.status) &&
+        !this.isEnding(q) &&
         q.videoId === item.videoId &&
         Boolean(q.isRecording) === Boolean(item.isRecording) &&
         // 同じ番組は同時に 1 つしか視聴できないので、録画は保存先が違っても重複とみなす
@@ -581,6 +589,14 @@ export class DownloadManager extends EventEmitter {
       });
     this.tempCleanups.set(id, job);
     return job;
+  }
+
+  /** 終わりかけで、同じ内容の登録を引き受けられないアイテムか (キャンセルの処理中、録画の停止・保存中、前回の録画の保存し直し) */
+  private isEnding(item: DownloadQueueItem): boolean {
+    if (item.hasUnsavedRecording || this.recordStops.get(item.id)?.signal.aborted) return true;
+    if (item.isRecording && SAVING_STATUSES.has(item.status)) return true;
+    const aborted = this.running.get(item.id)?.signal.aborted ?? false;
+    return aborted && !this.pausingIds.has(item.id) && !this.resumingIds.has(item.id);
   }
 
   /** 同じ動画を同じフォルダへ書くジョブが実行中か (動画とコメントなど、種類が違っても同じファイルに触れる) */

@@ -36,6 +36,8 @@ const log = createLogger('LiveDownloader');
 
 /** 視聴WebSocketの stream メッセージが届くまで待つ上限 */
 const STREAM_WAIT_MS = 30_000;
+/** 同じ番組の前の録画が視聴をやめたか、確かめる間隔 */
+const RELEASE_POLL_MS = 500;
 /** 映像の取得後に過去コメントの取得完了を待つとき、この間 1 件も増えなければあきらめる (コメントが多い番組は時間がかかる) */
 const COMMENT_STALL_MS = 3 * 60_000;
 /** 動画の先頭よりこれ以内だけ前のコメントは、先頭に寄せて残す */
@@ -184,7 +186,7 @@ export class LiveDownloader {
   private static readonly reservedFileIds = new Set<string>();
 
   /** 視聴セッションを使っている番組 (録画・タイムシフトの取得中)。同じ番組は同時に1つしか視聴できない */
-  private static readonly activePrograms = new Set<string>();
+  private static readonly activePrograms = new Map<string, symbol>();
 
   /** その番組を録画・ダウンロード中か (放送開始待ちは含まない) */
   static isActive(programId: string): boolean {
@@ -196,19 +198,28 @@ export class LiveDownloader {
     const account = NicoContext.get().cookieStore.current();
     // 予約録画などで放送開始前に呼ばれることがあるので、始まるまで待つ
     if (opts.mode === 'record') await this.waitForOnAir(programId, opts, account);
+    // 録画を停止してすぐ録り直すときは、前の録画が視聴をやめるまで待つ
+    if (opts.mode === 'record') await this.waitForRelease(programId, opts);
     if (this.activePrograms.has(programId)) throw new Error('この番組はすでに録画・ダウンロード中です');
-    this.activePrograms.add(programId);
+    const token = Symbol(programId);
+    this.activePrograms.set(programId, token);
+    // 結合中に同じ番組の次の録画が始まっていることがあるので、自分の分だけを消す
+    const release = (): void => {
+      if (this.activePrograms.get(programId) === token) this.activePrograms.delete(programId);
+    };
     try {
-      return await this.downloadProgram(programId, opts, account);
+      return await this.downloadProgram(programId, opts, account, release);
     } finally {
-      this.activePrograms.delete(programId);
+      release();
     }
   }
 
   private static async downloadProgram(
     programId: string,
     opts: LiveDownloadOptions,
-    account: CookieSession
+    account: CookieSession,
+    /** 視聴をやめたら呼ぶ (同じ番組をまた視聴できるようになる) */
+    release: () => void
   ): Promise<LiveDownloadResult> {
     const { signal } = opts;
     const record = opts.mode === 'record';
@@ -366,7 +377,14 @@ export class LiveDownloader {
           comments
         });
         const stoppedAt = Date.now();
-        let commentsComplete = true;
+        // 最後のコメントを受け取ったら視聴をやめる。結合を待つと、その間は同じ番組を録画できない
+        const commentsComplete = await this.waitForLastComments(opts, stoppedAt, archivePromise, comments);
+        live.session?.stop();
+        live.session = null;
+        release();
+        await writeRecordedComments(opts.tempDir, [...comments.values()]).catch((e) =>
+          log.warn('recording checkpoint failed (continuing):', e)
+        );
         const result = await this.saveRecording({
           opts,
           saveDir: opts.saveDir,
@@ -377,12 +395,7 @@ export class LiveDownloader {
           startTimeMs: rec.startTimeMs,
           endTimeMs: rec.endTimeMs,
           durationSec: rec.durationSec,
-          loadComments: async () => {
-            commentsComplete = await this.waitForLastComments(opts, stoppedAt, archivePromise, comments);
-            live.session?.stop();
-            live.session = null;
-            return [...comments.values()];
-          }
+          loadComments: async () => [...comments.values()]
         });
         result.commentsIncomplete = !commentsComplete;
         if (rec.stopReason === 'error') result.interruptedReason = '通信エラーが続いたため';
@@ -596,6 +609,16 @@ export class LiveDownloader {
     }
   }
 
+  /** 同じ番組の視聴が終わるまで待つ */
+  private static async waitForRelease(programId: string, opts: LiveDownloadOptions): Promise<void> {
+    if (this.activePrograms.has(programId)) opts.onPhaseChange?.('waiting', '前の録画が終わるのを待っています');
+    while (this.activePrograms.has(programId)) {
+      await waitOrStop(RELEASE_POLL_MS, opts);
+      if (opts.signal.aborted) throw new Error('aborted');
+      if (opts.stopSignal?.aborted) throw new Error('接続前に録画を中止しました');
+    }
+  }
+
   /** 録画の視聴セッションを始める。通信エラーなら少し待ってやり直す (一瞬の切断で録画の機会を逃さないため) */
   private static async retryConnect<T>(connect: () => Promise<T>, opts: LiveDownloadOptions): Promise<T> {
     for (let attempt = 1; ; attempt++) {
@@ -748,7 +771,7 @@ export class LiveDownloader {
   }
 
   /**
-   * 録画の停止後、最後のコメントが届くのを待つ (結合している間に過ぎた分は差し引く)
+   * 録画の停止後、最後のコメントが届くのを待つ
    * @returns 必要な過去コメントを取得できたか
    */
   private static async waitForLastComments(
@@ -757,11 +780,11 @@ export class LiveDownloader {
     archivePromise: Promise<boolean>,
     comments: Map<string, NNDDREComment>
   ): Promise<boolean> {
+    opts.onPhaseChange?.('comment');
     const tailMs = COMMENT_TAIL_MS - (Date.now() - stoppedAt);
     if (tailMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, tailMs));
     if (!opts.fromStart) return true;
     // 最初から録画したときは、録画の開始以降の過去コメントを取り切るまで待つ
-    opts.onPhaseChange?.('comment');
     return this.waitForArchive(archivePromise, comments, opts.signal);
   }
 
