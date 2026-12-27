@@ -163,6 +163,11 @@ export default function PlayerApp(): JSX.Element {
   const pendingSeekRef = useRef(0);
   /** 同じ動画のまま src を差し替えるときに引き継ぐ、再生速度と一時停止 */
   const keepPlaybackRef = useRef<PlaybackState | null>(null);
+  /**
+   * 動画を開くたびに増える番号。読み込みの途中で別の動画が開かれたら、
+   * 遅れて届いた前の動画の結果で上書きしないよう、待ったあとに番号が変わっていないか確かめる
+   */
+  const initSeqRef = useRef(0);
   const srcRef = useRef('');
   /** src を作り直すたびに増える番号。同じ URL でも読み込み直させる */
   const [srcSeq, setSrcSeq] = useState(0);
@@ -215,7 +220,8 @@ export default function PlayerApp(): JSX.Element {
     isLocalRef,
     watchRef,
     playInfoRef,
-    audioOnlyRef: inheritAudioOnlyRef
+    audioOnlyRef: inheritAudioOnlyRef,
+    initSeqRef
   });
 
   useApplyTheme();
@@ -258,11 +264,6 @@ export default function PlayerApp(): JSX.Element {
   const { showHistoryBlockedDialog, askHistoryBlocked, cancelHistoryBlocked, handleHistoryBlockedChoice } =
     useHistoryBlockedPrompt();
 
-  /**
-   * 動画を開くたびに増える番号。読み込みの途中で別の動画が開かれたら、
-   * 遅れて届いた前の動画の結果で上書きしないよう、待ったあとに番号が変わっていないか確かめる
-   */
-  const initSeqRef = useRef(0);
   /** 今 video 要素に載せている映像を読み込んだときの initSeqRef。違えば、別の動画への切り替え中 */
   const srcInitSeqRef = useRef(0);
 

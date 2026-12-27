@@ -23,7 +23,8 @@ export function usePlaylist({
   isLocalRef,
   watchRef,
   playInfoRef,
-  audioOnlyRef
+  audioOnlyRef,
+  initSeqRef
 }: {
   /** watch?.videoId (関連動画の取得トリガ) */
   watchVideoId: string | undefined;
@@ -34,6 +35,8 @@ export function usePlaylist({
   watchRef: MutableRefObject<WatchPageInfo | null>;
   playInfoRef: MutableRefObject<PlayInfo | null>;
   audioOnlyRef: MutableRefObject<boolean>;
+  /** 動画を開くたびに増える番号 */
+  initSeqRef: MutableRefObject<number>;
 }) {
   const [autoNextSeries, setAutoNextSeries] = useState(false);
   const autoNextSeriesRef = useRef(false);
@@ -146,9 +149,11 @@ export function usePlaylist({
       }
       if (idx === items.length - 1 && seriesPageRef.current < seriesTotalPagesRef.current) {
         const nextPage = seriesPageRef.current + 1;
+        const seq = initSeqRef.current;
         window.nndd.invoke<SeriesPage>(
           IpcChannel.SERIES_FETCH, seriesIdRef.current, undefined, nextPage
         ).then((r) => {
+          if (seq !== initSeqRef.current) return; // 待っている間に別の動画が開かれた
           seriesItemsRef.current = r.items as MyListItem[];
           seriesPageRef.current = r.page;
           seriesTotalPagesRef.current = r.totalPages;
@@ -257,9 +262,11 @@ export function usePlaylist({
       }
       if (seriesPageRef.current < seriesTotalPagesRef.current) {
         const nextPage = seriesPageRef.current + 1;
+        const seq = initSeqRef.current;
         window.nndd.invoke<SeriesPage>(
           IpcChannel.SERIES_FETCH, seriesIdRef.current, undefined, nextPage
         ).then((r) => {
+          if (seq !== initSeqRef.current) return; // 待っている間に別の動画が開かれた
           seriesItemsRef.current = r.items as MyListItem[];
           setSeriesItems(r.items as MyListItem[]);
           seriesPageRef.current = r.page;
@@ -307,9 +314,11 @@ export function usePlaylist({
       }
       if (seriesPageRef.current > 1) {
         const prevPage = seriesPageRef.current - 1;
+        const seq = initSeqRef.current;
         window.nndd.invoke<SeriesPage>(
           IpcChannel.SERIES_FETCH, seriesIdRef.current, undefined, prevPage
         ).then((r) => {
+          if (seq !== initSeqRef.current) return; // 待っている間に別の動画が開かれた
           seriesItemsRef.current = r.items as MyListItem[];
           setSeriesItems(r.items as MyListItem[]);
           seriesPageRef.current = r.page;

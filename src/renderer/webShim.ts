@@ -36,6 +36,10 @@ const NOOP_CHANNELS = new Set<string>([
 const listeners = new Map<string, Set<AnyFn>>();
 let pendingInit: unknown | null = null;
 let initTimer: number | null = null;
+/** 動画を開くたびに増える番号。応答を待つ間に別の動画が開かれたら、前の要求を捨てる (メイン側の openPlayer と同じ) */
+let openSeq = 0;
+/** 手動で選んだ動画の応答待ちなら、その番号 */
+let manualOpening: number | null = null;
 
 function addListener(channel: string, cb: AnyFn): () => void {
   let set = listeners.get(channel);
@@ -67,6 +71,22 @@ function scheduleInitDelivery(): void {
     pendingInit = null;
     emit(INIT_EVENT, params);
   }, 0);
+}
+
+/** 起動情報を取得する。待つ間に別の動画が開かれたとき、手動で選んだ動画の応答待ちで連続再生が進もうとしたときは null */
+async function loadLatestInit(query: Record<string, string>, autoNext: boolean): Promise<OpenPlayerParams | null> {
+  if (autoNext && manualOpening !== null) return null;
+  const seq = ++openSeq;
+  manualOpening = autoNext ? null : seq;
+  try {
+    const params = (await loadInitParams(query)) as OpenPlayerParams;
+    return seq === openSeq ? params : null;
+  } catch (e) {
+    if (seq !== openSeq) return null;
+    throw e;
+  } finally {
+    if (manualOpening === seq) manualOpening = null;
+  }
 }
 
 async function loadInitParams(query: Record<string, string>): Promise<unknown> {
@@ -133,8 +153,10 @@ async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
       else if (p.videoId) query['videoId'] = p.videoId;
       else if (p.streamUrl) throw new Error('ブラウザ版ではLANライブラリの再生に対応していません');
       else throw new Error('再生対象が指定されていません');
+      const init = await loadLatestInit(query, !!p.autoNext);
+      if (!init) return undefined;
       const params = {
-        ...((await loadInitParams(query)) as OpenPlayerParams),
+        ...init,
         // サーバーの応答には、どう開いたかの情報が無い。連続再生による遷移かどうかをプレイヤーへ伝える
         autoNext: p.autoNext,
         keepFolderAutoNext: p.keepFolderAutoNext
@@ -181,8 +203,8 @@ export function openPlayerFromLocation(): void {
   const path = sp.get('path');
   if (vid) query['videoId'] = vid;
   else if (path) query['path'] = path;
-  loadInitParams(query)
-    .then(deliverInit)
+  loadLatestInit(query, false)
+    .then((params) => { if (params) deliverInit(params); })
     .catch((e) => {
       console.warn('web player init failed:', e);
       deliverInit({});
