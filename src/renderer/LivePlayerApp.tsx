@@ -81,6 +81,8 @@ export default function LivePlayerApp(): JSX.Element {
   const chasePlayAvailableRef = useRef(false);
   /** true の間、新しい Hls を作っても再生を始めない (追っかけ再生へ切り替えて巻き戻す途中) */
   const holdPlaybackRef = useRef(false);
+  /** 映像の URL を受け取ったか */
+  const hasStreamRef = useRef(false);
   const statisticsRef = useRef<LiveStatistics | null>(null);
   /**
    * 放送者が登録した NG (SSNG)。削除は id だけ届くので id → 内容の Map で持つ。
@@ -209,14 +211,24 @@ export default function LivePlayerApp(): JSX.Element {
 
   // ---- LiveEvent 受信 ----
   useEffect(() => {
+    const addNotice = (notice: LiveNotice): void => {
+      const base = programRef.current?.vposBaseTimeMs ?? 0;
+      addListItems([{ key: `n${noticeSeq.current++}`, vposMs: base ? notice.at - base : 0, notice }]);
+    };
     const off = window.nndd.on(IpcChannel.LIVE_EVENT, (...args: unknown[]) => {
       const ev = args[0] as LiveEvent;
       switch (ev.type) {
         case 'state':
+          // 視聴が続いているときの一時的なエラーは、映像に重ねて残さず、お知らせに載せる
+          if (ev.temporary && hasStreamRef.current) {
+            addNotice({ kind: 'notification', text: ev.message ?? 'サーバーがエラーを返しました', at: Date.now() });
+            break;
+          }
           setState(ev.state);
           setStateMessage(ev.message ?? '');
           break;
         case 'stream':
+          hasStreamRef.current = true;
           // hls.js の作り直し (streamUri の変更) より先に、この stream が追っかけ再生かどうかを反映する
           chasePlayRef.current = ev.chasePlay;
           setChasePlay(ev.chasePlay);
@@ -247,17 +259,9 @@ export default function LivePlayerApp(): JSX.Element {
         case 'archiveComments':
           handleArchiveComments(ev.comments, ev.done);
           break;
-        case 'notice': {
-          const base = programRef.current?.vposBaseTimeMs ?? 0;
-          addListItems([
-            {
-              key: `n${noticeSeq.current++}`,
-              vposMs: base ? ev.notice.at - base : 0,
-              notice: ev.notice
-            }
-          ]);
+        case 'notice':
+          addNotice(ev.notice);
           break;
-        }
         case 'accessRestricted':
           setAccessRestricted(ev.message);
           break;
@@ -298,19 +302,11 @@ export default function LivePlayerApp(): JSX.Element {
         }
         case 'moveOrder': {
           setMoveOrder(ev.order);
-          const base = programRef.current?.vposBaseTimeMs ?? 0;
-          const at = Date.now();
-          addListItems([
-            {
-              key: `n${noticeSeq.current++}`,
-              vposMs: base ? at - base : 0,
-              notice: {
-                kind: 'notification',
-                at,
-                text: `${ev.order.message || '放送者から移動の指示がありました'} (移動先: ${ev.order.target})`
-              }
-            }
-          ]);
+          addNotice({
+            kind: 'notification',
+            at: Date.now(),
+            text: `${ev.order.message || '放送者から移動の指示がありました'} (移動先: ${ev.order.target})`
+          });
           break;
         }
         case 'creatorSupport':
@@ -356,6 +352,7 @@ export default function LivePlayerApp(): JSX.Element {
       return;
     }
     let cancelled = false;
+    hasStreamRef.current = false;
     const reconnecting = reconnectingRef.current;
     reconnectingRef.current = false;
     setActivationRequired(false);
