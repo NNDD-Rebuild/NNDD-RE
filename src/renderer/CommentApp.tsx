@@ -99,7 +99,10 @@ export default function CommentApp(): JSX.Element {
   useEffect(() => {
     const off = window.nndd.on(
       IpcChannel.COMMENT_WINDOW_PUSH,
-      (cs: NNDDREComment[]) => setComments(cs.map(ensureCommandResolved))
+      (cs: NNDDREComment[], id?: string) => {
+        setComments(cs.map(ensureCommandResolved));
+        setViewerId(id);
+      }
     );
     return off;
   }, []);

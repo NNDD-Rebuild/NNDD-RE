@@ -174,17 +174,20 @@ export class CommentWindowManager {
   }
 
   /**
-   * コメント配列を更新する。
+   * コメント配列と、ログイン中の自分のユーザーID を更新する。
    * renderer 側の準備 (COMMENT_WINDOW_READY) が済むまでは送信してもリスナー未登録で
    * ロストするため、保留中の初期化データがあればそちらを更新するに留める。
    */
-  pushComments(comments: NNDDREComment[]): void {
+  pushComments(comments: NNDDREComment[], viewerId?: string): void {
     if (!this.ready) {
-      if (this.pendingInit) this.pendingInit.comments = comments;
+      if (this.pendingInit) {
+        this.pendingInit.comments = comments;
+        this.pendingInit.viewerId = viewerId;
+      }
       return;
     }
     if (this.win && !this.win.isDestroyed()) {
-      this.win.webContents.send(IpcChannel.COMMENT_WINDOW_PUSH, comments);
+      this.win.webContents.send(IpcChannel.COMMENT_WINDOW_PUSH, comments, viewerId);
     }
   }
 

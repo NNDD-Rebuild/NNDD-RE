@@ -16,6 +16,8 @@ export { descriptionLinkUrl, openDescriptionUrl, sanitizeDescription } from './v
 
 interface Props {
   watch: WatchPageInfo | null;
+  /** ログイン中の自分のユーザーID (自分のコメントを強調するため。DL 済み動画では watch が無いので別に受け取る) */
+  viewerId?: string;
   comments?: NNDDREComment[];
   video?: HTMLVideoElement | null;
   /** 動画ID (コメント再取得・NG保存に使用) */
@@ -70,6 +72,7 @@ const CHUNK_SIZE = 2000;
  */
 export function VideoInfoView({
   watch,
+  viewerId,
   comments = [],
   video,
   videoId,
@@ -426,7 +429,7 @@ export function VideoInfoView({
         ) : tab === 'comments' ? (
           <CommentList
             comments={comments}
-            myUserId={watch?.viewerId}
+            myUserId={viewerId}
             ngList={ngList}
             onSeek={handleSeek}
             currentTimeMs={currentTimeMs}

@@ -219,8 +219,8 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
 
   ipcMain.on(
     IpcChannel.COMMENT_WINDOW_PUSH,
-    (_e, comments: NNDDREComment[]) => {
-      commentWinMgr.pushComments(comments);
+    (_e, comments: NNDDREComment[], viewerId?: string) => {
+      commentWinMgr.pushComments(comments, viewerId);
     }
   );
 

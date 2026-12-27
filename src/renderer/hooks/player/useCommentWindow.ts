@@ -46,10 +46,11 @@ export function useCommentWindow({
   // 値は参照していないが、オープン成功時の再描画を元の実装どおり維持するため残している
   const [, setCommentWindowOpen] = useState(false);
 
-  // comments 変更時にプッシュ (ウィンドウが開いていれば main が転送)
+  // 変更時にプッシュ (ウィンドウが開いていれば main が転送)。
+  // DL 済み動画では viewerId がウィンドウを開いた後に決まることがあるため、コメントと一緒に送り直す
   useEffect(() => {
-    window.nndd.send(IpcChannel.COMMENT_WINDOW_PUSH, comments);
-  }, [comments]);
+    window.nndd.send(IpcChannel.COMMENT_WINDOW_PUSH, comments, viewerId);
+  }, [comments, viewerId]);
 
   // コメントウィンドウからのシーク要求を受信
   useEffect(() => {

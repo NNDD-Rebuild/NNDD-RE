@@ -228,6 +228,8 @@ export default function PlayerApp(): JSX.Element {
   const [showPostBar, setShowPostBar] = useConfig('player.showCommentPostBar', { initialOnly: true });
   /** ライブラリ以外 (ランキング等) から開いた DL 済み動画で、投稿に使うオンライン側の動画情報 */
   const [localPostWatch, setLocalPostWatch] = useState<WatchPageInfo | null>(null);
+  /** DL 済み動画を開いているときの、ログイン中の自分のユーザーID (オンラインの動画情報から取る) */
+  const [localViewerId, setLocalViewerId] = useState<string | undefined>(undefined);
   const [repeat, setRepeat] = useConfig('player.repeat', { initialOnly: true });
   const repeatRef = useRef(repeat);
   repeatRef.current = repeat;
@@ -291,6 +293,7 @@ export default function PlayerApp(): JSX.Element {
     setWatch(null);
     watchRef.current = null;
     setLocalPostWatch(null);
+    setLocalViewerId(undefined);
     setComments((prev) => (prev.length === 0 ? prev : []));
     setPastComments((prev) => (prev.length === 0 ? prev : []));
     setShowPastComments(false);
@@ -768,6 +771,7 @@ export default function PlayerApp(): JSX.Element {
         .invoke<WatchPageInfo | null>(window.nndd.channels.VIDEO_GET_WATCH_INFO, guessId)
         .then((online) => {
           if (seq !== initSeqRef.current) return;
+          setLocalViewerId(online?.viewerId);
           // ライブラリ以外から開いたときは、オンラインの動画情報でコメントを投稿できるようにする
           if (noFolderPlaylist && online) setLocalPostWatch(online);
           if (online?.series) {
@@ -795,7 +799,7 @@ export default function PlayerApp(): JSX.Element {
   const postVideoIdRef = useRef<string | null>(null);
   postVideoIdRef.current = postWatch?.videoId ?? null;
   const canPostComment = !!postWatch && postWatch.commentThreads.length > 0;
-  const viewerId = postWatch?.viewerId ?? watch?.viewerId;
+  const viewerId = isLocal ? localViewerId : watch?.viewerId;
 
   // 投稿欄を切り替えたとき、映像の大きさが変わらないよう投稿欄の高さ分だけウィンドウの縦幅も増減する
   // (全画面・最大化中は main 側で何もしない)。動画の読み込み時は VideoPlayer が映像の比に合わせるので対象外
@@ -1287,6 +1291,7 @@ export default function PlayerApp(): JSX.Element {
         >
           <VideoInfoView
             watch={watch}
+            viewerId={viewerId}
             comments={comments}
             video={video}
             videoId={playInfoRef.current?.videoId}
