@@ -28,6 +28,9 @@ import type { IpcHandlerContext } from './context';
 
 const log = createLogger('IPC');
 
+/** 動画を開くときに先読みした視聴情報を使う期限 */
+const WATCH_INFO_PREFETCH_MAX_AGE_MS = 60_000;
+
 /**
  * 動画の視聴情報・再生・ストリーム (VIDEO_*)・ローカル ThumbInfo 読み込み・ストリームキャッシュ (CACHE_*)。
  * openPlayer は nndd-re-cmd:// 等 IPC 以外の経路からも呼ぶため返す。
@@ -38,7 +41,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
   const { library } = ctx;
 
   // VIDEO_OPEN_PLAYER 時点でプリフェッチした WatchInfo を一時保持するキャッシュ
-  const watchInfoPrefetchCache = new Map<string, Promise<WatchPageInfo>>();
+  const watchInfoPrefetchCache = new Map<string, { info: Promise<WatchPageInfo>; atMs: number }>();
   /** openPlayer を呼ぶたびに増える番号。ファイルの準備を待つ間に別の動画が開かれたら、前の要求を捨てる */
   let openSeq = 0;
   /** 手動で選んだ動画の準備中なら、その番号 */
@@ -52,7 +55,8 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
       const prefetched = watchInfoPrefetchCache.get(videoId);
       if (prefetched) {
         watchInfoPrefetchCache.delete(videoId);
-        return prefetched;
+        // プレイヤー側の先読みで使われずに残った古いものは、視聴用のキーが期限切れのことがある
+        if (Date.now() - prefetched.atMs < WATCH_INFO_PREFETCH_MAX_AGE_MS) return prefetched.info;
       }
     }
     return WatchInfoHandler.fetchWatchInfo(videoId, forceAllowHistory);
@@ -154,10 +158,9 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
     // BrowserWindow生成と並列でWatchInfo取得を開始（レンダラー準備完了前に先行）
     // 保存した生放送 (lv) は動画APIに存在せず 400 になるので先読みしない
     if (params.videoId && !isSavedLiveId(params.videoId)) {
-      watchInfoPrefetchCache.set(
-        params.videoId,
-        WatchInfoHandler.fetchWatchInfo(params.videoId)
-      );
+      const info = WatchInfoHandler.fetchWatchInfo(params.videoId);
+      info.catch(() => {}); // 失敗は、使う側 (VIDEO_GET_WATCH_INFO) で扱う
+      watchInfoPrefetchCache.set(params.videoId, { info, atMs: Date.now() });
     }
     const resolvedLocalFiles = params.localPath && !params.localFiles
       ? PlayerManager.get().resolveLocalFiles(params.localPath)
