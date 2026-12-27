@@ -12,6 +12,7 @@ import { FFmpegManager } from './FFmpegManager';
 import { MediabunnyMuxer } from './MediabunnyMuxer';
 import { SegmentKeyLoader } from './segmentKeys';
 import { concatBinary } from './SegmentConcat';
+import { renameWithRetry } from '../../util/atomicFile';
 import { createLogger } from '../../util/Logger';
 import { getConfigStore } from '../../config/ConfigStore';
 
@@ -53,6 +54,8 @@ export type VideoDownloadPhase =
   | 'video_segments'
   | 'audio_segments'
   | 'merge'
+  /** できあがったファイルを保存先へ置く */
+  | 'replace'
   | 'done';
 
 /**
@@ -93,7 +96,10 @@ export class VideoDownloader {
         await this.downloadWithVideo(master, partOpts);
       }
       if (opts.signal?.aborted) throw new Error('aborted');
-      await fs.promises.rename(partPath, opts.outputPath);
+      opts.onPhaseChange?.('replace');
+      await renameWithRetry(partPath, opts.outputPath).catch((e: unknown) => {
+        throw new Error('保存先のファイルを置き換えられませんでした。動画を再生中なら閉じてください', { cause: e });
+      });
 
       opts.onPhaseChange?.('done');
     } catch (e) {

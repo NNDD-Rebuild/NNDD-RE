@@ -165,7 +165,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
   - `enqueue(opts: EnqueueOptions)` (`videoId`・`commentOnly`・`saveDir` など) でキューに追加。同じ動画・種類・保存先の項目が未完了なら、追加せずそれを返す (録画は保存先が違っても重複とみなす)
   - 同じ動画を同じフォルダへ書く項目は同時に実行しない
   - 「全て一時停止」は今ある項目を `PAUSED` にする。`PAUSED` が残っている間は、新しい項目も `PAUSED` で追加する。録画は対象外で、常に始まる
-  - 一時停止とセグメントの取得失敗では一時フォルダを残し、再開・リトライで続きから取得する (`VideoDownloader.discardOtherStream` が、残っているセグメントと同じストリームかを確かめる)。結合の失敗やキャンセルでは消す。保存し終えたコメントも取り直さない
+  - 一時停止・セグメントの取得失敗・保存先への置き換えの失敗 (`replace`) では一時フォルダを残し、再開・リトライで続きから取得する (`VideoDownloader.discardOtherStream` が、残っているセグメントと同じストリームかを確かめる)。結合の失敗やキャンセルでは消す。保存し終えたコメントも取り直さない
   - 自動リトライは `RETRY_DELAYS_SEC` の間隔を空け、削除・非公開 (`VIDEO_DELETED` / `VIDEO_RESTRICTED`) では行わない
   - `on('change', item)` / `on('changeAll', list)` を購読して `DOWNLOAD_PROGRESS_EVENT` で renderer へ通知
 - **`MyListAutoDownloader`** / **`SeriesAutoDownloader`** / **`FollowUserAutoDownloader`**: マイリスト・シリーズ・フォローユーザーの新着を取得 + enqueue

@@ -45,6 +45,7 @@ const NATIVE_PHASE_LABEL: Record<VideoDownloadPhase, string> = {
   video_segments: '映像セグメントDL中',
   audio_segments: '音声セグメントDL中',
   merge: 'FFmpegで結合中',
+  replace: '保存中',
   done: '完了'
 };
 
@@ -1088,7 +1089,7 @@ export class DownloadManager extends EventEmitter {
     await this.tempCleanups.get(item.id);
     const removeTemp = (): Promise<void> => this.removeVideoTemp(item.id);
     let phase = 'session' as VideoDownloadPhase;
-    /** 一時停止とセグメントの取得失敗では、取得済みのセグメントを残して続きから始める。結合の失敗などは最初からやり直す */
+    /** 一時停止・セグメントの取得失敗・保存先への置き換えの失敗では、取得済みのセグメントを残して続きから始める。結合の失敗などは最初からやり直す */
     const removeTempUnlessResumable = async (): Promise<void> => {
       const paused = this.pausingIds.has(item.id) || this.resumingIds.has(item.id);
       const segmentFailed = !signal.aborted && phase !== 'merge' && phase !== 'done';
@@ -1163,6 +1164,7 @@ export class DownloadManager extends EventEmitter {
         return;
       } catch (e) {
         if (signal.aborted) throw e;
+        if (phase === 'replace') throw e; // yt-dlp で取り直しても、同じ保存先に置けない
         if (muxImpl === 'mediabunny') {
           log.error(`native video download (mediabunny mux) failed for ${item.videoId}:`, e);
           throw e; // 動作検証中はyt-dlpフォールバックさせず原因を明示する
