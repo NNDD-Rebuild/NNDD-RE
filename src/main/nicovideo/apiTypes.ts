@@ -218,7 +218,8 @@ export interface NicoNvapiWatchHistoryResponse {
   data?: {
     items?: Array<{
       viewedAt?: string;
-      video: {
+      /** 削除・非公開になった動画では欠けることがある */
+      video?: {
         id: string;
         title: string;
         thumbnail?: { url?: string };

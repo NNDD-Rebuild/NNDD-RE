@@ -25,10 +25,14 @@ export class NicoHistoryClient {
     await NicoContext.get().http.send('DELETE', NicoEndpoint.watchHistoryDelete(videoId));
   }
 
+  /**
+   * 1ページ分を取得する。動画情報の無い項目 (削除・非公開など) は items に入れず、
+   * 視聴日時だけを unknownViewedAt に返す (日時も無ければ null)
+   */
   static async fetchPage(
     cursor?: string,
     limit = 100
-  ): Promise<{ items: NicoWatchHistoryItem[]; nextCursor?: string }> {
+  ): Promise<{ items: NicoWatchHistoryItem[]; unknownViewedAt: Array<Date | null>; nextCursor?: string }> {
     const ctx = NicoContext.get();
     const params = new URLSearchParams({ selectContentType: 'long', limit: String(limit) });
     if (cursor) params.set('cursor', cursor);
@@ -39,14 +43,23 @@ export class NicoHistoryClient {
     }
     const rawItems = res.data?.items ?? [];
     const fetchedAt = new Date();
-    const items = rawItems.filter((i) => i.video).map((i) => ({
-      videoId: i.video.id,
-      title: i.video.title,
-      thumbnailUrl: i.video.thumbnail?.url ?? '',
-      watchedAt: i.viewedAt ? new Date(i.viewedAt) : null,
-      fetchedAt
-    }));
-    return { items, nextCursor: res.data?.nextCursor };
+    const items: NicoWatchHistoryItem[] = [];
+    const unknownViewedAt: Array<Date | null> = [];
+    for (const { video, viewedAt } of rawItems) {
+      const watchedAt = viewedAt ? new Date(viewedAt) : null;
+      if (!video) {
+        unknownViewedAt.push(watchedAt);
+        continue;
+      }
+      items.push({
+        videoId: video.id,
+        title: video.title,
+        thumbnailUrl: video.thumbnail?.url ?? '',
+        watchedAt,
+        fetchedAt
+      });
+    }
+    return { items, unknownViewedAt, nextCursor: res.data?.nextCursor };
   }
 
   /**
@@ -60,9 +73,10 @@ export class NicoHistoryClient {
     const result = new Map<string, NicoWatchHistoryItem>();
     let cursor: string | undefined;
     for (let page = 1; page <= MAX_DIFF_PAGES; page++) {
-      const { items, nextCursor } = await this.fetchPage(cursor, limit);
-      if (items.length === 0) break;
-      let allKnown = true;
+      const { items, unknownViewedAt, nextCursor } = await this.fetchPage(cursor, limit);
+      if (items.length === 0 && unknownViewedAt.length === 0) break;
+      // 動画情報の無い項目だけのページでは、既知かどうか分からないので次のページも見る
+      let allKnown = items.length > 0;
       for (const item of items) {
         const key = nicoHistoryKey(item.videoId, item.watchedAt);
         if (!knownKeys.has(key)) allKnown = false;
@@ -87,11 +101,14 @@ export class NicoHistoryClient {
       const account = AccountManager.key;
       const all = new Map<string, NicoWatchHistoryItem>();
       let cursor: string | undefined;
+      /** 本家に残っているが、動画情報が無く、どの動画か分からない項目の視聴日時 */
+      const unknown: Array<Date | null> = [];
       let complete = false;
       for (let page = 1; page <= MAX_DIFF_PAGES; page++) {
-        const { items, nextCursor } = await this.fetchPage(cursor, limit);
+        const { items, unknownViewedAt, nextCursor } = await this.fetchPage(cursor, limit);
         for (const it of items) all.set(nicoHistoryKey(it.videoId, it.watchedAt), it);
-        if (items.length === 0 || !nextCursor) {
+        unknown.push(...unknownViewedAt);
+        if ((items.length === 0 && unknownViewedAt.length === 0) || !nextCursor) {
           complete = true;
           break;
         }
@@ -103,8 +120,11 @@ export class NicoHistoryClient {
       // 「本家で削除された」と見なす (最古が分からない = 視聴日時付きの項目が無いときは何も消さない)
       let oldestSec = Infinity;
       for (const it of all.values()) if (it.watchedAt) oldestSec = Math.min(oldestSec, it.watchedAt.getTime() / 1000);
-      if (complete && Number.isFinite(oldestSec)) {
-        const removed = dao.removeNotIn(account, new Set(all.keys()), oldestSec);
+      // 動画情報の無い項目は本家で消されたわけではないので、同じ視聴日時のローカルの履歴を残す。
+      // 視聴日時も無ければどれを残すべきか分からないので、何も消さない
+      const keepSecs = new Set(unknown.map((d) => (d ? d.getTime() / 1000 : 0)));
+      if (complete && !unknown.includes(null) && Number.isFinite(oldestSec)) {
+        const removed = dao.removeNotIn(account, new Set(all.keys()), oldestSec, keepSecs);
         if (removed > 0) log.info(`nico watch history: removed ${removed} items deleted on the server`);
       }
     } catch (e) {

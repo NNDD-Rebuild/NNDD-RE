@@ -74,15 +74,15 @@ export class NicoWatchHistoryDao {
    * keepKeys (nicoHistoryKey) に含まれず、かつ視聴日時が newerThanSec (秒) より新しい項目を削除し、削除件数を返す。
    * 本家側で消された履歴のローカル反映用。本家は保存期間 (一般30日 / プレミアム180日) を過ぎた履歴を消すので、
    * 本家に残っている最古の視聴日時より古い項目は「期限切れ」と区別できないため消さない。
-   * 視聴日時が不明 (0) の項目も消さない。
+   * 視聴日時が不明 (0) の項目と、視聴日時が keepSecs (秒) に含まれる項目も消さない。
    */
-  removeNotIn(account: string, keepKeys: Set<string>, newerThanSec: number): number {
+  removeNotIn(account: string, keepKeys: Set<string>, newerThanSec: number, keepSecs: Set<number>): number {
     const stmt = this.db.prepare(Q.DELETE_NICO_WATCH_HISTORY_BY_ID);
     let removed = 0;
     this.db.transaction(() => {
       const rows = this.db.prepare(Q.SELECT_NICO_WATCH_HISTORY_KEYS).all(account) as KeyRow[];
       for (const r of rows) {
-        if (r.watchedAt > newerThanSec && !keepKeys.has(`${r.videoId}@${r.watchedAt}`)) {
+        if (r.watchedAt > newerThanSec && !keepSecs.has(r.watchedAt) && !keepKeys.has(`${r.videoId}@${r.watchedAt}`)) {
           stmt.run(r.id);
           removed++;
         }
