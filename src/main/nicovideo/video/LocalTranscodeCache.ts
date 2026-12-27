@@ -27,6 +27,9 @@ type ContainerFormat = 'flv' | 'mp4' | 'other';
  * コーデック (flv1/Sorenson H.263等) は救済手段がないため再生不可のまま。
  */
 export class LocalTranscodeCache {
+  /** 作成中のキャッシュ (出力先ごと) */
+  private static readonly creating = new Map<string, Promise<void>>();
+
   static cacheDir(): string {
     const custom = getConfigStore().get('cacheRoot');
     const dir = custom
@@ -143,7 +146,13 @@ export class LocalTranscodeCache {
 
     log.info(`拡張子とコンテナ不一致 (実体は${ext}):`, filePath, '->', outputPath);
     try {
-      await this.linkOrCopy(filePath, outputPath);
+      // 作成中にもう一度開かれたら、コピーを始め直さずに同じものを待つ
+      let creating = this.creating.get(outputPath);
+      if (!creating) {
+        creating = this.linkOrCopy(filePath, outputPath).finally(() => this.creating.delete(outputPath));
+        this.creating.set(outputPath, creating);
+      }
+      await creating;
       return outputPath;
     } catch (e) {
       log.warn('link/copy failed:', e);
