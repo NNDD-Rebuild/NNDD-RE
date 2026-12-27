@@ -4,6 +4,9 @@
 # Editor atomic-save temp files (e.g. foo.ts.tmp.13056.9a1ad49d526f)
 *.tmp.*
 
+# electron-vite の一時ファイル (ビルドが途中で止まると残る)
+electron.vite.config.*.mjs
+
 node_modules/
 dist/
 out/
