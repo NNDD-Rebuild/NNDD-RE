@@ -551,6 +551,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     async (_e, { videoIds, targetFolder }: { videoIds: number[]; targetFolder: string }) => {
       const fsmod = await import('node:fs');
       const pmod = await import('node:path');
+      const { VideoFileSuffix } = await import('@shared/constants');
       if (!isSameOrInsideDir(library.videoDir, targetFolder)) throw new Error('ライブラリの外のフォルダへは移動できません');
       if (!fsmod.existsSync(targetFolder)) throw new Error('移動先のフォルダが見つかりません');
       const failed: string[] = [];
@@ -566,7 +567,9 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
           ? LibraryScanner.findRelatedFiles(dir, videoId)
           : [video.uri];
 
-        if ([video.uri, ...targets].some((src) => fsmod.existsSync(pmod.join(targetFolder, pmod.basename(src))))) {
+        // 市場情報だけは、動画を削除しても残る。残っていたものは、動画と一緒に移すもので置き換える
+        const mustNotExist = [video.uri, ...targets].filter((p) => !p.endsWith(VideoFileSuffix.ICHIBA_INFO_HTML));
+        if (mustNotExist.some((src) => fsmod.existsSync(pmod.join(targetFolder, pmod.basename(src))))) {
           failed.push(`${video.videoName}: 移動先に同名のファイルがあります`);
           continue;
         }
