@@ -653,6 +653,7 @@ export class DownloadManager extends EventEmitter {
     this.running.set(item.id, ac);
     item.startTime = new Date();
     item.errorMessage = null;
+    item.warning = undefined;
     item.message = '';
     try {
       if (item.isLive) {
@@ -785,10 +786,9 @@ export class DownloadManager extends EventEmitter {
       if (ac.signal.aborted) throw new Error('aborted');
       if (!skipComments && !commentError && !commentIncomplete) this.commentsDone.add(item.id);
       // コメントだけの取得では、コメントの失敗がジョブの失敗になる (動画の取得では、動画を優先して続ける)
-      if (item.isCommentOnly) {
-        if (commentError) throw commentError.error;
-        if (commentIncomplete) item.warning = 'コメントを一部しか取得できませんでした';
-      }
+      if (item.isCommentOnly && commentError) throw commentError.error;
+      if (commentError) item.warning = 'コメントを取得できませんでした';
+      else if (commentIncomplete) item.warning = 'コメントを一部しか取得できませんでした';
 
       // サムネ取得 (動画のみ指定では取り直さない)
       if (!item.isVideoOnly) {
