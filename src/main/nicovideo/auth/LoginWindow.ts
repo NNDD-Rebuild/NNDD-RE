@@ -37,6 +37,8 @@ export interface LoginWindowOptions {
    * error は前回コードが通らなかった場合のメッセージ。
    */
   requestMfaCode?: (error?: string) => Promise<string | null>;
+  /** 中断されたら、ウィンドウを閉じて closed で終わる */
+  signal?: AbortSignal;
 }
 
 /**
@@ -64,7 +66,7 @@ export class LoginWindow {
     cookieStore: CookieStore,
     options: LoginWindowOptions = {}
   ): Promise<LoginWindowResult> {
-    const { parent, ssoProvider, credentials, show = true, timeoutMs, requestMfaCode } = options;
+    const { parent, ssoProvider, credentials, show = true, timeoutMs, requestMfaCode, signal } = options;
     // 専用のpartitionでセッションを分離 (メインのwebContentsと干渉させない)
     const partition = 'persist:nndd-login';
     const ses = session.fromPartition(partition);
@@ -75,6 +77,7 @@ export class LoginWindow {
       await ses.clearStorageData();
       await MfaTrustStore.restoreToSession(ses, credentials.email);
     }
+    if (signal?.aborted) return 'closed';
     return new Promise<LoginWindowResult>((resolve) => {
 
       const win = new BrowserWindow({
@@ -101,6 +104,8 @@ export class LoginWindow {
         if (!win.isDestroyed()) win.close();
         resolve(result);
       };
+
+      signal?.addEventListener('abort', () => finish('closed'), { once: true });
 
       if (timeoutMs) {
         timer = setTimeout(() => finish('failed'), timeoutMs);

@@ -15,6 +15,7 @@ import { guardWindowNavigation } from './util/ExternalLinkOpener';
 import { isHeadless } from './util/headless';
 import { NicoContext } from './nicovideo/NicoContext';
 import { AccountManager } from './nicovideo/auth/AccountManager';
+import { AuthManager } from './nicovideo/auth/AuthManager';
 import { NicoHistoryClient } from './nicovideo';
 import {
   registerScheme,
@@ -195,6 +196,7 @@ function createMainWindow(): BrowserWindow {
 
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
+    AuthManager.cancelMfaWait();
   });
 
   guardWindowNavigation(win);

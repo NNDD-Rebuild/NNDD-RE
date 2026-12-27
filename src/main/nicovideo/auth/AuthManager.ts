@@ -39,6 +39,8 @@ export class AuthManager {
 
   private static mfaNotifier: ((payload: { error?: string }) => void) | null = null;
   private static pendingMfa: ((code: string | null) => void) | null = null;
+  /** 2段階認証コードを尋ねることのある、実行中のログイン */
+  private static mfaLogin: AbortController | null = null;
   /** 実行中の自動再ログイン (アカウントごと) */
   private static readonly autoReloginInFlight = new Map<string, Promise<AutoReloginResult>>();
 
@@ -55,6 +57,15 @@ export class AuthManager {
       this.pendingMfa = resolve;
       this.mfaNotifier({ error });
     });
+  }
+
+  /**
+   * 2段階認証コードの入力待ちをやめ、そのログインを終わらせる。
+   * 入力フォームの画面が無くなると待ちが終わらず、以後のログインがすべて LOGIN_WINDOW_LOCK で止まるため、
+   * メインウィンドウを閉じたときと、手動のログインを始めるときに呼ぶ
+   */
+  static cancelMfaWait(): void {
+    if (this.pendingMfa) this.mfaLogin?.abort();
   }
 
   static get isLoggedOut(): boolean {
@@ -109,6 +120,7 @@ export class AuthManager {
    * ここでは復元しない (ID/Pass ログインは LoginWindow 側でアカウント別に復元する)。
    */
   static async login(parent?: BrowserWindow, ssoProvider?: SsoProvider): Promise<boolean> {
+    this.cancelMfaWait();
     return runExclusive(LOGIN_WINDOW_LOCK, async () => {
       await session.fromPartition('persist:nndd-login').clearStorageData();
       return (await this.captureAndAdopt({ parent, ssoProvider })) === 'ok';
@@ -191,6 +203,7 @@ export class AuthManager {
     password: string,
     parent?: BrowserWindow
   ): Promise<FormLoginResult> {
+    this.cancelMfaWait();
     const credentials = { email, password };
     const requestMfaCode = (error?: string): Promise<string | null> => this.requestMfaCode(error);
 
@@ -216,18 +229,22 @@ export class AuthManager {
     }
   ): Promise<LoginWindowResult> {
     return runExclusive(LOGIN_WINDOW_LOCK, async () => {
+      const abort = new AbortController();
+      this.mfaLogin = abort;
       try {
         return await this.captureAndAdopt({
           credentials,
           show: opts.show,
           parent: opts.parent,
           timeoutMs: opts.show ? undefined : SILENT_RELOGIN_TIMEOUT_MS,
-          requestMfaCode: opts.requestMfaCode
+          requestMfaCode: opts.requestMfaCode,
+          signal: abort.signal
         });
       } finally {
         // コードの入力待ちのままウィンドウが終わったら、待ちを捨てる (後から入力したコードを受理したことにしない)
         this.pendingMfa?.(null);
         this.pendingMfa = null;
+        this.mfaLogin = null;
       }
     });
   }
