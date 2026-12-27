@@ -22,6 +22,10 @@ const FAILURE_RETRY_MAX_MS = 10_000;
 const REFRESH_URLS_EVERY_FAILURES = 5;
 /** 番組終了を知ってから、ENDLIST が見えなくても取得をやめるまでの猶予 */
 const ENDED_GRACE_MS = 20_000;
+/** 番組終了後に取得の失敗が続いたとき、残りをあきらめるまでの時間 */
+const ENDED_RETRY_MS = 2 * 60_000;
+/** 最後に取得できたのが番組終了のこれ以上前なら、終わり際が欠けたとみなす */
+const ENDED_GAP_MS = 10_000;
 /** PROGRAM-DATE-TIME が無いとき、通し番号が戻ったままこれだけ続いたら、番号が振り直されたとみなす (古い応答が混ざっただけなら、すぐ追いつく) */
 const SEQ_RESET_CONFIRM_MS = 15_000;
 
@@ -274,15 +278,21 @@ export class LiveRecorder {
     const runTrack = async (t: TrackRecorder): Promise<RecordResult['stopReason']> => {
       let failures = 0;
       let failingSince = 0;
+      /** 最後に成功したプレイリスト取得を始めた時刻。ここまでに配信された分は保存できている */
+      let fetchedAt = 0;
       while (true) {
         if (ctx.signal.aborted) throw new Error('aborted');
         if (ctx.stopSignal.aborted) return 'stopped';
         let intervalMs = POLL_MIN_MS * 2;
+        const pollAt = Date.now();
         try {
           const r = await t.poll(() => ctx.stopSignal.aborted, reportProgress);
           failures = 0;
+          fetchedAt = pollAt;
           reportProgress();
           if (r.endList) return 'endlist';
+          // 1 回の取得に何分もかかることがある (最初から録画するとき)。終了後のプレイリストを読むまでは終わらない
+          if (programEndedAt > 0 && pollAt - programEndedAt > ENDED_GRACE_MS) return 'program-ended';
           intervalMs = Math.min(POLL_MAX_MS, Math.max(POLL_MIN_MS, r.targetDuration * 500));
         } catch (e) {
           if (ctx.signal.aborted) throw e;
@@ -296,7 +306,9 @@ export class LiveRecorder {
             await refreshUrls().catch((err) => log.warn('refresh variant urls failed:', err));
           }
         }
-        if (programEndedAt > 0 && Date.now() - programEndedAt > ENDED_GRACE_MS) return 'program-ended';
+        if (failures > 0 && programEndedAt > 0 && Date.now() - Math.max(programEndedAt, failingSince) > ENDED_RETRY_MS) {
+          return fetchedAt > programEndedAt - ENDED_GAP_MS ? 'program-ended' : 'error';
+        }
         await sleep(intervalMs, ctx.signal, ctx.stopSignal);
       }
     };
