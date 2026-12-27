@@ -25,6 +25,10 @@ export interface LiveAroundFetchOptions {
   currentVposRef: MutableRefObject<() => number>;
   /** 取得済みの範囲 (vpos ms)。コメントを件数の上限で捨てたときは、useLiveCommentFeed が縮める */
   loadedRangesRef: MutableRefObject<LiveCommentRange[]>;
+  /** 追っかけ再生 (巻き戻し) 中か */
+  chasePlayRef: MutableRefObject<boolean>;
+  /** 放送中に件数の上限で捨てたコメントの、最後の位置 (vpos ms)。巻き戻したら、全件取得の番組でもここまでは取り直す */
+  droppedBeforeRef: MutableRefObject<number>;
   setArchiveLoading: Dispatch<SetStateAction<boolean>>;
 }
 
@@ -40,6 +44,8 @@ export function useLiveAroundFetch({
   connectedAtRef,
   currentVposRef,
   loadedRangesRef,
+  chasePlayRef,
+  droppedBeforeRef,
   setArchiveLoading
 }: LiveAroundFetchOptions): void {
   const aroundFetchingRef = useRef(false);
@@ -51,16 +57,18 @@ export function useLiveAroundFetch({
    * シーク時と、再生が取得済み範囲の端に近づいたときに呼ばれる
    */
   const ensureCommentsAround = useCallback(async (): Promise<void> => {
-    if (commentFetchModeRef.current !== 'seek' || aroundFetchingRef.current) return;
+    const droppedBefore = chasePlayRef.current ? droppedBeforeRef.current : -Infinity;
+    if ((commentFetchModeRef.current !== 'seek' && droppedBefore === -Infinity) || aroundFetchingRef.current) return;
     const base = programRef.current?.vposBaseTimeMs;
     if (!base) return;
     const pos = currentVposRef.current() * 10;
     // 番組の開始より前は取得できないので、必要な範囲に含めない
     const needFrom = Math.max(0, pos - AROUND_NEED_BEFORE_MS);
-    // 放送中は接続した時刻より後のコメントは生コメントで届くので、そこまでで足りる
+    if (commentFetchModeRef.current !== 'seek' && needFrom >= droppedBefore) return;
+    // 放送中は接続した時刻より後のコメントは生コメントで届くので、そこまで (件数の上限で捨てた分があれば、そこまで) で足りる
     const needTo = isTimeshiftRef.current
       ? pos + AROUND_NEED_AFTER_MS
-      : Math.min(pos + AROUND_NEED_AFTER_MS, connectedAtRef.current - base);
+      : Math.min(pos + AROUND_NEED_AFTER_MS, Math.max(connectedAtRef.current - base, droppedBefore));
     if (needTo <= needFrom) return;
     const covered = loadedRangesRef.current.some((r) => r.fromVposMs <= needFrom && r.toVposMs >= needTo);
     if (covered || Date.now() < failureRef.current.retryAt) return;

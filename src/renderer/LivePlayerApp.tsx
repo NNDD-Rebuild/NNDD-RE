@@ -109,6 +109,8 @@ export default function LivePlayerApp(): JSX.Element {
   const commentFetchModeRef = useRef<LiveStartResult['commentFetchMode']>('all');
   /** 周辺取得モードで取得済みの範囲 (vpos ms) */
   const loadedRangesRef = useRef<LiveCommentRange[]>([]);
+  /** 放送中に件数の上限で捨てたコメントの、最後の位置 (vpos ms) */
+  const droppedBeforeRef = useRef(-Infinity);
   /** 視聴開始 (接続) した時刻 (unix ms)。これ以降のコメントは生コメントで届く */
   const connectedAtRef = useRef(0);
   /**
@@ -134,6 +136,9 @@ export default function LivePlayerApp(): JSX.Element {
   const { listItems, listItemsRef, pendingPushRef, commentWindowOpenRef, addListItems } = useLiveCommentList({
     currentVposRef,
     isTimeshiftRef,
+    chasePlayRef,
+    loadedRangesRef,
+    droppedBeforeRef,
     sendSnapshotRef
   });
 
@@ -198,13 +203,15 @@ export default function LivePlayerApp(): JSX.Element {
   /** 巻き戻し先の vposMs (切り替え中、シークバーのつまみをここに留めておく)。巻き戻しをしていないときは null */
   const [rewindTargetVposMs, setRewindTargetVposMs] = useState<number | null>(null);
 
-  const { handleLiveComments, handleArchiveComments } = useLiveCommentFeed({
+  const { handleLiveComments, handleArchiveComments, restoreTrimmedComments } = useLiveCommentFeed({
     rendererRef,
     currentVposRef,
     isTimeshiftRef,
     chasePlayAvailableRef,
+    chasePlayRef,
     commentFetchModeRef,
     loadedRangesRef,
+    droppedBeforeRef,
     addListItems,
     setArchiveLoading
   });
@@ -232,6 +239,7 @@ export default function LivePlayerApp(): JSX.Element {
           // hls.js の作り直し (streamUri の変更) より先に、この stream が追っかけ再生かどうかを反映する
           chasePlayRef.current = ev.chasePlay;
           setChasePlay(ev.chasePlay);
+          if (ev.chasePlay) restoreTrimmedComments();
           if (holdPlaybackRef.current) {
             if (ev.chasePlay) {
               setRewinding(true);
@@ -342,7 +350,7 @@ export default function LivePlayerApp(): JSX.Element {
     });
     return off;
     // addListItems / handleLiveComments / handleArchiveComments はいずれも不変 (useCallback)。購読はマウント時の 1 回だけ
-  }, [addListItems, handleLiveComments, handleArchiveComments]);
+  }, [addListItems, handleLiveComments, handleArchiveComments, restoreTrimmedComments]);
 
   // ---- 視聴開始 ----
   useEffect(() => {
@@ -525,6 +533,8 @@ export default function LivePlayerApp(): JSX.Element {
     connectedAtRef,
     currentVposRef,
     loadedRangesRef,
+    chasePlayRef,
+    droppedBeforeRef,
     setArchiveLoading
   });
 

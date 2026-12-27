@@ -1,4 +1,4 @@
-import type { LiveCommentWindowMessage, NNDDREComment } from '@shared/types';
+import type { LiveCommentRange, LiveCommentWindowMessage, NNDDREComment } from '@shared/types';
 import { CommentPosition, IpcChannel } from '@shared/types';
 
 /** 生放送プレイヤー → コメントウィンドウ (main が中継) */
@@ -45,4 +45,11 @@ export function trimLiveComments<T extends { vposMs: number }>(sorted: T[], cent
   }
   const start = Math.min(Math.max(0, lo - MAX_LIVE_COMMENTS / 2), newest);
   return sorted.slice(start, start + MAX_LIVE_COMMENTS);
+}
+
+/** 取得済みの範囲を fromMs〜toMs に縮める (範囲外のコメントを捨てたので、必要になったら取り直せるようにする) */
+export function clipRanges(ranges: LiveCommentRange[], fromMs: number, toMs = Infinity): LiveCommentRange[] {
+  return ranges
+    .map((r) => ({ fromVposMs: Math.max(r.fromVposMs, fromMs), toVposMs: Math.min(r.toVposMs, toMs) }))
+    .filter((r) => r.fromVposMs < r.toVposMs);
 }

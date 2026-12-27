@@ -3,7 +3,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { LiveCommentRange, LiveListItem, LiveStartResult, NNDDREComment } from '@shared/types';
 import { CommentPosition } from '@shared/types';
 import type { CommentRenderer } from '../../components/player/CommentRenderer';
-import { alignNaka, commentKey, MAX_LIVE_COMMENTS, NAKA_LEAD_MS, trimLiveComments } from './liveCommentUtils';
+import { alignNaka, clipRanges, commentKey, MAX_LIVE_COMMENTS, NAKA_LEAD_MS, trimLiveComments } from './liveCommentUtils';
 
 /**
  * 全件取得中、描画エンジンへ過去コメントを反映する間隔 (ms)。
@@ -30,9 +30,13 @@ export interface LiveCommentFeedOptions {
   isTimeshiftRef: MutableRefObject<boolean>;
   /** 追っかけ再生へ切り替えられるか。巻き戻して流す分があるので、生コメントを多めに残す */
   chasePlayAvailableRef: MutableRefObject<boolean>;
+  /** 追っかけ再生 (巻き戻し) 中か */
+  chasePlayRef: MutableRefObject<boolean>;
   commentFetchModeRef: MutableRefObject<LiveStartResult['commentFetchMode']>;
   /** 周辺取得モードで取得済みの範囲。コメントを捨てたら、その分を縮めて取り直せるようにする */
   loadedRangesRef: MutableRefObject<LiveCommentRange[]>;
+  /** 放送中に件数の上限で捨てたコメントの、最後の位置 (vpos ms)。巻き戻したときに、ここまでは取り直す */
+  droppedBeforeRef: MutableRefObject<number>;
   addListItems: (items: LiveListItem[]) => void;
   setArchiveLoading: Dispatch<SetStateAction<boolean>>;
 }
@@ -42,6 +46,8 @@ export interface LiveCommentFeed {
   handleLiveComments: (comments: NNDDREComment[]) => void;
   /** LiveEvent `archiveComments` (過去コメント) の処理 */
   handleArchiveComments: (comments: NNDDREComment[], done: boolean) => void;
+  /** 追っかけ再生に切り替わったとき、件数の上限で描画エンジンから外したコメントを入れ直す */
+  restoreTrimmedComments: () => void;
 }
 
 /**
@@ -53,8 +59,10 @@ export function useLiveCommentFeed({
   currentVposRef,
   isTimeshiftRef,
   chasePlayAvailableRef,
+  chasePlayRef,
   commentFetchModeRef,
   loadedRangesRef,
+  droppedBeforeRef,
   addListItems,
   setArchiveLoading
 }: LiveCommentFeedOptions): LiveCommentFeed {
@@ -92,7 +100,8 @@ export function useLiveCommentFeed({
       });
       // 追っかけ再生に切り替えられるときは、巻き戻して流す分も残す
       const keep = chasePlayAvailableRef.current ? MAX_LIVE_COMMENTS : LIVE_KEEP_WITHOUT_REWIND;
-      rendererRef.current?.addComments(adjusted, keep);
+      // 巻き戻している間は、見ている位置のコメントを押し出さないよう捨てない (戻ったあとの追加で減らす)
+      rendererRef.current?.addComments(adjusted, chasePlayRef.current ? Infinity : keep);
       // 過去コメントとの突き合わせ用に受信分を覚えておく
       const live = liveAddedRef.current;
       comments.forEach((c, i) => {
@@ -103,11 +112,25 @@ export function useLiveCommentFeed({
       // 届くたびに詰め直さないよう、1 割超えてからまとめて捨てる
       if (live.length > keep * 1.1) {
         for (const x of live.splice(0, live.length - keep)) liveKeysRef.current.delete(x.key);
+        if (chasePlayAvailableRef.current) {
+          droppedBeforeRef.current = Math.max(droppedBeforeRef.current, live[0].comment.vposMs);
+        }
       }
       addListItems(comments.map((c) => ({ key: commentKey(c), vposMs: c.vposMs, comment: c })));
     },
-    [currentVposRef, rendererRef, chasePlayAvailableRef, addListItems]
+    [currentVposRef, rendererRef, chasePlayAvailableRef, chasePlayRef, droppedBeforeRef, addListItems]
   );
+
+  /** 放送中: 開いた時点より前のコメント + 受信済みの生コメント (重複は生コメント側を優先) を描画エンジンへ渡す */
+  const applyLive = useCallback((): void => {
+    const past = archiveRef.current.filter((c) => !liveKeysRef.current.has(commentKey(c))).map(alignNaka);
+    const merged = [...past, ...liveAddedRef.current.map((x) => x.comment)];
+    rendererRef.current?.setComments(chasePlayRef.current ? merged : merged.slice(-MAX_LIVE_COMMENTS));
+  }, [rendererRef, chasePlayRef]);
+
+  const restoreTrimmedComments = useCallback((): void => {
+    if (archiveRef.current.length + liveAddedRef.current.length > MAX_LIVE_COMMENTS) applyLive();
+  }, [applyLive]);
 
   const handleArchiveComments = useCallback(
     (comments: NNDDREComment[], done: boolean): void => {
@@ -126,27 +149,37 @@ export function useLiveCommentFeed({
           return;
         }
         const all = [...unique.values()].sort((a, b) => a.vposMs - b.vposMs);
-        const sorted = trimLiveComments(all, isTimeshiftRef.current ? currentVposRef.current() * 10 : null);
+        const sorted = trimLiveComments(
+          all,
+          isTimeshiftRef.current || chasePlayRef.current ? currentVposRef.current() * 10 : null
+        );
         archiveRef.current = sorted;
         appliedArchiveCountRef.current = sorted.length;
-        if (sorted !== all && isTimeshiftRef.current) {
+        if (sorted !== all) {
           // 捨てた範囲へシークしたときに取り直せるよう、取得済みの範囲から外す
           const from = sorted[0] === all[0] ? -Infinity : sorted[0].vposMs;
           const to = sorted[sorted.length - 1] === all[all.length - 1] ? Infinity : sorted[sorted.length - 1].vposMs;
-          loadedRangesRef.current = loadedRangesRef.current
-            .map((r) => ({ fromVposMs: Math.max(r.fromVposMs, from), toVposMs: Math.min(r.toVposMs, to) }))
-            .filter((r) => r.fromVposMs < r.toVposMs);
+          loadedRangesRef.current = clipRanges(loadedRangesRef.current, from, to);
         }
         if (isTimeshiftRef.current) {
           rendererRef.current?.setComments(sorted.map(alignNaka));
         } else {
-          // 放送中: 開いた時点より前のコメント + 受信済みの生コメント (重複は生コメント側を優先)
-          const past = sorted.filter((c) => !liveKeysRef.current.has(commentKey(c))).map(alignNaka);
-          rendererRef.current?.setComments([...past, ...liveAddedRef.current.map((x) => x.comment)].slice(-MAX_LIVE_COMMENTS));
+          applyLive();
         }
-      }, done ? 0 : commentFetchModeRef.current === 'seek' ? 300 : ARCHIVE_APPLY_INTERVAL_MS);
+      }, done ? 0 : commentFetchModeRef.current === 'seek' || droppedBeforeRef.current > -Infinity ? 300 : ARCHIVE_APPLY_INTERVAL_MS);
     },
-    [setArchiveLoading, addListItems, isTimeshiftRef, rendererRef, commentFetchModeRef, currentVposRef, loadedRangesRef]
+    [
+      setArchiveLoading,
+      addListItems,
+      applyLive,
+      isTimeshiftRef,
+      chasePlayRef,
+      rendererRef,
+      commentFetchModeRef,
+      currentVposRef,
+      loadedRangesRef,
+      droppedBeforeRef
+    ]
   );
 
   useEffect(
@@ -157,5 +190,5 @@ export function useLiveCommentFeed({
     []
   );
 
-  return { handleLiveComments, handleArchiveComments };
+  return { handleLiveComments, handleArchiveComments, restoreTrimmedComments };
 }

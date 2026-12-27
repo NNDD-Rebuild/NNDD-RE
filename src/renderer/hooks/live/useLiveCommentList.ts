@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
-import type { LiveListItem } from '@shared/types';
-import { pushToCommentWindow, trimLiveComments } from './liveCommentUtils';
+import type { LiveCommentRange, LiveListItem } from '@shared/types';
+import { clipRanges, pushToCommentWindow, trimLiveComments } from './liveCommentUtils';
 
 /** コメントリストの並び替え・再描画をまとめる間隔 (ms) */
 const LIST_FLUSH_MS = 300;
@@ -10,6 +10,12 @@ export interface LiveCommentListOptions {
   /** 今映っている映像の vpos (1/100秒) を返す関数 */
   currentVposRef: MutableRefObject<() => number>;
   isTimeshiftRef: MutableRefObject<boolean>;
+  /** 追っかけ再生 (巻き戻し) 中か */
+  chasePlayRef: MutableRefObject<boolean>;
+  /** 周辺取得で取得済みの範囲。行を捨てたら縮める */
+  loadedRangesRef: MutableRefObject<LiveCommentRange[]>;
+  /** 放送中に件数の上限で捨てたコメントの、最後の位置 (vpos ms) */
+  droppedBeforeRef: MutableRefObject<number>;
   /** コメントウィンドウへ全件 (snapshot) を送る */
   sendSnapshotRef: MutableRefObject<() => void>;
 }
@@ -30,8 +36,16 @@ export interface LiveCommentList {
  * 生放送のコメントリスト (コメント + お知らせ) の行を貯めるフック。
  * 開いているコメントウィンドウへは追加分だけ送る。
  * 件数の上限を超えたら、放送中は古い行から、タイムシフトは再生位置から遠い行から捨てる。
+ * 巻き戻している間は、見ている位置の行を捨てないよう、低遅延の視聴に戻るまで待つ。
  */
-export function useLiveCommentList({ currentVposRef, isTimeshiftRef, sendSnapshotRef }: LiveCommentListOptions): LiveCommentList {
+export function useLiveCommentList({
+  currentVposRef,
+  isTimeshiftRef,
+  chasePlayRef,
+  loadedRangesRef,
+  droppedBeforeRef,
+  sendSnapshotRef
+}: LiveCommentListOptions): LiveCommentList {
   /** コメントリストの全行 (vposMs 昇順) と重複判定用キー */
   const listItemsRef = useRef<LiveListItem[]>([]);
   const listKeysRef = useRef(new Set<string>());
@@ -56,9 +70,15 @@ export function useLiveCommentList({ currentVposRef, isTimeshiftRef, sendSnapsho
     listFlushTimer.current = window.setTimeout(() => {
       listFlushTimer.current = null;
       listItemsRef.current.sort((a, b) => a.vposMs - b.vposMs);
-      const kept = trimLiveComments(listItemsRef.current, isTimeshiftRef.current ? currentVposRef.current() * 10 : null);
+      const kept = chasePlayRef.current
+        ? listItemsRef.current
+        : trimLiveComments(listItemsRef.current, isTimeshiftRef.current ? currentVposRef.current() * 10 : null);
       const trimmed = kept !== listItemsRef.current;
       if (trimmed) {
+        if (!isTimeshiftRef.current) {
+          droppedBeforeRef.current = Math.max(droppedBeforeRef.current, kept[0].vposMs);
+          loadedRangesRef.current = clipRanges(loadedRangesRef.current, kept[0].vposMs);
+        }
         listItemsRef.current = kept;
         listKeysRef.current = new Set(kept.map((it) => it.key));
       }
