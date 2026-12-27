@@ -171,6 +171,11 @@ export class LiveSession {
   /** 視聴 WebSocket が切れた時刻。つながっている間は 0 */
   private disconnectedAt = 0;
   private quality = 'abr';
+  /**
+   * 画質・追っかけ再生の切り替えを頼み、まだ stream を受け取っていない。
+   * 切断で要求が失われても、続き (reconnect: true) としてつなぐと stream が来ないので、このときは新しい視聴として接続する
+   */
+  private streamRequested = false;
   private program: LiveProgramInfo | null = null;
   private isTimeshift = false;
   /** 追っかけ再生 (放送中に過去へ巻き戻せる HLS) で視聴するか */
@@ -274,7 +279,7 @@ export class LiveSession {
 
   changeQuality(quality: string): void {
     this.quality = quality;
-    this.send({ type: 'changeStream', data: this.streamRequest() });
+    this.requestStream();
   }
 
   /** 追っかけ再生 (巻き戻し可能・高遅延) と通常のライブ視聴 (低遅延) を切り替える。新しい stream が届く */
@@ -282,6 +287,11 @@ export class LiveSession {
     const next = enabled && this.chasePlayAvailable;
     if (next === this.chasePlay) return;
     this.chasePlay = next;
+    this.requestStream();
+  }
+
+  private requestStream(): void {
+    this.streamRequested = true;
     this.send({ type: 'changeStream', data: this.streamRequest() });
   }
 
@@ -363,13 +373,14 @@ export class LiveSession {
     this.ws = ws;
 
     ws.addEventListener('open', () => {
-      log.info(`ws open (${this.programId}, reconnect=${reconnect})`);
+      const resume = reconnect && !this.streamRequested;
+      log.info(`ws open (${this.programId}, reconnect=${resume})`);
       this.send({
         type: 'startWatching',
         data: {
           stream: this.streamRequest(),
           room: { protocol: 'webSocket', commentable: true },
-          reconnect
+          reconnect: resume
         }
       });
     });
@@ -499,6 +510,7 @@ export class LiveSession {
         break;
       }
       case 'stream':
+        this.streamRequested = false;
         this.onStreamCookies((d.cookies as LiveStreamCookie[] | undefined) ?? []);
         this.emit({
           type: 'stream',
