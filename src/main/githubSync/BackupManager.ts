@@ -8,8 +8,9 @@ import { LibraryManager } from '../db/LibraryManager';
 import { fillConfigDefaults, getConfigStore, type NnddConfig } from '../config/ConfigStore';
 import { applyConfigToMain } from '../config/applyConfig';
 import { GitHubAuthManager } from '../github/GitHubAuthManager';
-import { GistClient } from '../github/GistClient';
+import { GistClient, type GistDetail } from '../github/GistClient';
 import { toPortableImageUrl } from '../util/imageOrigin';
+import { runExclusive } from '../util/KeyedMutex';
 import { createLogger } from '../util/Logger';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
 
@@ -17,6 +18,12 @@ const log = createLogger('BackupManager');
 
 /** 版を記録していない (古いアプリで同期した) プロファイルで、Gist の更新日時と比べるときに許す時計のずれ */
 const CLOCK_SKEW_MS = 5 * 60_000;
+
+/**
+ * GitHub との同期を 1 つずつ行うためのキー。
+ * 重なると、送信中の内容を「届いていない」と判断して、自分が送った版を別の PC のものと取り違える
+ */
+const SYNC_LOCK = 'github-sync';
 
 /**
  * バックアップに含める設定キーのホワイトリスト。
@@ -121,12 +128,18 @@ export class BackupManager {
    * まだどのローカルプロファイルにも紐付いていないものを新規プロファイルとして取り込む (この PC で削除したものを除く)。
    * 別端末で作成したバックアップを、ログインしただけで一覧に反映させるための補助。
    */
-  async importProfilesFromGitHub(): Promise<SyncProfile[]> {
+  importProfilesFromGitHub(): Promise<SyncProfile[]> {
+    return runExclusive(SYNC_LOCK, () => this.importUnlinkedGists());
+  }
+
+  private async importUnlinkedGists(): Promise<SyncProfile[]> {
     const token = GitHubAuthManager.getToken();
     if (!token) return [];
 
     let candidates: GistSummary[];
     try {
+      // 応答を受け取れなかった新規作成の Gist を、別のプロファイルとして取り込まないよう、先に元のプロファイルへ紐付ける
+      for (const p of this.listProfiles()) if (!p.gistId) await this.settlePendingUpload(token, p);
       candidates = await new GistClient(token).listCandidates();
     } catch (e) {
       log.warn('import profiles from github failed:', e);
@@ -338,7 +351,13 @@ export class BackupManager {
       const dao = this.library.playlistDao;
       // 同期の情報が無いバックアップ (古いアプリで作成・同期を始める前) では、今の同名のプレイリストの同期とアイコンを引き継ぐ。
       // 同期が外れると、もう一度同期したときにニコニコ側へ同じマイリストが重複して作られる
-      const current = new Map(dao.list(account).map((p) => [p.name, p]));
+      const playlists = dao.list(account);
+      const current = new Map(playlists.map((p) => [p.name, p]));
+      // ライブラリ内のサムネイルはバックアップに入らないので、今の項目から引き継ぐ
+      const thumbnails = new Map<string, string>();
+      for (const p of playlists) {
+        for (const it of dao.getItems(p.id)) if (it.thumbnailUrl) thumbnails.set(it.videoId, it.thumbnailUrl);
+      }
       dao.clearAll(account);
       for (const p of data.playlist) {
         const created = dao.create(account, p.name);
@@ -348,7 +367,7 @@ export class BackupManager {
         const link = p.syncKey && p.serverMylistId ? p : before;
         if (link?.syncKey && link.serverMylistId) dao.restoreLink(created.id, account, link.serverMylistId, link.syncKey);
         for (const item of p.items) {
-          dao.addVideo(created.id, item);
+          dao.addVideo(created.id, { ...item, thumbnailUrl: item.thumbnailUrl || (thumbnails.get(item.videoId) ?? '') });
         }
       }
       applied.playlist = true;
@@ -481,7 +500,7 @@ export class BackupManager {
     try {
       const gist = profile.gistId
         ? await client.update(profile.gistId, content)
-        : await client.create(content, `${GitHubApi.BACKUP_DESCRIPTION_PREFIX}: ${profile.name}`);
+        : await client.create(content, this.gistDescription(profile));
       this.updateProfile(profile.id, {
         gistId: gist.id,
         lastSyncedAt: new Date().toISOString(),
@@ -500,14 +519,23 @@ export class BackupManager {
   }
 
   /** 手動アップロード。変更の有無に関わらず常に実行する。 */
-  async upload(profileId: string): Promise<BackupResult> {
-    const token = GitHubAuthManager.getToken();
-    if (!token) return { ok: false, error: 'GitHubにログインしていません' };
+  upload(profileId: string): Promise<BackupResult> {
+    return runExclusive(SYNC_LOCK, async () => {
+      const token = GitHubAuthManager.getToken();
+      if (!token) return { ok: false, error: 'GitHubにログインしていません' };
 
-    const profile = this.getProfile(profileId);
-    const payload = this.buildPayload(profile.dataScope);
-    const hash = this.computeContentHash(payload);
-    return this.uploadPayload(token, profile, payload, hash);
+      let profile = this.getProfile(profileId);
+      if (!profile.gistId) {
+        try {
+          profile = await this.settlePendingUpload(token, profile);
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : String(e) };
+        }
+      }
+      const payload = this.buildPayload(profile.dataScope);
+      const hash = this.computeContentHash(payload);
+      return this.uploadPayload(token, profile, payload, hash);
+    });
   }
 
   /**
@@ -528,21 +556,15 @@ export class BackupManager {
 
   /**
    * 前回のアップロードで応答を受け取れていなければ (終了時の時間切れ・通信断)、届いていたかを Gist の内容で確かめて記録に反映する。
-   * 反映しないと、自分が送った版を別の PC が送ったものと取り違える
+   * 反映しないと、自分が送った版を別の PC が送ったものと取り違えたり、Gist を二重に作ったりする
    */
   private async settlePendingUpload(token: string, profile: SyncProfile): Promise<SyncProfile> {
-    if (!profile.gistId || !profile.pendingUploadHash) return profile;
-    const gist = await new GistClient(token).get(profile.gistId);
-    const raw = gist.files[GitHubApi.BACKUP_FILE_NAME]?.content;
-    let arrived = false;
-    try {
-      arrived = !!raw && this.computeContentHash(parseBackupPayload(raw)) === profile.pendingUploadHash;
-    } catch (e) {
-      log.warn('pending upload check: remote content is not readable:', e);
-    }
-    if (!arrived) return this.updateProfile(profile.id, { pendingUploadHash: undefined });
+    if (!profile.pendingUploadHash) return profile;
+    const gist = await this.findArrivedGist(new GistClient(token), profile);
+    if (!gist) return this.updateProfile(profile.id, { pendingUploadHash: undefined });
     log.info(`previous upload had arrived: ${profile.name}`);
     return this.updateProfile(profile.id, {
+      gistId: gist.id,
       lastSyncedAt: gist.updatedAt,
       lastSyncDirection: 'upload',
       lastUploadedContentHash: profile.pendingUploadHash,
@@ -550,6 +572,34 @@ export class BackupManager {
       pendingUploadHash: undefined,
       autoUploadBlocked: undefined
     });
+  }
+
+  /** 応答を受け取れなかったアップロードの内容が入っている Gist。新規作成だったときは、どのプロファイルにも紐付いていないものから探す */
+  private async findArrivedGist(client: GistClient, profile: SyncProfile): Promise<GistDetail | null> {
+    let ids: string[];
+    if (profile.gistId) {
+      ids = [profile.gistId];
+    } else {
+      const linked = new Set(this.listProfiles().map((p) => p.gistId));
+      const description = this.gistDescription(profile);
+      ids = (await client.listCandidates())
+        .filter((g) => g.description === description && !linked.has(g.id))
+        .map((g) => g.id);
+    }
+    for (const id of ids) {
+      const gist = await client.get(id);
+      const raw = gist.files[GitHubApi.BACKUP_FILE_NAME]?.content;
+      try {
+        if (raw && this.computeContentHash(parseBackupPayload(raw)) === profile.pendingUploadHash) return gist;
+      } catch (e) {
+        log.warn('pending upload check: remote content is not readable:', e);
+      }
+    }
+    return null;
+  }
+
+  private gistDescription(profile: SyncProfile): string {
+    return `${GitHubApi.BACKUP_DESCRIPTION_PREFIX}: ${profile.name}`;
   }
 
   /** 自動アップロードで、別の PC の内容を上書きしてしまう場合に、その理由を返す。問題なければ null */
@@ -567,7 +617,11 @@ export class BackupManager {
       : null;
   }
 
-  async download(profileId: string): Promise<BackupResult> {
+  download(profileId: string): Promise<BackupResult> {
+    return runExclusive(SYNC_LOCK, () => this.downloadLatest(profileId));
+  }
+
+  private async downloadLatest(profileId: string): Promise<BackupResult> {
     const token = GitHubAuthManager.getToken();
     if (!token) return { ok: false, error: 'GitHubにログインしていません' };
 
@@ -600,7 +654,11 @@ export class BackupManager {
    * 前回アップロード時からデータが変わっていなければスキップする (手動アップロードは対象外)。
    * 別の PC が更新していたら、上書きせずに止めて autoUploadBlocked に理由を残す。
    */
-  async autoUploadActiveProfile(): Promise<void> {
+  autoUploadActiveProfile(): Promise<void> {
+    return runExclusive(SYNC_LOCK, () => this.autoUpload());
+  }
+
+  private async autoUpload(): Promise<void> {
     try {
       const token = GitHubAuthManager.getToken();
       if (!token) {
@@ -669,7 +727,11 @@ export class BackupManager {
    * 指定リビジョン時点の内容をローカルへ復元する (ダウンロードの世代指定版)。
    * Gist自体 (リモート) は変更しない — あくまでローカルへの反映のみ。
    */
-  async restoreRevision(profileId: string, sha: string): Promise<BackupResult> {
+  restoreRevision(profileId: string, sha: string): Promise<BackupResult> {
+    return runExclusive(SYNC_LOCK, () => this.applyRevision(profileId, sha));
+  }
+
+  private async applyRevision(profileId: string, sha: string): Promise<BackupResult> {
     const token = GitHubAuthManager.getToken();
     if (!token) return { ok: false, error: 'GitHubにログインしていません' };
     const profile = this.getProfile(profileId);
