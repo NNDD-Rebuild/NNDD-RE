@@ -95,6 +95,17 @@ export class LocalTranscodeCache {
     }
   }
 
+  /** 最近使ったものとして残るよう、更新時刻を今にする。ハードリンクは元の動画の時刻まで変わるので触らない (整理でも消されない) */
+  private static async touch(filePath: string): Promise<void> {
+    try {
+      if ((await fs.promises.stat(filePath)).nlink > 1) return;
+      const now = new Date();
+      await fs.promises.utimes(filePath, now, now);
+    } catch (e) {
+      log.warn('touch failed:', e);
+    }
+  }
+
   /** 同一ボリューム内はハードリンク、失敗時はコピーでファイルを複製する。 */
   private static async linkOrCopy(src: string, dest: string): Promise<void> {
     try {
@@ -104,6 +115,8 @@ export class LocalTranscodeCache {
       const tmp = `${dest}.${crypto.randomUUID()}.tmp`;
       try {
         await fs.promises.copyFile(src, tmp);
+        // 整理は更新時刻の古い順に消す。元のファイルの古い時刻のままだと、使っている最中に消される
+        await this.touch(tmp);
         await fs.promises.rename(tmp, dest);
       } catch (e) {
         await fs.promises.rm(tmp, { force: true }).catch(() => {});
@@ -123,7 +136,10 @@ export class LocalTranscodeCache {
       return null;
     }
     const outputPath = path.join(this.cacheDir(), `${key}${ext}`);
-    if (fs.existsSync(outputPath)) return outputPath;
+    if (fs.existsSync(outputPath)) {
+      await this.touch(outputPath);
+      return outputPath;
+    }
 
     log.info(`拡張子とコンテナ不一致 (実体は${ext}):`, filePath, '->', outputPath);
     try {
