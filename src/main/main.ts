@@ -67,6 +67,8 @@ let backupManager: BackupManager | null = null;
 let cmdApi: CmdApi | null = null;
 // before-quit 開始後は true。メインウィンドウの close でトレイ常駐に回さず、終了処理の二重実行も防ぐ。
 let quitCleanupStarted = false;
+// 終了処理がすべて終わったか。true になるまで、アプリを終了させない
+let quitCleanupDone = false;
 // 終了の確認ダイアログを表示中か (二重に出さない)
 let quitDialogOpen = false;
 // 終了のために録画を保存している途中か
@@ -110,6 +112,7 @@ const pendingCmdUrls: string[] = [];
 if (!gotTheLock) {
   // 何も始めていないので、終了処理 (保存・アップロードなど) は行わない
   quitCleanupStarted = true;
+  quitCleanupDone = true;
   app.quit();
 } else {
   markSessionStart();
@@ -449,46 +452,52 @@ async function confirmQuitWhileRecording(): Promise<boolean> {
 
 // before-quit はリスナーが Promise を返しても Electron 自身は完了を待たないため、
 // event.preventDefault() で一旦終了をキャンセルし、非同期クリーンアップ完了後に
-// 改めて app.quit() を呼ぶ (2回目の発火は quitCleanupStarted で素通りさせる)。
+// 改めて app.quit() を呼ぶ (2回目の発火は quitCleanupDone で素通りさせる)。
+// 途中でウィンドウがすべて閉じても before-quit が発火するので、終わるまでは止め続ける。
 app.on('before-quit', (event) => {
-  if (quitCleanupStarted) return;
+  if (quitCleanupDone) return;
   event.preventDefault();
-  if (quitDialogOpen) return;
+  if (quitCleanupStarted || quitDialogOpen) return;
 
   void (async () => {
     if (!(await confirmQuitWhileRecording())) return;
     if (quitCleanupStarted) return; // 保存を待っている間に「すぐに終了」が選ばれた
     quitCleanupStarted = true;
 
-    saveTelemetryQueue();
-    stopStreamServer();
-    PlayerManager.get().closeAll();
-    // 内蔵HTTPサーバーと Tailscale への公開 (serve の設定・サイドカー) を止める。応答しなくても終了を妨げない
-    await Promise.race([shutdownHttpServer().catch(() => {}), new Promise<void>((r) => setTimeout(r, 5000))]);
-    // ストリーミングキャッシュ (userData/cache/movie) は次回シーク再生のため保持する
-    if (trayManager) {
-      trayManager.destroy();
-      trayManager = null;
-    }
+    try {
+      saveTelemetryQueue();
+      stopStreamServer();
+      PlayerManager.get().closeAll();
+      // 内蔵HTTPサーバーと Tailscale への公開 (serve の設定・サイドカー) を止める。応答しなくても終了を妨げない
+      await Promise.race([shutdownHttpServer().catch(() => {}), new Promise<void>((r) => setTimeout(r, 5000))]);
+      // ストリーミングキャッシュ (userData/cache/movie) は次回シーク再生のため保持する
+      if (trayManager) {
+        trayManager.destroy();
+        trayManager = null;
+      }
 
-    // 終了時自動アップロード: library.close() より前に実行。前回アップロード時から
-    // 変更がなければ内部でスキップされる (無駄なアップロードの積み重ねを防ぐ)。
-    // ネットワーク遅延で終了処理がハングしないよう、最大8秒でタイムアウトして先へ進む。
-    if (backupManager) {
-      await Promise.race([
-        backupManager.autoUploadActiveProfile(),
-        new Promise<void>((resolve) => setTimeout(resolve, 8000))
-      ]);
-      backupManager = null;
-    }
+      // 終了時自動アップロード: library.close() より前に実行。前回アップロード時から
+      // 変更がなければ内部でスキップされる (無駄なアップロードの積み重ねを防ぐ)。
+      // ネットワーク遅延で終了処理がハングしないよう、最大8秒でタイムアウトして先へ進む。
+      if (backupManager) {
+        await Promise.race([
+          backupManager.autoUploadActiveProfile(),
+          new Promise<void>((resolve) => setTimeout(resolve, 8000))
+        ]);
+        backupManager = null;
+      }
 
-    if (library) {
-      library.close();
-      library = null;
-    }
+      if (library) {
+        library.close();
+        library = null;
+      }
 
-    // 終了処理の待ち時間中に増えた分も残す (送れなかった操作イベントは次回起動時に送る)
-    saveTelemetryQueue();
+      // 終了処理の待ち時間中に増えた分も残す (送れなかった操作イベントは次回起動時に送る)
+      saveTelemetryQueue();
+    } catch (e) {
+      log.error('quit cleanup failed:', e);
+    }
+    quitCleanupDone = true;
     // ダウンロード済みの更新は、終了処理がすべて終わってから適用する
     try {
       getUpdateManager().installOnQuit();
