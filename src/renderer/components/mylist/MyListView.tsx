@@ -123,6 +123,15 @@ export function MyListView(): JSX.Element {
   // 選択状態 (shift/ctrl クリック)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [lastClickedId, setLastClickedId] = useState<string | null>(null);
+  // 絞り込みで表示から外れた動画は選択からも外す (選択数の表示と、一括DLの対象を合わせる)
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const visible = new Set(filteredItems.map((it) => it.videoId));
+      const next = new Set([...prev].filter((id) => visible.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [filteredItems]);
 
   // 左ペイン名前編集
   const [editingUrl, setEditingUrl] = useState<string | null>(null);
