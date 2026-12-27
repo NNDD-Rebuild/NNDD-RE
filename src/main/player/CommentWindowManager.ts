@@ -52,6 +52,11 @@ export class CommentWindowManager {
     getConfigStore().set('player.commentWindowAutoOpen', true);
 
     if (this.win && !this.win.isDestroyed()) {
+      if (!this.ready) {
+        // まだ受け取れないので、準備ができたときに送る内容を差し替える
+        this.pendingInit = data;
+        return;
+      }
       // 既存ウィンドウに新データを送信してフォーカス (位置は維持)
       this.win.webContents.send(IpcChannel.COMMENT_WINDOW_INIT, data);
       revealWindow(this.win);
