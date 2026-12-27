@@ -18,7 +18,8 @@ import { extractLiveIdFromInput } from '@shared/utils/liveId';
 import { extractVideoIdFromInput } from '@shared/utils/videoId';
 import type { DownloadKind } from '@shared/types/download';
 import { enqueueDownload } from '../../util/enqueueDownload';
-import { useSearchHistory } from '@renderer/hooks/useInputHistory';import { SavedSearchSidebar } from './SavedSearchSidebar';
+import { useSearchHistory } from '@renderer/hooks/useInputHistory';
+import { SavedSearchSidebar } from './SavedSearchSidebar';
 import { SEARCH_SORT_OPTIONS } from './searchOptions';
 import { isPlainKey } from '@renderer/util/keyboard';
 
