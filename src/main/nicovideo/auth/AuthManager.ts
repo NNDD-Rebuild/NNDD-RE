@@ -352,8 +352,9 @@ export class AuthManager {
         );
         return result === 'ok';
       });
-      if (switched()) return switchedResult;
+      // 旧形式の認証情報でのログインは、成功するとアカウントが登録されてキーが変わる。切り替えと取り違えないよう、先に成功を見る
       if (hiddenOk) return { ok: true };
+      if (switched()) return switchedResult;
 
       // サイレント失敗は ID/Pass 誤りと断定できない (Turnstile/2FA 要求の可能性) ため
       // 保存情報は消さず、ユーザーの手動ログインに委ねる。
