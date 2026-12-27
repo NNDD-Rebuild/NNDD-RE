@@ -45,14 +45,26 @@ export function readCompleteUntil(filePath: string, existing: NNDDREComment[]): 
 
 /**
  * 直近だけ取得したコメントが、保存済みのコメントに途切れなくつながるか。
- * 保存済みのコメントが無ければ、つなぐ相手が無いので true
+ * 保存済みのコメントが無ければ、つなぐ相手が無いので true。
+ * チャンネル動画などは main のスレッドが複数あり、コメントの少ないスレッドだけがつながることがあるため、スレッドごとに確かめる
  */
 export function connectsToSaved(filePath: string, fresh: NNDDREComment[]): boolean {
   const existing = CommentXmlReader.readFile(filePath);
   if (existing.length === 0) return true;
-  const main = fresh.filter((c) => c.fork === 'main');
-  if (main.length === 0) return false;
-  return main.reduce((m, c) => Math.min(m, c.date), Infinity) <= readCompleteUntil(filePath, existing);
+  const completeUntil = readCompleteUntil(filePath, existing);
+  const mainThreads = new Map<string, { newestSaved: number; oldestFresh: number }>();
+  for (const c of existing) {
+    if (normalizeFork(c.fork, 'main') !== 'main') continue;
+    const t = mainThreads.get(c.thread);
+    if (t) t.newestSaved = Math.max(t.newestSaved, c.date);
+    else mainThreads.set(c.thread, { newestSaved: c.date, oldestFresh: Infinity });
+  }
+  for (const c of fresh) {
+    if (c.fork !== 'main') continue;
+    const t = mainThreads.get(c.thread);
+    if (t) t.oldestFresh = Math.min(t.oldestFresh, c.date);
+  }
+  return mainThreads.size > 0 && [...mainThreads.values()].every((t) => t.oldestFresh <= Math.min(completeUntil, t.newestSaved));
 }
 
 function readMark(filePath: string): number | undefined {
