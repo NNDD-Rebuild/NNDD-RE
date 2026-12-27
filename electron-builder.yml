@@ -11,6 +11,13 @@ files:
   - out/renderer/**
   - resources/**
   - LICENSE
+# トレイアイコン (TrayManager)
+extraResources:
+  - from: build
+    to: build
+    filter:
+      - icon.ico
+      - icon.png
 asar: true
 asarUnpack:
   - resources/**

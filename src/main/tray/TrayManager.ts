@@ -31,11 +31,10 @@ export class TrayManager {
       return;
     }
 
-    // アイコン読み込み (build/icon.png または resources/icons/tray.png)
+    // Windows は .ico をそのまま渡し、画面の拡大率に合う大きさを選ばせる (縮小した PNG だと粗くなる)
     const iconPath = this.resolveIconPath();
-    const img = iconPath
-      ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
-      : nativeImage.createEmpty();
+    let img = iconPath ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty();
+    if (iconPath && !iconPath.endsWith('.ico')) img = img.resize({ width: 16, height: 16 });
 
     this.tray = new Tray(img);
     this.tray.setToolTip('NNDD-RE - ニコニコ動画 ダウンローダー');
@@ -52,10 +51,11 @@ export class TrayManager {
   }
 
   private resolveIconPath(): string | null {
+    const name = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
     const candidates = [
-      path.join(process.resourcesPath, 'build', 'icon.png'),
-      path.join(__dirname, '../../build/icon.png'),
-      path.join(app.getAppPath(), 'build', 'icon.png'),
+      path.join(process.resourcesPath, 'build', name), // 配布版 (electron-builder.yml の extraResources)
+      path.join(__dirname, '../../build', name),
+      path.join(app.getAppPath(), 'build', name),
       path.join(__dirname, '../../resources/icons/tray.png')
     ];
     for (const p of candidates) {
