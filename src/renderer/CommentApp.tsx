@@ -128,9 +128,10 @@ export default function CommentApp(): JSX.Element {
   useEffect(() => {
     const prev = prevTabRef.current;
     prevTabRef.current = tab;
-    if (tab === 'pastComments' && pastForPlayer.length > 0) {
-      window.nndd.send(IpcChannel.COMMENT_WINDOW_PAST_PUSH, pastForPlayer);
-    } else if (prev === 'pastComments' && tab !== 'pastComments') {
+    if (tab === 'pastComments') {
+      // 0 件なら null を送り、前に取得した過去コメントを消して、今のコメントの表示に戻す
+      window.nndd.send(IpcChannel.COMMENT_WINDOW_PAST_PUSH, pastForPlayer.length > 0 ? pastForPlayer : null);
+    } else if (prev === 'pastComments') {
       window.nndd.send(IpcChannel.COMMENT_WINDOW_PAST_PUSH, null);
     }
   }, [tab, pastForPlayer]);
