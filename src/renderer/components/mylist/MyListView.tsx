@@ -839,12 +839,16 @@ export function MyListView(): JSX.Element {
     }
   };
 
+  /** 表示中の一覧 (絞り込み後) で、1つ隣の動画の前後へ移す。隠れている動画どうしの順番は変えない */
   const moveItem = (index: number, dir: -1 | 1): void => {
     if (selected?.kind !== 'playlist') return;
-    const target = index + dir;
-    if (target < 0 || target >= items.length) return;
-    const next = [...items];
-    [next[index], next[target]] = [next[target], next[index]];
+    const moving = filteredItems[index];
+    const neighbor = filteredItems[index + dir];
+    if (!moving || !neighbor) return;
+    const next = items.filter((it) => it.videoId !== moving.videoId);
+    const neighborIndex = next.findIndex((it) => it.videoId === neighbor.videoId);
+    if (neighborIndex < 0) return;
+    next.splice(dir === 1 ? neighborIndex + 1 : neighborIndex, 0, moving);
     setItems(next);
     window.nndd
       .invoke(IpcChannel.PLAYLIST_REORDER, {
@@ -1170,8 +1174,8 @@ export function MyListView(): JSX.Element {
                   renderItem={(it) => (
                     <MyListItemCell
                       item={it}
-                      index={items.findIndex((x) => x.videoId === it.videoId)}
-                      itemCount={items.length}
+                      index={filteredItems.indexOf(it)}
+                      itemCount={filteredItems.length}
                       displayMode={displayMode}
                       isSelected={selectedIds.has(it.videoId)}
                       isPlaylist={isPlaylistSelected}
