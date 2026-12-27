@@ -86,6 +86,8 @@ export class NdgrClient {
   private snapshotRead = false;
   /** 次に view API へ渡す位置 (unix 秒)。まだ受信していなければ now */
   private at = 'now';
+  /** 失敗が続いたため、受信をやめたか */
+  gaveUp = false;
 
   constructor(
     private readonly viewUri: string,
@@ -265,7 +267,10 @@ export class NdgrClient {
         if (failures === 1) failingSince = Date.now();
         log.warn(`view failed (${failures}):`, e);
         if (failures === MAX_FAILURES + 1) this.handlers.onError(e);
-        if (Date.now() - failingSince > MAX_OUTAGE_MS) return;
+        if (Date.now() - failingSince > MAX_OUTAGE_MS) {
+          this.gaveUp = true;
+          return;
+        }
         readPrevious = true;
         // 位置が古すぎるなどで断られたら、今の位置から受信し直す
         if (isPermanent(e)) this.at = 'now';

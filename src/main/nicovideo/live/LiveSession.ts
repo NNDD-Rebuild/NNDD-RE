@@ -173,10 +173,11 @@ export class LiveSession {
   private disconnectedAt = 0;
   private quality = 'abr';
   /**
-   * 画質・追っかけ再生の切り替えを頼み、まだ stream を受け取っていない。
-   * 切断で要求が失われても、続き (reconnect: true) としてつなぐと stream が来ないので、このときは新しい視聴として接続する
+   * 視聴の開始や、画質・追っかけ再生の切り替えを頼み、まだ stream / messageServer を受け取っていない。
+   * 受け取る前に切れたとき、続き (reconnect: true) としてつなぐとどちらも来ないので、新しい視聴として接続する
    */
   private streamRequested = false;
+  private messageServerRequested = false;
   private program: LiveProgramInfo | null = null;
   private isTimeshift = false;
   /** 追っかけ再生 (放送中に過去へ巻き戻せる HLS) で視聴するか */
@@ -372,7 +373,11 @@ export class LiveSession {
     this.ws = ws;
 
     ws.addEventListener('open', () => {
-      const resume = reconnect && !this.streamRequested;
+      const resume = reconnect && !this.streamRequested && !this.messageServerRequested && !this.ndgr?.gaveUp;
+      if (!resume) {
+        this.streamRequested = true;
+        this.messageServerRequested = true;
+      }
       log.info(`ws open (${this.programId}, reconnect=${resume})`);
       this.send({
         type: 'startWatching',
@@ -520,8 +525,9 @@ export class LiveSession {
         });
         break;
       case 'messageServer':
+        this.messageServerRequested = false;
         if (!d.viewUri) break;
-        if (this.ndgr && this.viewUri === String(d.viewUri)) break;
+        if (this.ndgr && !this.ndgr.gaveUp && this.viewUri === String(d.viewUri)) break;
         this.viewUri = String(d.viewUri);
         if (this.isTimeshift) {
           if (!this.archiveNdgr && this.commentFetchMode === 'all') this.startArchive(String(d.viewUri), this.options.archiveMaxMessages);
