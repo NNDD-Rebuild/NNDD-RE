@@ -107,6 +107,10 @@ export interface LiveDownloadOptions {
   onProgram?: (program: LiveProgramInfo) => void;
   /** 保存用のID (lv123 / lv123-2) が、ライブラリの別のファイルで使われているか */
   isFileIdTaken: (fileId: string) => boolean;
+  /** その番組を視聴ウィンドウで視聴中か。視聴中は録画を始めずに待つ。record のみ */
+  isWatching?: () => boolean;
+  /** 視聴中のため録画を始められず、待ち始めたとき (1 回だけ)。record のみ */
+  onBlockedByViewer?: () => void;
 }
 
 /** 録画の保存し直し (LiveDownloader.recover) に使う指定 */
@@ -196,7 +200,7 @@ export class LiveDownloader {
     const account = NicoContext.get().cookieStore.current();
     // 予約録画などで放送開始前に呼ばれることがあるので、始まるまで待つ
     if (opts.mode === 'record') await this.waitForOnAir(programId, opts, account);
-    // 録画を停止してすぐ録り直すときは、前の録画が視聴をやめるまで待つ
+    // 録画を停止してすぐ録り直すときや、視聴ウィンドウで視聴中のときは、視聴が終わるまで待つ
     if (opts.mode === 'record') await this.waitForRelease(programId, opts);
     if (this.activePrograms.has(programId)) throw new Error('この番組はすでに録画・ダウンロード中です');
     const token = Symbol(programId);
@@ -606,10 +610,26 @@ export class LiveDownloader {
     }
   }
 
-  /** 同じ番組の視聴が終わるまで待つ */
+  /**
+   * 同じ番組の視聴 (前の録画・視聴ウィンドウ) が終わるまで待つ。
+   * 視聴中に録画を始めると、視聴ウィンドウが切断される。失敗にすると、視聴を終えても録画が始まらない
+   */
   private static async waitForRelease(programId: string, opts: LiveDownloadOptions): Promise<void> {
-    if (this.activePrograms.has(programId)) opts.onPhaseChange?.('waiting', '前の録画が終わるのを待っています');
-    while (this.activePrograms.has(programId)) {
+    let blocker: 'recording' | 'viewer' | null = null;
+    let notified = false;
+    while (true) {
+      const next = this.activePrograms.has(programId) ? 'recording' : opts.isWatching?.() ? 'viewer' : null;
+      if (!next) return;
+      if (next !== blocker) {
+        blocker = next;
+        if (next === 'recording') opts.onPhaseChange?.('waiting', '前の録画が終わるのを待っています');
+        else opts.onPhaseChange?.('connect', '視聴中のため待っています。視聴ウィンドウを閉じると録画を始めます');
+      }
+      if (next === 'viewer' && !notified) {
+        notified = true;
+        log.info(`record is waiting for the viewer to close: ${programId}`);
+        opts.onBlockedByViewer?.();
+      }
       await waitOrStop(RELEASE_POLL_MS, opts);
       if (opts.signal.aborted) throw new Error('aborted');
       if (opts.stopSignal?.aborted) throw new Error('接続前に録画を中止しました');

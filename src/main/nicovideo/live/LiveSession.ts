@@ -168,6 +168,10 @@ export class LiveSession {
   private pendingComments: NNDDREComment[] = [];
   private stopped = false;
   private ended = false;
+  /** 視聴を始めた番組 (lv ID)。始める前は null */
+  private startedProgramId: string | null = null;
+  /** 接続をあきらめた (もう自動ではつなぎ直さない) */
+  private failed = false;
   private reconnects = 0;
   /** 視聴 WebSocket が切れた時刻。つながっている間は 0 */
   private disconnectedAt = 0;
@@ -249,6 +253,7 @@ export class LiveSession {
     this.commentFetchMode =
       !this.options.fetchAllComments && page.program.commentCount > FULL_ARCHIVE_LIMIT ? 'seek' : 'all';
     this.emit({ type: 'state', state: 'connecting' });
+    this.startedProgramId = page.program.programId;
     void this.connect(page.webSocketUrl, false);
     return {
       program: page.program,
@@ -261,6 +266,14 @@ export class LiveSession {
       isLoggedIn: this.isLoggedIn,
       accountType: this.accountType
     };
+  }
+
+  /** 視聴中 (再接続中を含む) の番組の lv ID。視聴の開始前・終了後・切断後は null */
+  get watchingProgramId(): string | null {
+    if (this.stopped || this.failed) return null;
+    // タイムシフトは、放送の終了を示すコメントサーバーの通知を受け取っても、接続が続いている間は視聴中
+    if (this.ended && !(this.isTimeshift && this.ws)) return null;
+    return this.startedProgramId;
   }
 
   stop(): void {
@@ -428,6 +441,7 @@ export class LiveSession {
     } catch (e) {
       if (this.stopped) return;
       log.warn('retry without chasePlay failed:', e);
+      this.failed = true;
       this.emit({ type: 'state', state: 'error', message: e instanceof Error ? e.message : String(e) });
     }
   }
@@ -435,6 +449,7 @@ export class LiveSession {
   /** 切断時: watchページから新しいトークン付きURLを取り直して再接続する */
   private async reconnect(): Promise<void> {
     if (this.reconnects >= MAX_RECONNECTS) {
+      this.failed = true;
       this.stopMessageClients();
       this.emit({ type: 'state', state: 'error', message: 'サーバーとの接続が切れました。' });
       return;

@@ -50,6 +50,13 @@ export function registerDownloadHandlers(ctx: IpcHandlerContext): void {
       }
     }
   });
+  // 録画は視聴が終わるまで始まらないので、録り逃しに気付けるよう知らせる
+  dlManager.on('recordBlocked', (item) => {
+    trayManager?.notify(
+      '視聴中のため録画を始められません',
+      `${item.videoName || item.videoId}: 視聴ウィンドウを閉じると録画を始めます`
+    );
+  });
   dlManager.on('changeAll', (items) => {
     for (const wc of webContents.getAllWebContents()) {
       wc.send(IpcChannel.DOWNLOAD_PROGRESS_EVENT, items);

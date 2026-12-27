@@ -122,12 +122,12 @@ export class LivePlayerManager {
   }
 
   /**
-   * その番組を視聴ウィンドウで開いているか。
+   * その番組を視聴しているか。ウィンドウが開いていても、放送前・終了後・切断後など接続していなければ false。
    * 同じアカウントで同じ番組を別の場所から視聴すると、先の視聴が TAKEOVER で切断されるため、
    * ダウンロード・録画の前に確認する
    */
   isWatching(programId: string): boolean {
-    return [...this.windows.values()].some((v) => v.requestedId === programId || v.programId === programId);
+    return [...this.sessions.values()].some((s) => s.watchingProgramId === programId);
   }
 
   private focus(win: BrowserWindow): void {

@@ -950,10 +950,11 @@ export class DownloadManager extends EventEmitter {
     const record = item.isRecording ?? false;
     // 録画は終わっているが保存できていないもの。番組には接続せず、結合からやり直す
     const recover = record && isRecoverable(tempDir);
-    if (!recover && LivePlayerManager.get().isWatching(item.videoId.toLowerCase())) {
-      // 同じ番組を視聴ウィンドウで開いていると、ダウンロード側の視聴開始で視聴ウィンドウが切断される
-      // (録画側も切断されて途中で終わる) ので、始めない
-      throw new Error('この番組を視聴ウィンドウで開いています。ウィンドウを閉じてからやり直してください。');
+    const isWatching = (): boolean => LivePlayerManager.get().isWatching(item.videoId.toLowerCase());
+    if (!record && isWatching()) {
+      // 同じ番組を視聴していると、ダウンロード側の視聴開始で視聴ウィンドウが切断されるので、始めない。
+      // 録画は放送を録り逃さないよう、失敗にせず LiveDownloader で視聴の終わりを待つ
+      throw new Error('この番組を視聴ウィンドウで視聴しています。ウィンドウを閉じてからやり直してください。');
     }
     // コールバック内で更新するため、型の絞り込みで 'connect' に固定されないよう断言しておく
     let phase = 'connect' as LiveDownloadPhase;
@@ -1013,6 +1014,8 @@ export class DownloadManager extends EventEmitter {
             fromStart: item.recordFromStart ?? false,
             thumbnailUrl: item.liveThumbnailUrl,
             activateTimeshift: item.activateTimeshift ?? false,
+            isWatching,
+            onBlockedByViewer: () => this.emit('recordBlocked', item),
             onProgress: (done, total) => {
               if (total <= 0) return;
               const pct = done / total;
