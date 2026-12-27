@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAppStore } from '@renderer/store/useAppStore';
 
 interface FormLoginResult {
@@ -45,6 +45,10 @@ export function LoginModal({
   const [mfaCode, setMfaCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** ログインを始めるたびに増える番号。やめたログインの結果で、画面の表示を変えないために使う */
+  const attemptRef = useRef(0);
+  /** この画面を閉じたか。閉じた後にログインが成功しても、開き直された別のログイン画面を閉じないために使う */
+  const closedRef = useRef(false);
 
   useEffect(() => {
     if (addAccount) return;
@@ -88,13 +92,14 @@ export function LoginModal({
     if (res.ok) {
       await saveCredentialsIfNeeded();
       onLoggedIn();
-      onClose();
+      if (!closedRef.current) onClose();
       return;
     }
     setError(res.error ?? 'ログインに失敗しました');
   };
 
   const submitCredentials = async (): Promise<void> => {
+    const attempt = ++attemptRef.current;
     setError(null);
     setBusy(true);
     try {
@@ -109,11 +114,11 @@ export function LoginModal({
           { email, password }
         );
       }
-      await handleLoginResult(res);
+      if (res.ok || attempt === attemptRef.current) await handleLoginResult(res);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (attempt === attemptRef.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      if (attempt === attemptRef.current) setBusy(false);
     }
   };
 
@@ -137,12 +142,23 @@ export function LoginModal({
   };
 
   const handleClose = (): void => {
-    if (stage === 'mfa') {
-      void window.nndd
-        .invoke(window.nndd.channels.AUTH_LOGIN_MFA, { code: '' })
-        .catch(() => undefined);
-    }
+    closedRef.current = true;
+    // コードを尋ねられる前でも知らせる (後から求められても、答える画面が無い)
+    void window.nndd
+      .invoke(window.nndd.channels.AUTH_LOGIN_MFA, { code: '' })
+      .catch(() => undefined);
     onClose();
+  };
+
+  /** 2段階認証をやめて、メールアドレスの入力へ戻る */
+  const backToCredentials = (): void => {
+    attemptRef.current++;
+    void window.nndd
+      .invoke(window.nndd.channels.AUTH_LOGIN_MFA, { code: '', cancel: true })
+      .catch(() => undefined);
+    setStage('credentials');
+    setMfaCode('');
+    setError(null);
   };
 
   const openBrowserLogin = async (ssoProvider?: SsoProvider): Promise<void> => {
@@ -154,7 +170,7 @@ export function LoginModal({
       );
       if (ok) {
         onLoggedIn();
-        onClose();
+        if (!closedRef.current) onClose();
       }
     } finally {
       setBusy(false);
@@ -299,11 +315,7 @@ export function LoginModal({
               {busy ? '送信中…' : '認証'}
             </button>
             <button
-              onClick={() => {
-                setStage('credentials');
-                setMfaCode('');
-                setError(null);
-              }}
+              onClick={backToCredentials}
               disabled={busy}
               className="w-full mt-2 py-1.5 text-nndd-subtext hover:text-nndd-text disabled:opacity-50"
             >

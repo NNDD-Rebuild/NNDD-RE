@@ -31,7 +31,11 @@ export function registerAuthHandlers(): void {
 
   ipcMain.handle(
     IpcChannel.AUTH_LOGIN_MFA,
-    (_e, params: { code: string }) => {
+    (_e, params: { code: string; cancel?: boolean }) => {
+      if (params.cancel) {
+        AuthManager.cancelMfaWait();
+        return { ok: true };
+      }
       return AuthManager.completeMfa(params.code);
     }
   );
@@ -91,9 +95,9 @@ export function startSessionCheck(ctx: IpcHandlerContext): void {
 
   AuthManager.setMfaNotifier((payload) => {
     const mainWin = mainWindowGetter?.();
-    if (mainWin && !mainWin.isDestroyed()) {
-      mainWin.webContents.send(IpcChannel.AUTH_MFA_REQUEST, payload);
-    }
+    if (!mainWin || mainWin.isDestroyed()) return false;
+    mainWin.webContents.send(IpcChannel.AUTH_MFA_REQUEST, payload);
+    return true;
   });
 
   AccountManager.setNotifier((state) => {

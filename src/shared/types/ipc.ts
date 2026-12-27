@@ -41,7 +41,7 @@ export const IpcChannel = {
   AUTH_LOGIN_WITH_SAVED: 'nndd:auth:loginWithSaved',
   /** セッション期限切れ通知 (main→renderer) */
   AUTH_SESSION_EXPIRED: 'nndd:auth:sessionExpired',
-  /** ログイン中に2段階認証コードが必要になった通知 (main→renderer) → { error?: string }。応答は AUTH_LOGIN_MFA の { code } (空文字=キャンセル) */
+  /** ログイン中に2段階認証コードが必要になった通知 (main→renderer) → { error?: string }。応答は AUTH_LOGIN_MFA の { code } (空文字=フォームを閉じた) か { cancel: true } (ログインをやめる) */
   AUTH_MFA_REQUEST: 'nndd:auth:mfaRequest',
 
   // アカウント (マルチアカウント)

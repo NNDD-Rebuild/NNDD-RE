@@ -30,6 +30,13 @@ export type LoginState = 'ok' | 'expired' | 'unreachable';
 /** サイレント自動再ログイン (隠しウィンドウ) のタイムアウト */
 const SILENT_RELOGIN_TIMEOUT_MS = 15000;
 
+/** アプリ内フォームからのログイン 1 回分 */
+interface FormLogin {
+  abort: AbortController;
+  /** フォームが閉じられ、2段階認証コードを尋ねても答える画面が無い */
+  formClosed: boolean;
+}
+
 /**
  * 認証高レベルAPI。
  * 元: nicovideo4as の Login.as, Niconicome-develop の Auth.cs
@@ -37,35 +44,41 @@ const SILENT_RELOGIN_TIMEOUT_MS = 15000;
 export class AuthManager {
   private static _loggedOut = false;
 
-  private static mfaNotifier: ((payload: { error?: string }) => void) | null = null;
-  private static pendingMfa: ((code: string | null) => void) | null = null;
-  /** 2段階認証コードを尋ねることのある、実行中のログイン */
-  private static mfaLogin: AbortController | null = null;
+  private static mfaNotifier: ((payload: { error?: string }) => boolean) | null = null;
+  /** 2段階認証コードの入力待ち */
+  private static pendingMfa: { login: FormLogin; resolve: (code: string | null) => void } | null = null;
+  /** 最後に始めた、アプリ内フォームからのログイン */
+  private static formLogin: FormLogin | null = null;
   /** 実行中の自動再ログイン (アカウントごと) */
   private static readonly autoReloginInFlight = new Map<string, Promise<AutoReloginResult>>();
 
-  /** renderer への2FAコード要求通知先を登録 (メインウィンドウ生成後に呼ぶ) */
-  static setMfaNotifier(fn: (payload: { error?: string }) => void): void {
+  /** renderer への2FAコード要求通知先を登録 (メインウィンドウ生成後に呼ぶ)。fn は、通知を送れたかを返す */
+  static setMfaNotifier(fn: (payload: { error?: string }) => boolean): void {
     this.mfaNotifier = fn;
   }
 
-  /** renderer のフォームからコードを受け取る。キャンセル/通知先なしは null */
-  private static requestMfaCode(error?: string): Promise<string | null> {
+  /** renderer のフォームからコードを受け取る。キャンセルは null。答える画面がもう無ければ、待たずにログインを終わらせる */
+  private static requestMfaCode(login: FormLogin, error?: string): Promise<string | null> {
     return new Promise((resolve) => {
-      if (!this.mfaNotifier) return resolve(null);
-      this.pendingMfa?.(null);
-      this.pendingMfa = resolve;
-      this.mfaNotifier({ error });
+      this.pendingMfa?.resolve(null);
+      this.pendingMfa = { login, resolve };
+      if (login.formClosed || !this.mfaNotifier?.({ error })) {
+        this.pendingMfa = null;
+        login.abort.abort();
+        resolve(null);
+      }
     });
   }
 
   /**
    * 2段階認証コードの入力待ちをやめ、そのログインを終わらせる。
    * 入力フォームの画面が無くなると待ちが終わらず、以後のログインがすべて LOGIN_WINDOW_LOCK で止まるため、
-   * メインウィンドウを閉じたときと、手動のログインを始めるときに呼ぶ
+   * メインウィンドウを閉じたとき、手動のログインを始めるとき、フォームで「戻る」を押したときに呼ぶ
    */
   static cancelMfaWait(): void {
-    if (this.pendingMfa) this.mfaLogin?.abort();
+    // これから尋ねようとしている場合も、尋ねずに終わらせる
+    if (this.formLogin) this.formLogin.formClosed = true;
+    this.pendingMfa?.login.abort.abort();
   }
 
   static get isLoggedOut(): boolean {
@@ -205,15 +218,16 @@ export class AuthManager {
   ): Promise<FormLoginResult> {
     this.cancelMfaWait();
     const credentials = { email, password };
-    const requestMfaCode = (error?: string): Promise<string | null> => this.requestMfaCode(error);
+    const login: FormLogin = { abort: new AbortController(), formClosed: false };
+    this.formLogin = login;
 
-    const hidden = await this.tryLoginWindow(credentials, { show: false, requestMfaCode });
+    const hidden = await this.tryLoginWindow(credentials, { show: false, login });
     if (hidden === 'ok') return { ok: true };
     // 2段階認証をキャンセルして表示されたウィンドウを、ユーザーが閉じた。やめたいので、次のウィンドウは開かない
     if (hidden === 'closed') return { ok: false, error: 'ログインをキャンセルしました' };
 
     // 表示ウィンドウでは 2段階認証コードをページ上で直接入力できる。アプリ内フォームも出すと
-    // 入力欄が二重になるため requestMfaCode は渡さない (アプリ内フォームは隠しウィンドウ用)
+    // 入力欄が二重になるため login は渡さない (アプリ内フォームは隠しウィンドウ用)
     const visible = await this.tryLoginWindow(credentials, { show: true, parent });
     if (visible === 'ok') return { ok: true };
     return { ok: false, error: 'ログインがキャンセルされたか、完了しませんでした' };
@@ -225,39 +239,43 @@ export class AuthManager {
     opts: {
       show: boolean;
       parent?: BrowserWindow;
-      requestMfaCode?: (error?: string) => Promise<string | null>;
+      /** 渡すと、2段階認証コードをアプリ内フォームで尋ねる */
+      login?: FormLogin;
     }
   ): Promise<LoginWindowResult> {
+    const { login } = opts;
     return runExclusive(LOGIN_WINDOW_LOCK, async () => {
-      const abort = new AbortController();
-      this.mfaLogin = abort;
       try {
         return await this.captureAndAdopt({
           credentials,
           show: opts.show,
           parent: opts.parent,
           timeoutMs: opts.show ? undefined : SILENT_RELOGIN_TIMEOUT_MS,
-          requestMfaCode: opts.requestMfaCode,
-          signal: abort.signal
+          requestMfaCode: login && ((error) => this.requestMfaCode(login, error)),
+          signal: login?.abort.signal
         });
       } finally {
         // コードの入力待ちのままウィンドウが終わったら、待ちを捨てる (後から入力したコードを受理したことにしない)
-        this.pendingMfa?.(null);
+        this.pendingMfa?.resolve(null);
         this.pendingMfa = null;
-        this.mfaLogin = null;
       }
     });
   }
 
   /**
-   * 2段階認証コードをログインウィンドウへ渡す (空文字=キャンセル)。
+   * 2段階認証コードをログインウィンドウへ渡す (空文字=フォームを閉じた)。
+   * コードを尋ねていない間に閉じたときは覚えておき、後からコードが必要になったらログインを終わらせる。
    * 戻り値は「受理した」ことのみを表し、ログイン完了は元の loginWithCredentials の結果で通知される。
    */
   static completeMfa(code: string): FormLoginResult {
     const pending = this.pendingMfa;
-    if (!pending) return { ok: false, error: '2段階認証の待機中ではありません' };
+    if (!pending) {
+      if (code) return { ok: false, error: '2段階認証の待機中ではありません' };
+      if (this.formLogin) this.formLogin.formClosed = true;
+      return { ok: true };
+    }
     this.pendingMfa = null;
-    pending(code ? code : null);
+    pending.resolve(code ? code : null);
     return { ok: true };
   }
 

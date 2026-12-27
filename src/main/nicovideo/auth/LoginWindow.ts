@@ -164,7 +164,8 @@ export class LoginWindow {
       if (requestMfaCode) {
         let mfaBusy = false;
         const onNavigate = (): void => {
-          if (mfaBusy || resolved || win.isDestroyed()) return;
+          // 表示した後は、ウィンドウの中で直接入力している
+          if (mfaBusy || resolved || win.isDestroyed() || win.isVisible()) return;
           if (!win.webContents.getURL().includes('/mfa')) return;
           mfaBusy = true;
           // コード入力待ちはユーザー操作が必要なので、サイレント試行のタイムアウトを止める
