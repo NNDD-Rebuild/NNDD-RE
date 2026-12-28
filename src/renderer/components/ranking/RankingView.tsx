@@ -11,6 +11,7 @@ import { useWatchedIds } from '@renderer/hooks/useWatchedIds';
 import { useLibraryCheck } from '@renderer/hooks/useLibraryCheck';
 import type { DownloadKind } from '@shared/types/download';
 import { enqueueDownload } from '../../util/enqueueDownload';
+import { openVideo } from '@renderer/util/openPlayer';
 
 const ALL_TAG = '';
 
@@ -100,7 +101,7 @@ export function RankingView(): JSX.Element {
   }, [genre, term, tag, isLoggedIn]);
 
   const handlePlay = (videoId: string): void => {
-    window.nndd.invoke(window.nndd.channels.VIDEO_OPEN_PLAYER, { videoId });
+    openVideo({ videoId });
   };
   const handleDownload = (videoId: string, kind?: DownloadKind): void => {
     void enqueueDownload(videoId, downloadedIds.has(videoId), kind).then(showToast);
@@ -109,7 +110,7 @@ export function RankingView(): JSX.Element {
     window.nndd.invoke(window.nndd.channels.SYS_OPEN_PATH, watchUrl(videoId));
   };
   const handlePlayAudioOnly = (videoId: string): void => {
-    window.nndd.invoke(window.nndd.channels.VIDEO_OPEN_PLAYER, { videoId, audioOnly: true });
+    openVideo({ videoId, audioOnly: true });
   };
   const handleUserPage = (userId: string): void => {
     if (userId.startsWith('ch')) {

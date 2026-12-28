@@ -4,6 +4,7 @@ import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
 import { seriesUrl } from '@shared/utils/nicoUrl';
 import { LazyThumbnail } from './LazyThumbnail';
+import { openVideo } from '@renderer/util/openPlayer';
 
 /** シリーズタブ: シリーズ内の動画一覧 (ページ送り・後でみる追加・連続再生トグル) */
 export function SeriesTabContent({
@@ -174,7 +175,7 @@ export function SeriesTabContent({
           >
             <button
               onClick={() =>
-                window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, { videoId: item.videoId })
+                openVideo({ videoId: item.videoId })
               }
               className="flex gap-2 flex-1 min-w-0 text-left hover:bg-nndd-border/50 rounded transition-colors"
             >

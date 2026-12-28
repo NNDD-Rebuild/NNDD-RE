@@ -12,6 +12,7 @@ import { useWatchedIds } from '@renderer/hooks/useWatchedIds';
 import { useLibraryCheck } from '@renderer/hooks/useLibraryCheck';
 import type { DownloadKind } from '@shared/types/download';
 import { enqueueDownload } from '../../util/enqueueDownload';
+import { openVideo } from '@renderer/util/openPlayer';
 
 interface FeedResult {
   items: SearchResultItem[];
@@ -387,10 +388,10 @@ export function FollowView(): JSX.Element {
 
   // --- ハンドラ ---
   const handlePlay = (videoId: string): void => {
-    window.nndd.invoke(window.nndd.channels.VIDEO_OPEN_PLAYER, { videoId });
+    openVideo({ videoId });
   };
   const handlePlayAudioOnly = (videoId: string): void => {
-    window.nndd.invoke(window.nndd.channels.VIDEO_OPEN_PLAYER, { videoId, audioOnly: true });
+    openVideo({ videoId, audioOnly: true });
   };
   const handleDownload = (videoId: string, kind?: DownloadKind): void => {
     void enqueueDownload(videoId, downloadedIds.has(videoId), kind).then(showToast);

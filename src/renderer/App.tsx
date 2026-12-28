@@ -18,6 +18,7 @@ import { HonkeMigrationPromptDialog } from './components/import/HonkeMigrationPr
 import { TelemetryConsentDialog } from './components/telemetry/TelemetryConsentDialog';
 import { trackRenderer } from './util/telemetry';
 import { useApplyTheme } from './hooks/useApplyTheme';
+import { Toast } from './components/common/Toast';
 
 /** 設定 > 起動時のタブ (ui.initialTab) の値 → タブID */
 const INITIAL_TAB_IDS: MainTab[] = ['ranking', 'search', 'mylist', 'download', 'library', 'history', 'settings'];
@@ -25,7 +26,6 @@ const INITIAL_TAB_IDS: MainTab[] = ['ranking', 'search', 'mylist', 'download', '
 export default function App(): JSX.Element {
   const activeTab = useAppStore((s) => s.activeTab);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
-  const toastMessage = useAppStore((s) => s.toastMessage);
   const setPendingMylistId = useAppStore((s) => s.setPendingMylistId);
   const setPendingSeriesId = useAppStore((s) => s.setPendingSeriesId);
   const setPendingSearchTag = useAppStore((s) => s.setPendingSearchTag);
@@ -229,11 +229,7 @@ export default function App(): JSX.Element {
       {!consentDialog && honkePromptNeeded && (
         <HonkeMigrationPromptDialog onDone={() => setHonkePromptNeeded(false)} />
       )}
-      {toastMessage && (
-        <div className="fixed bottom-10 right-4 z-50 px-4 py-2 bg-nndd-accent text-white text-sm rounded shadow-lg pointer-events-none">
-          {toastMessage}
-        </div>
-      )}
+      <Toast />
     </div>
   );
 }

@@ -127,7 +127,8 @@ export const useAppStore = create<AppState>((set) => ({
   libraryViewMode: 'table',
   setLibraryViewMode: (mode) => set({ libraryViewMode: mode }),
   toastMessage: null,
-  showToast: (msg, durationMs = 2500) => {
+  // 長い文ほど、読み終えられるように長く出す
+  showToast: (msg, durationMs = Math.min(10_000, Math.max(2500, msg.length * 100))) => {
     // 前のメッセージのタイマーで、新しいメッセージを早く消さない
     clearTimeout(toastTimer);
     set({ toastMessage: msg });

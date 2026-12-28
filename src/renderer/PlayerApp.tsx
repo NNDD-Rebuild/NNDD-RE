@@ -42,6 +42,8 @@ import { usePlaybackTicker } from './hooks/player/usePlaybackTicker';
 import { useCommentWindow } from './hooks/player/useCommentWindow';
 import { useFullscreenControls } from './hooks/player/useFullscreenControls';
 import { trackRenderer } from './util/telemetry';
+import { openVideo, showFailure } from '@renderer/util/openPlayer';
+import { useAppStore } from './store/useAppStore';
 
 interface StreamProgress {
   videoId: string;
@@ -147,7 +149,9 @@ export default function PlayerApp(): JSX.Element {
   /** 実際に再生している画質 (選択した画質に切り替えられなかったとき、選択欄を戻すため) */
   const playingQualityIdRef = useRef<string | null>(null);
   /** 再生を続けたまま知らせる短いメッセージ */
-  const [notice, setNotice] = useState<string | null>(null);
+  const [playerNotice, setNotice] = useState<string | null>(null);
+  const toastMessage = useAppStore((s) => s.toastMessage);
+  const notice = toastMessage ?? playerNotice;
   useEffect(() => {
     if (!notice) return;
     const id = window.setTimeout(() => setNotice(null), 6000);
@@ -1276,7 +1280,7 @@ export default function PlayerApp(): JSX.Element {
                 video={video}
                 isLocal={isLocal}
                 pipActive={pipActive}
-                onTogglePip={isWebPlayer ? undefined : () => { videoPlayerRef.current?.togglePip().catch(console.error); }}
+                onTogglePip={isWebPlayer ? undefined : () => { videoPlayerRef.current?.togglePip().catch((e: unknown) => showFailure('ピクチャーインピクチャーを切り替えられませんでした', e)); }}
                 showComments={showComments}
                 onToggleComments={() => setShowComments((v) => !v)}
                 onToggleFullscreen={toggleFullscreen}
@@ -1343,7 +1347,7 @@ export default function PlayerApp(): JSX.Element {
           msg={pendingJump.msg}
           onJump={() => {
             trackRenderer({ name: 'jump_command', props: { result: 'accept' } });
-            window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, { videoId: pendingJump.videoId, autoNext: true });
+            openVideo({ videoId: pendingJump.videoId, autoNext: true });
             setPendingJump(null);
           }}
           onCancel={() => {

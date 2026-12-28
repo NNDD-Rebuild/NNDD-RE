@@ -7,6 +7,7 @@ import type {
   LiveAkashicInfo,
   LiveProgramInfo
 } from '@shared/types';
+import { openLive } from '@renderer/util/openPlayer';
 
 /**
  * main から届いた akashic の状態更新を AkashicLayer に渡す経路。
@@ -131,7 +132,7 @@ export function AkashicLayer({ bus, info, program, videoEl, onPointerActivity }:
         case 'open': {
           const url = String(m.url ?? '');
           const lv = url.match(/^https:\/\/live\.nicovideo\.jp\/watch\/((?:lv|co|ch)\d+)/);
-          if (lv) void window.nndd.invoke(IpcChannel.LIVE_OPEN_PLAYER, lv[1]).catch(() => {});
+          if (lv) openLive(lv[1]);
           else if (/^https?:\/\//.test(url)) void window.nndd.invoke(IpcChannel.SYS_OPEN_PATH, url).catch(() => {});
           break;
         }

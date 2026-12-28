@@ -260,16 +260,22 @@ export class LivePlayerManager {
     return this.sessions.get(webContentsId)?.fetchCommentsAround(vposMs) ?? Promise.resolve(null);
   }
 
+  private requireSession(webContentsId: number): LiveSession {
+    const session = this.sessions.get(webContentsId);
+    if (!session) throw new Error('番組に接続していません。接続し直してください');
+    return session;
+  }
+
   changeQuality(webContentsId: number, quality: string): void {
-    this.sessions.get(webContentsId)?.changeQuality(quality);
+    this.requireSession(webContentsId).changeQuality(quality);
   }
 
   setChasePlay(webContentsId: number, enabled: boolean): void {
-    this.sessions.get(webContentsId)?.setChasePlay(enabled);
+    this.requireSession(webContentsId).setChasePlay(enabled);
   }
 
   answerEnquete(webContentsId: number, index: number): void {
-    this.sessions.get(webContentsId)?.answerEnquete(index);
+    this.requireSession(webContentsId).answerEnquete(index);
   }
 
   postComment(webContentsId: number, req: LivePostCommentRequest): Promise<LivePostCommentResult> {

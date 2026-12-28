@@ -1,8 +1,8 @@
-import { IpcChannel } from '@shared/types';
 import type { VideoCardData } from '../common/VideoCard';
 import { ContinuousPlayButton } from '../common/ContinuousPlayButton';
 import { MYLIST_SORT_OPTIONS, type MylistSort, type MylistSortKey } from './mylistUtils';
 import { isPlainKey } from '@renderer/util/keyboard';
+import { openVideo } from '@renderer/util/openPlayer';
 
 /** 一覧上部のバー: 連続再生 / タイトル絞り込み / 全件読込の進捗 / 件数 */
 export function MyListFilterBar({
@@ -46,7 +46,7 @@ export function MyListFilterBar({
           const startIdx = selectedIds.size > 0
             ? filteredItems.findIndex((it) => selectedIds.has(it.videoId))
             : 0;
-          window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+          openVideo({
             videoId: videoIds[startIdx >= 0 ? startIdx : 0],
             searchPlaylist: videoIds,
             audioOnly: audioOnly || undefined,

@@ -3,6 +3,7 @@ import type { MyListItem } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
 import { LazyThumbnail } from './LazyThumbnail';
+import { openVideo } from '@renderer/util/openPlayer';
 
 /** 関連動画タブ: 関連動画一覧と連続再生トグル */
 export function RelatedTabContent({
@@ -71,7 +72,7 @@ export function RelatedTabContent({
           <div key={item.videoId} className="flex items-center gap-2 px-2 py-1.5">
             <button
               onClick={() =>
-                window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, { videoId: item.videoId })
+                openVideo({ videoId: item.videoId })
               }
               className="flex gap-2 flex-1 min-w-0 text-left hover:bg-nndd-border/50 rounded transition-colors"
             >

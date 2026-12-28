@@ -6,6 +6,7 @@ import { lengthToSec } from '../../util/videoLength';
 import { SubMenuPanel } from './SubMenuPanel';
 import type { VideoCardData } from './VideoCard';
 import { isPlainKey } from '@renderer/util/keyboard';
+import { showFailure } from '@renderer/util/openPlayer';
 
 interface Props {
   data: VideoCardData;
@@ -37,7 +38,7 @@ export function AddToPlaylistMenuItem({ data }: Props): JSX.Element {
   };
 
   const handleToggleOpen = (): void => {
-    if (!open) loadState().catch(console.error);
+    if (!open) loadState().catch((e: unknown) => showFailure('プレイリストの一覧を読み込めませんでした', e));
     setOpen(!open);
   };
 
@@ -69,6 +70,9 @@ export function AddToPlaylistMenuItem({ data }: Props): JSX.Element {
     setNewName('');
     await toggleVideo(created.id);
   };
+  const handleCreate = (): void => {
+    createAndAdd().catch((e: unknown) => showFailure('新しいプレイリストに追加できませんでした', e));
+  };
 
   return (
     <div className="relative">
@@ -95,7 +99,7 @@ export function AddToPlaylistMenuItem({ data }: Props): JSX.Element {
                   type="checkbox"
                   checked={containing.has(p.id)}
                   onChange={() => {
-                    toggleVideo(p.id).catch(console.error);
+                    toggleVideo(p.id).catch((e: unknown) => showFailure('プレイリストを変更できませんでした', e));
                   }}
                 />
                 <span className="truncate">{p.name}</span>
@@ -107,13 +111,13 @@ export function AddToPlaylistMenuItem({ data }: Props): JSX.Element {
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
-                if (isPlainKey(e, 'Enter')) createAndAdd().catch(console.error);
+                if (isPlainKey(e, 'Enter')) handleCreate();
               }}
               placeholder="新規作成"
               className="flex-1 min-w-0 bg-nndd-bg border border-nndd-border rounded px-1.5 py-0.5"
             />
             <button
-              onClick={() => createAndAdd().catch(console.error)}
+              onClick={handleCreate}
               className="px-1.5 bg-nndd-accent text-white rounded"
             >
               ＋

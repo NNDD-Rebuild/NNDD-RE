@@ -27,6 +27,7 @@ import { LibraryToolbar } from './LibraryToolbar';
 import { LibraryGridView } from './LibraryGridView';
 import { LibraryTableView } from './LibraryTableView';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { openVideo } from '@renderer/util/openPlayer';
 
 /** path が folder 自身か、その配下か */
 function isSameOrSubFolder(path: string, folder: string): boolean {
@@ -277,7 +278,7 @@ export function LibraryView(): JSX.Element {
     const folderPlaylist = sorted
       .filter((x) => x.uri.replace(/[/\\][^/\\]+$/, '') === dir)
       .map((x) => x.uri);
-    window.nndd.invoke(window.nndd.channels.VIDEO_OPEN_PLAYER, {
+    openVideo({
       localPath: v.uri,
       videoId: extractVideoId(v.videoName) ?? undefined,
       folderPlaylist: folderPlaylist.length > 1 ? folderPlaylist : undefined
@@ -430,7 +431,7 @@ export function LibraryView(): JSX.Element {
       ? sorted.findIndex((x) => x.id === selected)
       : 0;
     const startVideo = sorted[startIdx >= 0 ? startIdx : 0];
-    window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+    openVideo({
       localPath: startVideo.uri,
       videoId: extractVideoId(startVideo.videoName) ?? undefined,
       folderPlaylist: paths,

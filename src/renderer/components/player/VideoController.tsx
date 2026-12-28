@@ -3,6 +3,7 @@ import type { DomandStreamCandidate } from '@shared/types';
 import { useConfig } from '@renderer/hooks/useConfig';
 import { ControlBarSelect } from './ControlBarSelect';
 import { LiveRewindBar } from './LiveRewindBar';
+import { showFailure } from '@renderer/util/openPlayer';
 
 /**
  * 生放送の画質選択欄。選択肢が多く、ネイティブ select は一番長い選択肢の幅になって
@@ -400,6 +401,7 @@ export function VideoController({
       }
     } catch (e) {
       console.warn('Picture-in-Picture failed:', e);
+      showFailure('ピクチャーインピクチャーを切り替えられませんでした', e);
     }
   };
 

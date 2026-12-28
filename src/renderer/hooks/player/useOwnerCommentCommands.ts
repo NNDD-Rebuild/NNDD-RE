@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { NNDDREComment, NicowariContent } from '@shared/types';
-import { IpcChannel } from '@shared/types';
 import {
   collectMarkers,
   parseNicoScript,
   resolveMarker,
   type NicoScriptCommand
 } from '@shared/utils/nicoScript';
+import { openVideo } from '@renderer/util/openPlayer';
 
 /** 命令が再生位置に達してから、この時間内なら実行する (シークで飛び越えた命令や、途中から再生した場合の過去の命令は実行しない) */
 const TRIGGER_WINDOW_MS = 2000;
@@ -60,7 +60,7 @@ export function useJumpCommand({
         // フォルダ連続再生中は、次の動画へ進む流れを邪魔しない
         if (isLocalRef.current && autoNextFolderRef.current) return;
         if (mode === 'ask') onAskJumpRef.current(cmd.videoId, cmd.msg);
-        else window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, { videoId: cmd.videoId, autoNext: true });
+        else openVideo({ videoId: cmd.videoId, autoNext: true });
         return;
       }
       let sec: number | null = null;

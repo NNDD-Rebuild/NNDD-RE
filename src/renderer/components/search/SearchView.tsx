@@ -22,6 +22,7 @@ import { useSearchHistory } from '@renderer/hooks/useInputHistory';
 import { SavedSearchSidebar } from './SavedSearchSidebar';
 import { SEARCH_SORT_OPTIONS } from './searchOptions';
 import { isPlainKey } from '@renderer/util/keyboard';
+import { openVideo } from '@renderer/util/openPlayer';
 
 /**
  * 検索タブ。
@@ -304,11 +305,11 @@ export function SearchView(): JSX.Element {
   }, [results]);
 
   const handlePlay = (videoId: string): void => {
-    window.nndd.invoke(window.nndd.channels.VIDEO_OPEN_PLAYER, { videoId });
+    openVideo({ videoId });
   };
 
   const handlePlayAudioOnly = (videoId: string): void => {
-    window.nndd.invoke(window.nndd.channels.VIDEO_OPEN_PLAYER, { videoId, audioOnly: true });
+    openVideo({ videoId, audioOnly: true });
   };
 
   const handleUserPage = (userId: string): void => {
@@ -483,7 +484,7 @@ export function SearchView(): JSX.Element {
               onPlay={(audioOnly) => {
                 if (results.length === 0) return;
                 const videoIds = results.map((r) => r.videoId);
-                window.nndd.invoke(window.nndd.channels.VIDEO_OPEN_PLAYER, {
+                openVideo({
                   videoId: videoIds[0],
                   searchPlaylist: videoIds,
                   audioOnly: audioOnly || undefined,

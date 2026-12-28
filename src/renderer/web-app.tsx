@@ -11,6 +11,7 @@ import ReactDOM from 'react-dom/client';
 import PlayerApp from './PlayerApp';
 import { LibraryView } from './components/library/LibraryView';
 import { useAppStore } from './store/useAppStore';
+import { Toast } from './components/common/Toast';
 import { useApplyTheme } from './hooks/useApplyTheme';
 import { WebBackButton } from './WebBackButton';
 import { WebAutoPlay } from './WebAutoPlay';
@@ -107,6 +108,7 @@ function WebApp(): JSX.Element {
             <div className="web-lib-backdrop" onClick={() => setSidebarOpen(false)} />
           </div>
         </div>
+        <Toast />
       </div>
       {route === 'player' && (
         <>

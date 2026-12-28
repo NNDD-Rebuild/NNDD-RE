@@ -8,6 +8,7 @@ import { formatElapsed } from './liveFormat';
 import { descriptionLinkUrl, openDescriptionUrl, sanitizeDescription } from '../player/VideoInfoView';
 import { ContextMenuPopup, MenuItem } from '../common/VideoCard';
 import { commentLockText } from './LiveOverlays';
+import { openLive } from '@renderer/util/openPlayer';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -67,7 +68,7 @@ export function LiveProgramInfo({
     e.preventDefault();
     // 生放送の番組リンクは生放送プレイヤーで開く
     const lv = url.match(/live\d*\.nicovideo\.jp\/watch\/(lv\d+)/);
-    if (lv) void window.nndd.invoke(IpcChannel.LIVE_OPEN_PLAYER, lv[1]);
+    if (lv) openLive(lv[1]);
     else openDescriptionUrl(url, openVideoLinkInPlayer);
   };
 

@@ -5,6 +5,7 @@ import type { NNDDREComment } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { CommentOverlay, type CommentOverlayHandle } from './CommentOverlay';
 import type { CommentRenderConfig } from './CommentRenderer';
+import { showFailure } from '@renderer/util/openPlayer';
 
 /** video 要素のエラー (MediaError.code) をユーザー向けの文にする */
 function mediaErrorMessage(code: number): string {
@@ -232,7 +233,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           const err = e as { name?: string; message?: string };
           console.warn(`Picture-in-Picture failed: ${err.name}: ${err.message}`);
           cleanup();
-          return;
+          throw e;
         }
 
         // PiP 窓の再生/一時停止ボタンを元の video に繋ぐ
@@ -591,7 +592,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           <div className="text-sm">ピクチャーインピクチャーで再生中</div>
           <button
             type="button"
-            onClick={() => { void document.exitPictureInPicture().catch(() => {}); }}
+            onClick={() => { document.exitPictureInPicture().catch((e: unknown) => showFailure('ピクチャーインピクチャーを終了できませんでした', e)); }}
             className="px-3 py-1 text-xs rounded border border-nndd-border hover:text-nndd-text"
           >
             ここに戻す

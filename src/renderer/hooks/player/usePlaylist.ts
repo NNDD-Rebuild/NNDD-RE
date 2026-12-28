@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'rea
 import type { MyListItem, WatchPageInfo } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import type { PlayInfo } from './playerUtils';
+import { openVideo, showFailure } from '@renderer/util/openPlayer';
 
 type SeriesPage = { items: { videoId: string }[]; page: number; totalPages: number };
 
@@ -147,7 +148,7 @@ export function usePlaylist({
       const currentId = watchRef.current?.videoId ?? playInfoRef.current?.videoId;
       const idx = items.findIndex((i) => i.videoId === currentId);
       if (idx >= 0 && idx < items.length - 1) {
-        window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+        openVideo({
           videoId: items[idx + 1].videoId, autoNext: true, audioOnly: isAudio,
         });
         return true;
@@ -164,11 +165,11 @@ export function usePlaylist({
           seriesPageRef.current = r.page;
           seriesTotalPagesRef.current = r.totalPages;
           if (r.items.length > 0) {
-            window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+            openVideo({
               videoId: r.items[0].videoId, autoNext: true, audioOnly: isAudio,
             });
           }
-        }).catch(() => {});
+        }).catch((e: unknown) => showFailure('シリーズの続きを取得できませんでした', e));
         return true;
       }
     }
@@ -178,7 +179,7 @@ export function usePlaylist({
       if (currentId) playedRelatedRef.current.add(currentId);
       const nextId = nextRelatedId(currentId);
       if (nextId) {
-        window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+        openVideo({
           videoId: nextId, autoNext: true, audioOnly: isAudio,
         });
         return true;
@@ -189,7 +190,7 @@ export function usePlaylist({
       const vids = folderVideosRef.current;
       const idx = vids.indexOf(currentLocalPathRef.current);
       if (idx >= 0 && idx < vids.length - 1) {
-        window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+        openVideo({
           localPath: vids[idx + 1], folderPlaylist: vids, autoNext: true, audioOnly: isAudio,
         });
         return true;
@@ -201,7 +202,7 @@ export function usePlaylist({
       const currentId = watchRef.current?.videoId ?? playInfoRef.current?.videoId;
       const idx = pl.indexOf(currentId ?? '');
       if (idx >= 0 && idx < pl.length - 1) {
-        window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+        openVideo({
           videoId: pl[idx + 1], searchPlaylist: pl, autoNext: true, audioOnly: isAudio,
         });
         return true;
@@ -242,7 +243,7 @@ export function usePlaylist({
 
     if (active.type === 'search') {
       if (active.idx < active.list.length - 1) {
-        window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+        openVideo({
           videoId: active.list[active.idx + 1], searchPlaylist: active.list, audioOnly: isAudio,
         });
       }
@@ -251,7 +252,7 @@ export function usePlaylist({
 
     if (active.type === 'folder') {
       if (active.idx < active.list.length - 1) {
-        window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+        openVideo({
           localPath: active.list[active.idx + 1], folderPlaylist: active.list, audioOnly: isAudio,
           keepFolderAutoNext: true,
         });
@@ -261,7 +262,7 @@ export function usePlaylist({
 
     if (active.type === 'series') {
       if (active.idx < active.list.length - 1) {
-        window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+        openVideo({
           videoId: active.list[active.idx + 1].videoId, audioOnly: isAudio,
         });
         return;
@@ -278,11 +279,11 @@ export function usePlaylist({
           seriesPageRef.current = r.page;
           seriesTotalPagesRef.current = r.totalPages;
           if (r.items.length > 0) {
-            window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+            openVideo({
               videoId: r.items[0].videoId, audioOnly: isAudio,
             });
           }
-        }).catch(() => {});
+        }).catch((e: unknown) => showFailure('シリーズの続きを取得できませんでした', e));
       }
     }
   };
@@ -294,7 +295,7 @@ export function usePlaylist({
 
     if (active.type === 'search') {
       if (active.idx > 0) {
-        window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+        openVideo({
           videoId: active.list[active.idx - 1], searchPlaylist: active.list, audioOnly: isAudio,
         });
       }
@@ -303,7 +304,7 @@ export function usePlaylist({
 
     if (active.type === 'folder') {
       if (active.idx > 0) {
-        window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+        openVideo({
           localPath: active.list[active.idx - 1], folderPlaylist: active.list, audioOnly: isAudio,
           keepFolderAutoNext: true,
         });
@@ -313,7 +314,7 @@ export function usePlaylist({
 
     if (active.type === 'series') {
       if (active.idx > 0) {
-        window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+        openVideo({
           videoId: active.list[active.idx - 1].videoId, audioOnly: isAudio,
         });
         return;
@@ -330,11 +331,11 @@ export function usePlaylist({
           seriesPageRef.current = r.page;
           seriesTotalPagesRef.current = r.totalPages;
           if (r.items.length > 0) {
-            window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+            openVideo({
               videoId: r.items[r.items.length - 1].videoId, audioOnly: isAudio,
             });
           }
-        }).catch(() => {});
+        }).catch((e: unknown) => showFailure('シリーズの続きを取得できませんでした', e));
       }
     }
   };

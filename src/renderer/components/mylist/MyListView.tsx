@@ -40,6 +40,7 @@ import { MyListPagination } from './MyListPagination';
 import { MyListItemCell } from './MyListItemCell';
 import type { DownloadKind } from '@shared/types/download';
 import { enqueueDownload, enqueueMany } from '../../util/enqueueDownload';
+import { openVideo, showFailure } from '@renderer/util/openPlayer';
 
 /**
  * マイリストタブ。
@@ -562,10 +563,10 @@ export function MyListView(): JSX.Element {
   const playlistQueue = (): string[] | undefined =>
     selected?.kind === 'playlist' ? filteredItems.map((it) => it.videoId) : undefined;
   const handlePlay = (videoId: string): void => {
-    window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, { videoId, searchPlaylist: playlistQueue() });
+    openVideo({ videoId, searchPlaylist: playlistQueue() });
   };
   const handlePlayAudioOnly = (videoId: string): void => {
-    window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, {
+    openVideo({
       videoId,
       audioOnly: true,
       searchPlaylist: playlistQueue()
@@ -704,7 +705,12 @@ export function MyListView(): JSX.Element {
   };
 
   const disablePlaylistSync = async (pl: Playlist): Promise<void> => {
-    await window.nndd.invoke(IpcChannel.PLAYLIST_SET_SYNC, { id: pl.id, enabled: false });
+    try {
+      await window.nndd.invoke(IpcChannel.PLAYLIST_SET_SYNC, { id: pl.id, enabled: false });
+    } catch (e) {
+      showFailure('ニコニコとの同期を解除できませんでした', e);
+      return;
+    }
     reloadPlaylists();
     showToast('ニコニコとの同期を解除しました (ニコニコ側のマイリストはそのまま残ります)');
   };
@@ -850,12 +856,20 @@ export function MyListView(): JSX.Element {
     if (neighborIndex < 0) return;
     next.splice(dir === 1 ? neighborIndex + 1 : neighborIndex, 0, moving);
     setItems(next);
+    const playlistId = selected.playlist.id;
     window.nndd
       .invoke(IpcChannel.PLAYLIST_REORDER, {
-        playlistId: selected.playlist.id,
+        playlistId,
         videoIds: next.map((it) => it.videoId)
       })
-      .catch(console.error);
+      .catch((e: unknown) => {
+        showFailure('並び順を保存できませんでした', e);
+        // 表示中のままなら、保存されている並びに戻す
+        const cur = selectedRef.current;
+        if (cur?.kind === 'playlist' && cur.playlist.id === playlistId) {
+          loadPlaylistItems(playlistId, itemsSeqRef.current).catch(() => undefined);
+        }
+      });
   };
 
   // 選択クリック処理 (shift/ctrl)

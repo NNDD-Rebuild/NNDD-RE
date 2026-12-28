@@ -25,10 +25,14 @@ export function OpenVideoDialog({ onClose }: { onClose: () => void }): JSX.Eleme
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   const handleBrowse = async (): Promise<void> => {
-    const selected = await window.nndd.invoke<string | null>(IpcChannel.SYS_CHOOSE_FILE, VIDEO_FILTERS);
-    if (selected) {
-      setSource(selected);
-      setError(null);
+    try {
+      const selected = await window.nndd.invoke<string | null>(IpcChannel.SYS_CHOOSE_FILE, VIDEO_FILTERS);
+      if (selected) {
+        setSource(selected);
+        setError(null);
+      }
+    } catch (e) {
+      setError(toUserFriendlyErrorMessage(e));
     }
   };
 
@@ -46,8 +50,12 @@ export function OpenVideoDialog({ onClose }: { onClose: () => void }): JSX.Eleme
     }
     const videoId = extractVideoIdFromInput(input);
     if (videoId) {
-      await window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, { videoId });
-      onClose();
+      try {
+        await window.nndd.invoke(IpcChannel.VIDEO_OPEN_PLAYER, { videoId });
+        onClose();
+      } catch (e) {
+        setError(toUserFriendlyErrorMessage(e));
+      }
       return;
     }
     setError(

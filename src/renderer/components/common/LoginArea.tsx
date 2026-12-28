@@ -3,6 +3,7 @@ import { useAppStore } from '@renderer/store/useAppStore';
 import type { AccountsState, AutoReloginResult, NicoAccount } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { LoginModal } from './LoginModal';
+import { showFailure } from '@renderer/util/openPlayer';
 
 /** 起動時に通信できなかったとき、ログイン状態を確認し直す間隔 (失敗のたびに倍にし、上限で止める) */
 const RECHECK_INITIAL_MS = 10_000;
@@ -153,8 +154,12 @@ export function LoginArea(): JSX.Element {
 
   const onLogout = async (): Promise<void> => {
     setMenuOpen(false);
-    await window.nndd.invoke(window.nndd.channels.AUTH_LOGOUT);
-    setLoggedIn(false);
+    try {
+      await window.nndd.invoke(window.nndd.channels.AUTH_LOGOUT);
+      setLoggedIn(false);
+    } catch (e) {
+      showFailure('ログアウトできませんでした', e);
+    }
   };
 
   const onSwitch = async (id: string): Promise<void> => {

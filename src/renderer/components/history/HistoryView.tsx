@@ -5,6 +5,7 @@ import { watchUrl } from '@shared/utils/nicoUrl';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { ContextMenuPopup, MenuItem } from '@renderer/components/common/VideoCard';
+import { openVideo } from '@renderer/util/openPlayer';
 
 type HistorySource = 'app' | 'nico';
 
@@ -154,7 +155,7 @@ export function HistoryView(): JSX.Element {
   };
 
   const handlePlay = (videoId: string): void => {
-    void window.nndd.invoke(window.nndd.channels.VIDEO_OPEN_PLAYER, { videoId });
+    openVideo({ videoId });
   };
 
   const handleOpenNiconico = (videoId: string): void => {

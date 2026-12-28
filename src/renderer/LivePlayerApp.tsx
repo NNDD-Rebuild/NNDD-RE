@@ -42,6 +42,8 @@ import { useApplyTheme } from './hooks/useApplyTheme';
 import { useMyAnonymousId } from './hooks/live/useMyAnonymousId';
 import { useLiveMoveOrder } from './hooks/live/useLiveMoveOrder';
 import { errorText, toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { showFailure } from '@renderer/util/openPlayer';
+import { Toast } from './components/common/Toast';
 
 /** タイムシフト予約・視聴開始が必要なときに main から返るエラーコード (LiveWatchPage.ts) */
 const TIMESHIFT_ACTIVATION_REQUIRED = '[TIMESHIFT_ACTIVATION_REQUIRED]';
@@ -563,12 +565,21 @@ export default function LivePlayerApp(): JSX.Element {
   /** 追っかけ再生 (巻き戻し可能・高遅延) と低遅延のライブ視聴を切り替える。新しい stream が届くと映像が読み込み直される */
   const answerEnquete = (index: number): void => {
     if (!enquete) return;
-    void window.nndd.invoke(IpcChannel.LIVE_ANSWER_ENQUETE, index).catch(() => {});
-    setEnqueteAnswer({ question: enquete.question, index });
+    const { question } = enquete;
+    window.nndd
+      .invoke(IpcChannel.LIVE_ANSWER_ENQUETE, index)
+      .then(() => setEnqueteAnswer({ question, index }))
+      .catch((e: unknown) => showFailure('アンケートに回答できませんでした', e));
   };
 
+  /** 待機中の巻き戻しを取りやめて、今の映像の再生に戻す */
+  const cancelRewindRef = useRef<(() => void) | null>(null);
+
   const setChasePlayMode = (enabled: boolean): void => {
-    void window.nndd.invoke(IpcChannel.LIVE_SET_CHASE_PLAY, enabled).catch(() => {});
+    window.nndd.invoke(IpcChannel.LIVE_SET_CHASE_PLAY, enabled).catch((e: unknown) => {
+      showFailure(enabled ? '巻き戻せませんでした' : 'ライブ視聴に戻せませんでした', e);
+      if (enabled) cancelRewindRef.current?.();
+    });
   };
 
   /**
@@ -623,6 +634,12 @@ export default function LivePlayerApp(): JSX.Element {
       seekToVposRef.current(vposMs);
     }, 200);
     pendingChaseSeekRef.current = { vposMs, fromHls: hlsRef.current, timer };
+    cancelRewindRef.current = () => {
+      if (pendingChaseSeekRef.current?.timer !== timer) return;
+      window.clearInterval(timer);
+      pendingChaseSeekRef.current = null;
+      release();
+    };
     holdPlaybackRef.current = true;
     setRewindTargetVposMs(vposMs);
     setChasePlayMode(true);
@@ -713,8 +730,12 @@ export default function LivePlayerApp(): JSX.Element {
   });
 
   const changeQuality = (q: string): void => {
+    const prev = quality;
     setQuality(q);
-    void window.nndd.invoke(IpcChannel.LIVE_CHANGE_QUALITY, q).catch(() => {});
+    window.nndd.invoke(IpcChannel.LIVE_CHANGE_QUALITY, q).catch((e: unknown) => {
+      setQuality((cur) => (cur === q ? prev : cur));
+      showFailure('画質を変更できませんでした', e);
+    });
   };
 
   /**
@@ -921,6 +942,7 @@ export default function LivePlayerApp(): JSX.Element {
           />
         }
       />
+      <Toast />
     </div>
   );
 }

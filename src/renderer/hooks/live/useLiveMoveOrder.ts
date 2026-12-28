@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { LiveMoveOrder } from '@shared/types';
 import { IpcChannel } from '@shared/types';
+import { openLive } from '@renderer/util/openPlayer';
 
 export interface LiveMoveOrderOptions {
   /** 放送者からの移動指示 (LiveEvent moveOrder で受け取る) */
@@ -45,7 +46,7 @@ export function useLiveMoveOrder({
     setMoveOrder(null);
     setMoveDeadline(null);
     const liveId = liveIdOf(order);
-    if (liveId) void window.nndd.invoke(IpcChannel.LIVE_OPEN_PLAYER, liveId).catch(() => {});
+    if (liveId) openLive(liveId);
     else if (/^https?:\/\//.test(order.target)) void window.nndd.invoke(IpcChannel.SYS_OPEN_PATH, order.target);
     // setMoveOrder は state の setter で不変。分割前と同じくマウント時の関数を使い続ける
   }, []);

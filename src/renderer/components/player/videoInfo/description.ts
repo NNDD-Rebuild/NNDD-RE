@@ -1,5 +1,6 @@
 import { IpcChannel } from '@shared/types';
 import { NicoApi } from '@shared/constants';
+import { openVideo } from '@renderer/util/openPlayer';
 
 /** 説明文 (sanitizeDescription 済み) のクリック位置からリンク URL を取り出す */
 export function descriptionLinkUrl(e: React.MouseEvent<HTMLElement>): string | null {
@@ -24,7 +25,7 @@ export function openDescriptionUrl(url: string, openVideoLinkInPlayer: boolean):
   } else if (seriesMatch) {
     window.nndd.invoke(IpcChannel.NAV_SERIES, seriesMatch[1]);
   } else if (videoMatch) {
-    window.nndd.invoke(window.nndd.channels.VIDEO_OPEN_PLAYER, { videoId: videoMatch[1] });
+    openVideo({ videoId: videoMatch[1] });
   } else {
     window.nndd.invoke(window.nndd.channels.SYS_OPEN_PATH, url);
   }

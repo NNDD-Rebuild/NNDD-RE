@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { TelemetryState } from '@shared/types';
 import { TelemetryNotice } from '../telemetry/TelemetryNotice';
 import { Btn, CheckRow, Hint, Section } from './common';
+import { showFailure } from '@renderer/util/openPlayer';
 
 /** 情報タブの「匿名の利用統計」。オン/オフは即時に反映される (再起動不要) */
 export function TelemetrySettings(): JSX.Element {
@@ -21,11 +22,13 @@ export function TelemetrySettings(): JSX.Element {
     window.nndd
       .invoke<TelemetryState>(window.nndd.channels.TELEMETRY_SET_CONSENT, next)
       .then(setState)
-      .catch(() => {});
+      .catch((e: unknown) => showFailure('設定を保存できませんでした', e));
   };
 
   const resetId = (): void => {
-    window.nndd.invoke(window.nndd.channels.TELEMETRY_RESET_ID).catch(() => {});
+    window.nndd
+      .invoke(window.nndd.channels.TELEMETRY_RESET_ID)
+      .catch((e: unknown) => showFailure('匿名IDを作り直せませんでした', e));
   };
 
   return (

@@ -296,6 +296,7 @@ export class LiveSession {
   }
 
   changeQuality(quality: string): void {
+    this.assertAlive();
     this.quality = quality;
     this.requestStream();
   }
@@ -304,8 +305,15 @@ export class LiveSession {
   setChasePlay(enabled: boolean): void {
     const next = enabled && this.chasePlayAvailable;
     if (next === this.chasePlay) return;
+    this.assertAlive();
     this.chasePlay = next;
     this.requestStream();
+  }
+
+  /** 接続が切れていて、再接続もしないときは例外にする (再接続中の変更は、つながったときに反映される) */
+  private assertAlive(): void {
+    if (this.ws?.readyState === WebSocket.OPEN) return;
+    if (this.stopped || this.ended || this.failed) throw new Error('番組との接続が終わっているため、変更できません');
   }
 
   private requestStream(): void {
@@ -316,6 +324,7 @@ export class LiveSession {
   /** アンケートに回答する。サーバーからの応答は無い (fire-and-forget)。index は選択肢の 0 始まり */
   answerEnquete(index: number): void {
     if (!Number.isInteger(index) || index < 0) return;
+    if (this.ws?.readyState !== WebSocket.OPEN) throw new Error('番組に接続していないため送信できません');
     this.send({ type: 'answerEnquete', data: { answer: index } });
   }
 
