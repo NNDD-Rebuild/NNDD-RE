@@ -28,6 +28,9 @@ const SECRET_KEYS = [
   'user_id',
   'viewerId',
   'domand_bid',
+  'threadKey',
+  'accessRightKey',
+  'X-Access-Right-Key',
   'email',
   'mail_tel',
   'Signature',
@@ -55,6 +58,8 @@ const KV_JSON_HTML = new RegExp(`(&quot;(?:${keyAlt})&quot;\\s*:\\s*)(?:&quot;.*
 const BEARER = /\b(Bearer|Basic)\s+(?!\*)[A-Za-z0-9._~+/=-]{8,}/gi;
 // GitHub のトークン (キー名が無くても形で分かる)
 const GITHUB_TOKEN = /\b(?:gh[opsur]_[A-Za-z0-9]{16,}|github_pat_\w{16,})/g;
+// JWT (threadKey など)。キー名が付かない形で出ても、形で分かる。中身にユーザーID が入る
+const JWT = /(?<![\w-])eyJ[\w-]{8,}\.[\w-]+(?:\.[\w-]*)?/g;
 // Cookie ヘッダーは中身を丸ごと伏せる
 const COOKIE_HEADER = /\b((?:set-)?cookie["']?\s*:[ \t]*)(?![ \t*])[^\r\n]+/gi;
 // Discord / Slack Webhook URL
@@ -186,6 +191,7 @@ export function maskSensitive(text: string): string {
     .replace(COOKIE_HEADER, `$1${MASK}`)
     .replace(BEARER, `$1 ${MASK}`)
     .replace(GITHUB_TOKEN, MASK)
+    .replace(JWT, MASK)
     .replace(KV_JSON, (_m, k: string) => `${k}"${MASK}"`)
     .replace(KV_JSON_ESC, (_m, k: string) => `${k}\\"${MASK}\\"`)
     .replace(KV_JSON_HTML, (_m, k: string) => `${k}&quot;${MASK}&quot;`)
