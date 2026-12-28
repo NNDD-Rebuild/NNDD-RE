@@ -401,6 +401,10 @@ export const IpcChannel = {
   COMMENT_WINDOW_PAST_PUSH: 'nndd:comment:window:past:push',
   /** Main→Player: コメントウィンドウからの過去コメント */
   PLAYER_PAST_COMMENTS: 'nndd:player:pastComments',
+  /** Comment→Main(→Player): ローカルのコメントを取り直したので読み直してほしい。args: (videoId, files) */
+  COMMENT_WINDOW_REFETCHED: 'nndd:comment:window:refetched',
+  /** Main→Player: コメントウィンドウでローカルのコメントを取り直した。args: (videoId, files) */
+  PLAYER_COMMENTS_REFETCHED: 'nndd:player:commentsRefetched',
 
   /**
    * ローカルXMLに対して差分コメント取得・マージ保存。

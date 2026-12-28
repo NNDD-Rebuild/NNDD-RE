@@ -994,7 +994,8 @@ export default function PlayerApp(): JSX.Element {
     audioOnly,
     commentListDisplay,
     viewerId,
-    isWebPlayer
+    isWebPlayer,
+    onLocalCommentsRefetched: (files) => void reloadLocalComments(files)
   });
 
   const { isFullscreen, showControls, toggleFullscreen, handleVideoTap } =

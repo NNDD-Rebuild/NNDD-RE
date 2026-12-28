@@ -153,6 +153,8 @@ export default function CommentApp(): JSX.Element {
     // 動画を開いたときと同じ形で読み直す。取得中に別の動画へ切り替わっていたら書き換えない
     const cs = await readLocalComments(result.files, isSavedLiveId(videoId));
     if (cs && seq === videoSeqRef.current) setComments(cs);
+    // 動画の上に流れるコメントも読み直させる
+    window.nndd.send(IpcChannel.COMMENT_WINDOW_REFETCHED, videoId, result.files);
     return `+${result.added} 件追加${result.incomplete ? ' (途中で切れました。もう一度実行すると続きを取得します)' : ''}`;
   }, [videoId, localXmlPath]);
 

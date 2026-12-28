@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
-import type { NNDDREComment } from '@shared/types';
+import type { NNDDREComment, PlayerLocalFiles } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import type { PlayInfo } from './playerUtils';
 
@@ -26,7 +26,8 @@ export function useCommentWindow({
   audioOnly,
   commentListDisplay,
   viewerId,
-  isWebPlayer
+  isWebPlayer,
+  onLocalCommentsRefetched
 }: {
   comments: NNDDREComment[];
   localCommentXmlPath: string | undefined;
@@ -42,6 +43,8 @@ export function useCommentWindow({
   /** ログイン中の自分のユーザーID (自分のコメントを強調するため) */
   viewerId: string | undefined;
   isWebPlayer: boolean;
+  /** コメントウィンドウで、再生中のローカル動画のコメントを取り直したときに呼ぶ */
+  onLocalCommentsRefetched: (files: PlayerLocalFiles) => void;
 }): () => void {
   // 値は参照していないが、オープン成功時の再描画を元の実装どおり維持するため残している
   const [, setCommentWindowOpen] = useState(false);
@@ -80,6 +83,15 @@ export function useCommentWindow({
       }
     );
     return off;
+  }, []);
+
+  // コメントウィンドウでの取り直しを反映する。取得中に別の動画へ切り替わっていたら何もしない
+  const onRefetchedRef = useRef(onLocalCommentsRefetched);
+  onRefetchedRef.current = onLocalCommentsRefetched;
+  useEffect(() => {
+    return window.nndd.on(IpcChannel.PLAYER_COMMENTS_REFETCHED, (videoId: string, files: PlayerLocalFiles) => {
+      if (playInfoRef.current?.videoId === videoId && localCommentXmlPathRef.current) onRefetchedRef.current(files);
+    });
   }, []);
 
   const commentsRef = useRef<NNDDREComment[]>([]);

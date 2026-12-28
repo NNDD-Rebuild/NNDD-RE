@@ -211,6 +211,13 @@ export class CommentWindowManager {
     }
   }
 
+  /** コメントウィンドウでコメントを取り直したことをプレイヤーに伝える */
+  relayRefetched(videoId: string, files: import('@shared/types').PlayerLocalFiles): void {
+    if (this.playerWin && !this.playerWin.isDestroyed()) {
+      this.playerWin.webContents.send(IpcChannel.PLAYER_COMMENTS_REFETCHED, videoId, files);
+    }
+  }
+
   /** コメントウィンドウからの過去コメント配列をプレイヤーに中継する */
   relayPastComments(comments: import('@shared/types').NNDDREComment[] | null): void {
     if (this.playerWin && !this.playerWin.isDestroyed()) {

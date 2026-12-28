@@ -1,6 +1,6 @@
 import { ipcMain, BrowserWindow } from 'electron';
 import { IpcChannel } from '@shared/types';
-import type { NgListItem, NNDDREComment, PostVideoCommentRequest, WatchPageInfo } from '@shared/types';
+import type { NgListItem, NNDDREComment, PlayerLocalFiles, PostVideoCommentRequest, WatchPageInfo } from '@shared/types';
 import type { NowCommentId } from '@shared/utils/nowComment';
 import { getConfigStore } from '../../config/ConfigStore';
 import { WatchInfoHandler, CommentClient, CommentXmlReader, CommentDiffUpdater, NicoContext } from '../../nicovideo';
@@ -237,6 +237,10 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
       commentWinMgr.relaySeek(timeSec);
     }
   );
+
+  ipcMain.on(IpcChannel.COMMENT_WINDOW_REFETCHED, (_e, videoId: string, files: PlayerLocalFiles) => {
+    commentWinMgr.relayRefetched(videoId, files);
+  });
 
   // コメントウィンドウ → プレイヤー: 過去コメント配列中継
   ipcMain.on(
