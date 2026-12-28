@@ -17,13 +17,19 @@ export function useLibraryCheck(): {
   /** 最後に照合した一覧の動画 */
   const listedRef = useRef<Set<string>>(new Set());
 
+  /** 今の一覧の照合を始めてからダウンロードが終わった動画 (照合の結果に入っていないことがある) */
+  const finishedRef = useRef<Set<string>>(new Set());
+
   const checkDownloaded = useCallback(async (videoIds: string[]): Promise<Set<string> | null> => {
     const gen = ++genRef.current;
     listedRef.current = new Set(videoIds);
+    const finished = new Set<string>();
+    finishedRef.current = finished;
     try {
       const dl = new Set(
         await window.nndd.invoke<string[]>(window.nndd.channels.LIBRARY_CHECK_BATCH, videoIds)
       );
+      for (const id of finished) dl.add(id);
       if (gen === genRef.current) setDownloadedIds(dl);
       return dl;
     } catch {
@@ -41,6 +47,7 @@ export function useLibraryCheck(): {
           .invoke<string[]>(IpcChannel.LIBRARY_CHECK_BATCH, [videoId])
           .then((ids) => {
             if (ids.length === 0) return;
+            if (listedRef.current.has(videoId)) finishedRef.current.add(videoId);
             setDownloadedIds((prev) => (prev.has(videoId) ? prev : new Set(prev).add(videoId)));
           })
           .catch(() => {});
