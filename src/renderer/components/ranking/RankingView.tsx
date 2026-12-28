@@ -56,8 +56,11 @@ export function RankingView(): JSX.Element {
 
   // ジャンル・期間・サブカテゴリを取得中に切り替えた場合、最後に投げた取得の結果だけを反映する
   const fetchSeqRef = useRef(0);
+  /** 今出している一覧の条件 (ジャンル・期間・サブカテゴリ) */
+  const shownKeyRef = useRef('');
   const fetchRanking = async (): Promise<void> => {
     const seq = ++fetchSeqRef.current;
+    const key = `${genre}/${term}/${tag}`;
     setLoading(true);
     setError(null);
     try {
@@ -68,10 +71,14 @@ export function RankingView(): JSX.Element {
       if (seq !== fetchSeqRef.current) return;
       const mapped = res.items.map((d) => ({ ...d, registeredAt: new Date(d.registeredAt) }));
       setItems(mapped);
+      shownKeyRef.current = key;
       setTrendTags(res.trendTags ?? []);
       void checkDownloaded(mapped.map((d) => d.videoId));
     } catch (e) {
-      if (seq === fetchSeqRef.current) setError(toUserFriendlyErrorMessage(e));
+      if (seq !== fetchSeqRef.current) return;
+      setError(toUserFriendlyErrorMessage(e));
+      // 切り替えに失敗したとき、前の条件の一覧を新しい条件のものと見間違えないよう消す
+      if (shownKeyRef.current !== key) setItems([]);
     } finally {
       if (seq === fetchSeqRef.current) {
         setLoading(false);
