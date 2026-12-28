@@ -1105,7 +1105,7 @@ export class DownloadManager extends EventEmitter {
     if (item.isAudioOnly) {
       if (!useNative) {
         throw new Error(
-          '音声のみのダウンロードは yt-dlp ではできません。設定の「ネイティブ動画ダウンローダーを使用」を有効にしてください。'
+          '音声のみのダウンロードは yt-dlp ではできません。設定の「ネイティブHLSダウンロードを優先する」を有効にしてください。'
         );
       }
       try {
