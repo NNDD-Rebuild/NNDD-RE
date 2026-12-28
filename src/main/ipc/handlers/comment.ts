@@ -162,15 +162,21 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
     IpcChannel.PAST_COMMENT_FETCH,
     async (e, videoId: string, whenUnixSec: number, maxCount?: number) => {
       const watch = await WatchInfoHandler.fetchWatchInfo(videoId);
-      return CommentClient.fetchAllComments(watch, {
+      let incomplete = false;
+      const comments = await CommentClient.fetchAllComments(watch, {
         startWhenUnixSec: whenUnixSec,
         maxTotalCount: maxCount ?? 10_000,
         includeEasy: false,
         comment429RetryWaitSec: getConfigStore().get('comment429RetryWaitSec') ?? 60,
+        refreshWatch: () => WatchInfoHandler.fetchWatchInfo(videoId),
+        onIncomplete: () => {
+          incomplete = true;
+        },
         onProgress: (msg) => {
           if (!e.sender.isDestroyed()) e.sender.send(IpcChannel.PAST_COMMENT_FETCH_PROGRESS, msg);
         }
       });
+      return { comments, incomplete };
     }
   );
   ipcMain.handle(

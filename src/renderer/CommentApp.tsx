@@ -239,7 +239,7 @@ export default function CommentApp(): JSX.Element {
     setPastProgressMsg(null);
     try {
       const whenSec = getWhenUnixSec();
-      const cs = await window.nndd.invoke<NNDDREComment[]>(
+      const { comments: cs, incomplete } = await window.nndd.invoke<{ comments: NNDDREComment[]; incomplete: boolean }>(
         IpcChannel.PAST_COMMENT_FETCH,
         videoId,
         whenSec,
@@ -247,7 +247,9 @@ export default function CommentApp(): JSX.Element {
       );
       const fromSec = getFromUnixSec();
       const filtered = fromSec ? cs.filter((c) => c.date >= fromSec) : cs;
-      if (seq === pastSeqRef.current) loadPastCommentsChunked(filtered, seq);
+      if (seq !== pastSeqRef.current) return;
+      loadPastCommentsChunked(filtered, seq);
+      if (incomplete) setPastError('途中で切れたため、一部しか取得できませんでした');
     } catch (e) {
       if (seq === pastSeqRef.current) setPastError(errorText(e));
     } finally {
