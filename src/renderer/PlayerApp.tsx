@@ -349,6 +349,8 @@ export default function PlayerApp(): JSX.Element {
           setActiveNicowari(null);
           pausedByNicowariRef.current = false;
           const isAudioOnly = !!params.audioOnly;
+          // 音声のみと通常では画面の構成が違い、video 要素が作り直される。前の動画が再び鳴り出さないよう先に外す
+          if (isAudioOnly !== audioOnlyRef.current) setSrc('');
           audioOnlyRef.current = isAudioOnly;
           inheritAudioOnlyRef.current = isAudioOnly && !params.audioOnlyDetected;
           setAudioOnly(isAudioOnly);
