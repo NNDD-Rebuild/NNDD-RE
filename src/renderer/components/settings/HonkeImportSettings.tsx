@@ -179,7 +179,11 @@ export function HonkeImportSettings(): JSX.Element {
       replacing.length > 0
         ? `\n「置換」を選んだ項目 (${replacing.join("、")}) は、既存データが先に削除されます。`
         : "",
-      "\n実行前に DB と設定は自動でバックアップされます。続行しますか?",
+      "\n実行前に DB と設定を自動でバックアップします。",
+      replacing.length > 0
+        ? "バックアップを作れなかったときは中止します。"
+        : "バックアップを作れなかったときも、そのまま取り込みます。",
+      "続行しますか?",
     ].join("");
     if (!window.confirm(msg)) return;
     setApplying(true);
@@ -424,8 +428,12 @@ export function HonkeImportSettings(): JSX.Element {
                 </div>
               ))}
             </div>
-            {report.backupDir && (
+            {report.backupDir ? (
               <Hint className="break-all">取り込み前のバックアップ: {report.backupDir}</Hint>
+            ) : (
+              report.results.length > 0 && (
+                <StatusText kind="error">取り込み前のバックアップを作れませんでした。空き容量を確認してください</StatusText>
+              )
             )}
           </section>
         )}

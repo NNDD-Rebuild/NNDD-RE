@@ -38,8 +38,8 @@ export function registerHonkeImportHandlers(ctx: IpcHandlerContext): void {
     createImporter()
       .apply(selection)
       .then((report) => {
-        // 一度でも取り込んだら、初回の移行案内は出さない
-        getConfigStore().set('honkeImportPrompt', 'done');
+        // 一度でも取り込んだら、初回の移行案内は出さない (すべて失敗したときは、次も案内する)
+        if (report.results.some((r) => !r.error)) getConfigStore().set('honkeImportPrompt', 'done');
         return report;
       })
       .finally(() => setLibraryVideoDirs(ctx.library.videoDao.list().map((v) => v.uri)))
