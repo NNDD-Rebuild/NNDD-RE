@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { IpcChannel } from '@shared/types';
+import { errorText } from '@shared/utils/errorMessage';
 
 /**
  * ライブラリ左ペインのフォルダ追加フォーム。
@@ -20,7 +21,7 @@ export function useLibraryFolderCreate(reload: () => void) {
       setShowFolderInput(false);
       reload();
     } catch (e) {
-      setFolderCreateError(e instanceof Error ? e.message : String(e));
+      setFolderCreateError(errorText(e));
     }
   };
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BackupResult, GistRevision } from '@shared/types';
-import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { errorText, toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { Btn, Hint, StatusText } from '../common';
 
 /**
@@ -28,7 +28,7 @@ export function RevisionHistoryModal({
         );
         setRevisions(list ?? []);
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        setError(errorText(e));
       }
     })();
   }, [profileId]);

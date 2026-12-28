@@ -12,15 +12,19 @@ const VIDEO_ERROR_MESSAGES: Record<string, string> = {
   VIDEO_UNKNOWN_ERROR: '動画情報の取得に失敗しました。'
 };
 
+/** エラーの本文を取り出す。IPC 越しの例外に Electron が付ける「Error invoking remote method '…': Error: 」は外す */
+export function errorText(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error))
+    .replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '');
+}
+
 /**
  * main プロセスから伝播した Error をユーザー向けの日本語メッセージに変換する。
  * VIDEO_DELETED等 (WatchInfoHandler.classifyApiError) は専用文言に、
  * 401/403 (未ログイン・権限なし) はログイン促しメッセージに、それ以外は元メッセージを返す。
  */
 export function toUserFriendlyErrorMessage(error: unknown): string {
-  // IPC 越しの例外には Electron が「Error invoking remote method '…': Error: 」を付けるので外す
-  const message = (error instanceof Error ? error.message : String(error))
-    .replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '');
+  const message = errorText(error);
   for (const [prefix, friendly] of Object.entries(VIDEO_ERROR_MESSAGES)) {
     if (message.startsWith(`${prefix}:`)) return friendly;
   }

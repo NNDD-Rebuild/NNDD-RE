@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { errorText } from '@shared/utils/errorMessage';
 import { useAppStore } from '@renderer/store/useAppStore';
 
 interface FormLoginResult {
@@ -116,7 +117,7 @@ export function LoginModal({
       }
       if (res.ok || attempt === attemptRef.current) await handleLoginResult(res);
     } catch (e) {
-      if (attempt === attemptRef.current) setError(e instanceof Error ? e.message : String(e));
+      if (attempt === attemptRef.current) setError(errorText(e));
     } finally {
       if (attempt === attemptRef.current) setBusy(false);
     }
@@ -136,7 +137,7 @@ export function LoginModal({
       }
       // 成功時はコードを main へ渡しただけ。ログイン完了は AUTH_LOGIN_FORM 側の結果で処理する (busy 維持)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   };

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { errorText } from '@shared/utils/errorMessage';
 import type { LanVideo } from '@renderer/components/library/libraryUtils';
 
 /**
@@ -48,7 +49,7 @@ export function useLanLibrary() {
         streamUrl: detail.videoUrl
       });
     } catch (e) {
-      alert(e instanceof Error ? e.message : String(e));
+      alert(errorText(e));
     } finally {
       setPlayingLanId(null);
     }

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { MyListItem } from '@shared/types';
+import { errorText } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
 import { seriesUrl } from '@shared/utils/nicoUrl';
 import { LazyThumbnail } from './LazyThumbnail';
@@ -59,7 +60,7 @@ export function SeriesTabContent({
         if (targetPage) listRef.current?.scrollTo(0, 0);
       })
       .catch((e: unknown) => {
-        if (seq === fetchSeqRef.current) setError(e instanceof Error ? e.message : String(e));
+        if (seq === fetchSeqRef.current) setError(errorText(e));
       })
       .finally(() => {
         if (seq === fetchSeqRef.current) setLoading(false);

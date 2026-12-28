@@ -1,6 +1,7 @@
 ﻿import { useState, useEffect, useCallback, useRef } from 'react';
 import { useConfig } from '@renderer/hooks/useConfig';
 import type { WatchPageInfo, NNDDREComment, NgListItem, MyListItem, PlayerLocalFiles } from '@shared/types';
+import { errorText } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
 import { CommentList } from './CommentList';
 import { ensureCommandResolved } from '../../util/commentCommands';
@@ -307,7 +308,7 @@ export function VideoInfoView({
       );
       if (seq === pastSeqRef.current) loadPastCommentsChunked(cs, seq);
     } catch (e) {
-      if (seq === pastSeqRef.current) setPastError(e instanceof Error ? e.message : String(e));
+      if (seq === pastSeqRef.current) setPastError(errorText(e));
     } finally {
       if (seq === pastSeqRef.current) setPastLoading(false);
     }
@@ -336,7 +337,7 @@ export function VideoInfoView({
       const filtered = fromSec ? cs.filter((c) => c.date >= fromSec) : cs;
       if (seq === pastSeqRef.current) loadPastCommentsChunked(filtered, seq);
     } catch (e) {
-      if (seq === pastSeqRef.current) setPastError(e instanceof Error ? e.message : String(e));
+      if (seq === pastSeqRef.current) setPastError(errorText(e));
     } finally {
       if (seq === pastSeqRef.current) setPastLoading(false);
       if (seq === pastSeqRef.current) setPastProgressMsg(null);

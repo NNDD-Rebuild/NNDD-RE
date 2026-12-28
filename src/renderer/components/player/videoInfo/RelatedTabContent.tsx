@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { MyListItem } from '@shared/types';
+import { errorText } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
 import { LazyThumbnail } from './LazyThumbnail';
 
@@ -34,7 +35,7 @@ export function RelatedTabContent({
         onLoaded?.(r);
       })
       .catch((e: unknown) => {
-        if (seq === seqRef.current) setError(e instanceof Error ? e.message : String(e));
+        if (seq === seqRef.current) setError(errorText(e));
       })
       .finally(() => {
         if (seq === seqRef.current) setLoading(false);

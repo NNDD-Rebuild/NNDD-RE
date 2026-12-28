@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { IpcChannel } from '@shared/types';
+import { errorText } from '@shared/utils/errorMessage';
 import { Btn, Hint, PageTitle, SettingsPage, StatusText } from './common';
 
 interface DiagResult {
@@ -45,7 +46,7 @@ export function ConnectionDiagnostics(): JSX.Element {
       );
       setData(r);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setRunning(false);
     }
@@ -59,7 +60,7 @@ export function ConnectionDiagnostics(): JSX.Element {
       const r = await window.nndd.invoke<ProbeResult[]>(IpcChannel.FOLLOW_PROBE);
       setProbeResults(r);
     } catch (e) {
-      setProbeError(e instanceof Error ? e.message : String(e));
+      setProbeError(errorText(e));
     } finally {
       setProbing(false);
     }

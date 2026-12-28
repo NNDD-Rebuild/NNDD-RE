@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NNDDREComment, PlayerLocalFiles } from '@shared/types';
+import { errorText } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
 import { CommentList } from './components/player/CommentList';
 import { isSavedLiveId } from '@shared/utils/liveId';
@@ -216,7 +217,7 @@ export default function CommentApp(): JSX.Element {
       );
       if (seq === pastSeqRef.current) loadPastCommentsChunked(cs, seq);
     } catch (e) {
-      if (seq === pastSeqRef.current) setPastError(e instanceof Error ? e.message : String(e));
+      if (seq === pastSeqRef.current) setPastError(errorText(e));
     } finally {
       if (seq === pastSeqRef.current) setPastLoading(false);
     }
@@ -246,7 +247,7 @@ export default function CommentApp(): JSX.Element {
       const filtered = fromSec ? cs.filter((c) => c.date >= fromSec) : cs;
       if (seq === pastSeqRef.current) loadPastCommentsChunked(filtered, seq);
     } catch (e) {
-      if (seq === pastSeqRef.current) setPastError(e instanceof Error ? e.message : String(e));
+      if (seq === pastSeqRef.current) setPastError(errorText(e));
     } finally {
       if (seq === pastSeqRef.current) setPastLoading(false);
       if (seq === pastSeqRef.current) setPastProgressMsg(null);

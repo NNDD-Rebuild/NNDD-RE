@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppStore } from '@renderer/store/useAppStore';
 import type { AccountsState, AutoReloginResult, NicoAccount } from '@shared/types';
+import { errorText } from '@shared/utils/errorMessage';
 import { LoginModal } from './LoginModal';
 
 /** 起動時に通信できなかったとき、ログイン状態を確認し直す間隔 (失敗のたびに倍にし、上限で止める) */
@@ -177,7 +178,7 @@ export function LoginArea(): JSX.Element {
         showToast(res.error ?? 'アカウントの切り替えに失敗しました', 5000);
       }
     } catch (e) {
-      showToast(`アカウントの切り替えに失敗しました: ${e instanceof Error ? e.message : String(e)}`, 5000);
+      showToast(`アカウントの切り替えに失敗しました: ${errorText(e)}`, 5000);
     } finally {
       setSwitching(false);
     }
