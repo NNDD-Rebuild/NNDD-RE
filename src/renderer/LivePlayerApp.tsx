@@ -406,7 +406,8 @@ export default function LivePlayerApp(): JSX.Element {
       });
     return () => {
       cancelled = true;
-      void window.nndd.invoke(IpcChannel.LIVE_STOP).catch(() => {});
+      // 接続し直すときは、続く LIVE_START が前の視聴を止める (先に止めると、待機中の録画がその隙に始まる)
+      if (!reconnectingRef.current) void window.nndd.invoke(IpcChannel.LIVE_STOP).catch(() => {});
     };
   }, [programId, startSeq]);
 

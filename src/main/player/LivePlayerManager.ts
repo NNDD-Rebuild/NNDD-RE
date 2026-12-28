@@ -37,6 +37,8 @@ export class LivePlayerManager {
   private readonly streamCookies = new WeakMap<Session, LiveStreamCookie[]>();
   /** webContents.id → 視聴セッション */
   private readonly sessions = new Map<number, LiveSession>();
+  /** webContents.id → 視聴を始めようとしている番組 (番組ページの取得中など、まだ接続していない間) */
+  private readonly starting = new Map<number, string>();
   /**
    * 開いている生放送ウィンドウ → 表示中の番組。
    * requestedId は開くときに指定された ID (co/ch の場合もある)、programId は解決後の lv ID
@@ -122,12 +124,16 @@ export class LivePlayerManager {
   }
 
   /**
-   * その番組を視聴しているか。ウィンドウが開いていても、放送前・終了後・切断後など接続していなければ false。
+   * その番組を視聴しているか (視聴を始めようとしている間を含む。「接続し直す」の途中で録画が割り込まないように)。
+   * ウィンドウが開いていても、放送前・終了後・切断後など接続していなければ false。
    * 同じアカウントで同じ番組を別の場所から視聴すると、先の視聴が TAKEOVER で切断されるため、
    * ダウンロード・録画の前に確認する
    */
   isWatching(programId: string): boolean {
-    return [...this.sessions.values()].some((s) => s.watchingProgramId === programId);
+    return (
+      [...this.starting.values()].includes(programId) ||
+      [...this.sessions.values()].some((s) => s.watchingProgramId === programId)
+    );
   }
 
   private focus(win: BrowserWindow): void {
@@ -206,10 +212,16 @@ export class LivePlayerManager {
       }
     );
     this.sessions.set(id, session);
+    // co/ch で開いた番組を接続し直すときは、前回分かった lv ID で判定する
+    const opened = BrowserWindow.fromWebContents(sender);
+    this.starting.set(id, ((opened && this.windows.get(opened)?.programId) ?? programId).toLowerCase());
     const onDestroyed = (): void => this.stopSession(id);
     sender.once('destroyed', onDestroyed);
     try {
-      const result = await session.start();
+      const result = await session.start().finally(() => {
+        // 待っている間に別の番組へ切り替わっていたら、新しい方の分は消さない
+        if (this.sessions.get(id) === session) this.starting.delete(id);
+      });
       if (this.sessions.get(id) !== session) throw new Error('別の番組に切り替わりました');
       // co/ch で開いた場合も、解決後の lv ID で同一番組判定できるよう記録する
       const win = BrowserWindow.fromWebContents(sender);
@@ -236,6 +248,7 @@ export class LivePlayerManager {
     if (!s) return;
     s.stop();
     this.sessions.delete(webContentsId);
+    this.starting.delete(webContentsId);
   }
 
   /** このウィンドウで番組を視聴しているか */
