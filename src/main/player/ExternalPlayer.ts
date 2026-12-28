@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { dialog } from 'electron';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('ExternalPlayer');
 
@@ -39,11 +40,11 @@ export function launchExternalPlayer(targets: string[]): void {
     const child = spawn(exe, args, { detached: true, stdio: 'ignore' });
     child.on('error', (e) => {
       log.error('外部プレイヤーの起動に失敗:', e);
-      showError(`外部プレイヤーを起動できませんでした。\n${e.message}`);
+      showError(`外部プレイヤーを起動できませんでした。\n${toUserFriendlyErrorMessage(e)}`);
     });
     child.unref();
   } catch (e) {
     log.error('外部プレイヤーの起動に失敗:', e);
-    showError(`外部プレイヤーを起動できませんでした。\n${e instanceof Error ? e.message : String(e)}`);
+    showError(`外部プレイヤーを起動できませんでした。\n${toUserFriendlyErrorMessage(e)}`);
   }
 }

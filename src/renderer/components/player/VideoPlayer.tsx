@@ -6,6 +6,27 @@ import { IpcChannel } from '@shared/types';
 import { CommentOverlay, type CommentOverlayHandle } from './CommentOverlay';
 import type { CommentRenderConfig } from './CommentRenderer';
 
+/** video 要素のエラー (MediaError.code) をユーザー向けの文にする */
+function mediaErrorMessage(code: number): string {
+  switch (code) {
+    case MediaError.MEDIA_ERR_NETWORK:
+      return '動画データを受信できませんでした。通信の状態を確認して、開き直してください';
+    case MediaError.MEDIA_ERR_DECODE:
+      return '動画データを再生できませんでした。データが壊れているか、非対応の形式の可能性があります';
+    case MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
+      return '動画を開けませんでした。ファイルが見つからないか、壊れているか、非対応の形式です';
+    default:
+      return `動画を再生できませんでした。開き直してください (エラー ${code})`;
+  }
+}
+
+/** hls.js のエラーをユーザー向けの文にする。details は問い合わせの手がかりとして残す */
+function hlsErrorMessage(type: string, details: string): string {
+  const reason =
+    type === Hls.ErrorTypes.NETWORK_ERROR ? '動画データを受信できませんでした' : '動画データを再生できませんでした';
+  return `${reason} (${details})`;
+}
+
 interface Props {
   src: string;
   /** 増えると、src が同じでも読み込み直す */
@@ -357,7 +378,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           });
           h.on(Hls.Events.ERROR, (_e, data) => {
             if (cancelled || h !== hls || !data.fatal) return;
-            onFatal(data.type === Hls.ErrorTypes.MEDIA_ERROR, `HLS error: ${data.type} / ${data.details}`);
+            onFatal(data.type === Hls.ErrorTypes.MEDIA_ERROR, hlsErrorMessage(data.type, data.details));
           });
           return h;
         };
@@ -401,7 +422,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
 
         const onMediaElementError = (): void => {
           if (cancelled || video.error?.code !== MediaError.MEDIA_ERR_DECODE) return;
-          onFatal(true, `再生エラー (code=${video.error.code}): ${video.error.message}`);
+          onFatal(true, mediaErrorMessage(video.error.code));
         };
         video.addEventListener('error', onMediaElementError);
 
@@ -434,13 +455,13 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
         video.addEventListener('error', () => {
           const code = video.error?.code ?? 0;
           const msg = video.error?.message ?? 'unknown error';
-          setError(`再生エラー (code=${code}): ${msg}`);
+          setError(mediaErrorMessage(code));
           onVideoError?.(code, msg);
         }, { once: true, signal: listeners.signal });
         if (video.autoplay) video.play().catch(() => {});
         return () => listeners.abort();
       }
-      setError('HLS は非対応ブラウザです');
+      setError('このブラウザは動画の配信形式 (HLS) に対応していません。別のブラウザで開いてください');
     } else if (/\.flv(\?|$)/i.test(src) && mpegts.isSupported()) {
       const player = mpegts.createPlayer({ type: 'flv', url: src });
       mpegtsRef.current = player;
@@ -462,7 +483,12 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
         if (errorReported) return;
         errorReported = true;
         const msg = `FLV error: ${type}`;
-        setError(msg);
+        console.error('[VideoPlayer]', msg);
+        setError(
+          type === mpegts.ErrorTypes.NETWORK_ERROR
+            ? mediaErrorMessage(MediaError.MEDIA_ERR_NETWORK)
+            : mediaErrorMessage(MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED)
+        );
         onVideoError?.(4, msg);
       });
       return () => {
@@ -479,7 +505,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
         const code = video.error?.code ?? 0;
         const msg = video.error?.message ?? 'unknown error';
         console.error('[VideoPlayer] video error: code=' + code + ' msg=' + msg, e);
-        setError(`再生エラー (code=${code}): ${msg}`);
+        setError(mediaErrorMessage(code));
         onVideoError?.(code, msg);
       }, { once: true, signal: listeners.signal });
       if (pendingSeekRef && pendingSeekRef.current > 0) {

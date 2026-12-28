@@ -94,7 +94,7 @@ export class SegmentDownloader {
       }
     }
     throw new Error(
-      `segment download failed after ${maxRetries + 1} attempts: ${seg.filename}: ${lastErr}`
+      `動画データを受信できませんでした (${maxRetries + 1}回試行): ${lastErr instanceof Error ? lastErr.message : String(lastErr)}`
     );
   }
 

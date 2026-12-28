@@ -190,7 +190,7 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
     log.verbose('fetch related videos:', url);
     const res = await ctx.http.getJson<RecommendRes>(url);
     if (res.meta?.status && res.meta.status >= 400) {
-      throw new Error(`関連動画取得失敗: status=${res.meta.status}`);
+      throw new Error(`関連動画を取得できませんでした: status=${res.meta.status}`);
     }
     const toLength = (sec: number): string => {
       const h = Math.floor(sec / 3600);

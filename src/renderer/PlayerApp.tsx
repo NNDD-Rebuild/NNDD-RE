@@ -67,7 +67,7 @@ const HISTORY_BLOCKED_MESSAGE =
   '視聴履歴非表示中はこの動画を再生できません（年齢制限・会員限定・限定公開などの可能性があります）。';
 
 const streamErrorMessage = (detail: string): string =>
-  `動画の読み込みを続けられませんでした。通信の状態を確認して、開き直してください。(${detail})`;
+  `動画の読み込みを続けられませんでした。通信の状態を確認して、開き直してください。\n原因: ${detail}`;
 
 /** 履歴非表示のためゲスト扱いで取得し、視聴権限が足りなかったときのエラー。履歴を残して取り直せば再生できる可能性がある */
 class GuestRestrictedError extends Error {}
@@ -600,7 +600,7 @@ export default function PlayerApp(): JSX.Element {
     if (seq !== initSeqRef.current || selectedQualityIdRef.current !== qualityId) return;
     if (stream.error || !stream.contentUrl) {
       setSelectedQualityId(playingQualityIdRef.current);
-      setNotice(`画質を変更できませんでした。${stream.error ?? ''}`);
+      setNotice(`画質を変更できませんでした。${stream.error ? toUserFriendlyErrorMessage(stream.error) : ''}`);
       return;
     }
     playingQualityIdRef.current = qualityId;

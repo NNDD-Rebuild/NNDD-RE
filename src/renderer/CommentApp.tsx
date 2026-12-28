@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NNDDREComment, PlayerLocalFiles } from '@shared/types';
-import { errorText } from '@shared/utils/errorMessage';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
 import { CommentList } from './components/player/CommentList';
 import { isSavedLiveId } from '@shared/utils/liveId';
@@ -219,7 +219,7 @@ export default function CommentApp(): JSX.Element {
       );
       if (seq === pastSeqRef.current) loadPastCommentsChunked(cs, seq);
     } catch (e) {
-      if (seq === pastSeqRef.current) setPastError(errorText(e));
+      if (seq === pastSeqRef.current) setPastError(toUserFriendlyErrorMessage(e));
     } finally {
       if (seq === pastSeqRef.current) setPastLoading(false);
     }
@@ -251,7 +251,7 @@ export default function CommentApp(): JSX.Element {
       loadPastCommentsChunked(filtered, seq);
       if (incomplete) setPastError('途中で切れたため、一部しか取得できませんでした');
     } catch (e) {
-      if (seq === pastSeqRef.current) setPastError(errorText(e));
+      if (seq === pastSeqRef.current) setPastError(toUserFriendlyErrorMessage(e));
     } finally {
       if (seq === pastSeqRef.current) setPastLoading(false);
       if (seq === pastSeqRef.current) setPastProgressMsg(null);

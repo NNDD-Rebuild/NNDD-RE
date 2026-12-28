@@ -226,7 +226,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
 
     // --- niconico モード ---
     if (mode === 'niconico') {
-      if (audioOnly) return { contentUrl: null, isDMS: false, error: 'niconico モードでは音声のみ再生に非対応です' };
+      if (audioOnly) return { contentUrl: null, isDMS: false, error: '再生方式が「niconico」のときは、音声のみで再生できません。設定で再生方式を変えてください' };
       return { contentUrl: null, isDMS: false, niconico: true };
     }
 
@@ -286,7 +286,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
       return { contentUrl: proxyMasterUrl, isDMS: session.isDMS, isHls: true };
     }
 
-    return { contentUrl: null, isDMS: false, error: 'unsupported streaming mode' };
+    return { contentUrl: null, isDMS: false, error: '再生方式の設定が正しくありません。設定で選び直してください' };
   });
 
   // サムネイルホバープレビュー用。hideWatchHistory設定に関わらず常にゲスト扱いで

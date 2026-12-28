@@ -34,6 +34,7 @@ import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
 import { setSleepBlocked } from '../util/SleepBlocker';
 import { track } from '../telemetry/Telemetry';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('DownloadManager');
 
@@ -819,7 +820,7 @@ export class DownloadManager extends EventEmitter {
         await this.downloadVideoWithFallback(item, watch, outputPath, ac.signal);
         // ファイルが無いのに登録すると「DL済み」と表示され、自動DLの対象からも外れてしまう
         if (!fs.existsSync(outputPath)) {
-          throw new Error(`動画ファイルが見つかりません (DL後検証): ${outputPath}`);
+          throw new Error(`ダウンロードした動画ファイルが見つかりません: ${outputPath}`);
         }
 
         // ライブラリに登録。再生の記録と登録日は、登録済みのものを引き継ぐ
@@ -909,8 +910,9 @@ export class DownloadManager extends EventEmitter {
           this.updateStatus(item, DownloadStatusType.CANCELED);
         }
       } else if (item.hasUnsavedRecording) {
+        log.error(`recording save failed ${item.videoId}:`, e);
         // 録画し直しても同じ内容は録れないので、自動では繰り返さず、録画データを残してユーザーの操作を待つ
-        item.message = `録画を保存できませんでした (${msg})。録画データは残っています。原因を取り除いてからリトライしてください`;
+        item.message = `録画を保存できませんでした。録画データは残っています。原因を取り除いてからリトライしてください (原因: ${toUserFriendlyErrorMessage(msg)})`;
         this.updateStatus(item, DownloadStatusType.FAIL);
       } else if (
         !isPermanentError(msg) &&
@@ -927,6 +929,7 @@ export class DownloadManager extends EventEmitter {
         item.status = DownloadStatusType.WAIT;
         this.emit('change', item);
       } else {
+        log.error(`download failed ${item.videoId}:`, e);
         this.updateStatus(item, DownloadStatusType.FAIL);
       }
     } finally {
@@ -1102,7 +1105,7 @@ export class DownloadManager extends EventEmitter {
     if (item.isAudioOnly) {
       if (!useNative) {
         throw new Error(
-          '音声のみダウンロードは yt-dlp フォールバックに対応していません。設定の「ネイティブ動画ダウンローダーを使用」を有効にしてください。'
+          '音声のみのダウンロードは yt-dlp ではできません。設定の「ネイティブ動画ダウンローダーを使用」を有効にしてください。'
         );
       }
       try {
@@ -1174,7 +1177,7 @@ export class DownloadManager extends EventEmitter {
         }
         const msg = e instanceof Error ? e.message : String(e);
         log.warn(`native video download failed for ${item.videoId}, falling back to yt-dlp:`, msg);
-        item.message = `ネイティブDL失敗 (${msg}) → yt-dlpにフォールバック`;
+        item.message = `内蔵の方法でダウンロードできなかったため、yt-dlp でやり直します (原因: ${toUserFriendlyErrorMessage(msg)})`;
         item.progress = 0;
         this.updateStatus(item, DownloadStatusType.VIDEO);
         await removeTemp();

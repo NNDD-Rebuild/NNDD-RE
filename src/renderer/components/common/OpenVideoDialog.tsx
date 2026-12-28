@@ -3,6 +3,7 @@ import { IpcChannel } from '@shared/types';
 import { extractLiveIdFromInput } from '@shared/utils/liveId';
 import { extractVideoIdFromInput } from '@shared/utils/videoId';
 import { isPlainKey } from '@renderer/util/keyboard';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const VIDEO_FILTERS = [
   { name: '動画', extensions: ['mp4', 'm4a', 'flv', 'webm', 'mkv', 'avi', 'mov', 'swf'] },
@@ -39,8 +40,7 @@ export function OpenVideoDialog({ onClose }: { onClose: () => void }): JSX.Eleme
         await window.nndd.invoke(IpcChannel.VIDEO_OPEN_FILE, input);
         onClose();
       } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        setError(msg.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ''));
+        setError(toUserFriendlyErrorMessage(e));
       }
       return;
     }

@@ -6,6 +6,7 @@ import { fetchAllMylistLikeItems } from '../nicovideo/mylist/MylistFetcher';
 import { SeriesClient } from '../nicovideo/series/SeriesClient';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
 import { createLogger } from '../util/Logger';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('MyListAutoDL');
 
@@ -87,7 +88,7 @@ export class MyListAutoDownloader {
         out[ml.myListUrl] = {
           fetched: 0,
           queued: 0,
-          error: e instanceof Error ? e.message : String(e)
+          error: toUserFriendlyErrorMessage(e)
         };
       }
     }

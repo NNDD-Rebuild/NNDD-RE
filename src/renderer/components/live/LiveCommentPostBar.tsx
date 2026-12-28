@@ -17,6 +17,7 @@ import {
   readAnonymous
 } from '../player/CommentPostBar';
 import { isPlainKey } from '@renderer/util/keyboard';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 interface Props {
   isLoggedIn: boolean;
@@ -76,7 +77,7 @@ export function LiveCommentPostBar({ isLoggedIn, accountType, getVpos, onPosted 
       setText('');
       flash('投稿しました');
     } catch (e) {
-      flash(`投稿に失敗しました: ${(e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`);
+      flash(`投稿に失敗しました: ${toUserFriendlyErrorMessage(e)}`);
     } finally {
       setSending(false);
     }

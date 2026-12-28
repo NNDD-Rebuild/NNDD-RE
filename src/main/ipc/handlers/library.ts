@@ -34,6 +34,7 @@ import { runExclusive } from '../../util/KeyedMutex';
 import { ImageCache } from '../../util/ImageCache';
 import { isInsideDir, isSameOrInsideDir } from '../../util/pathInside';
 import type { IpcHandlerContext } from './context';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('IPC');
 
@@ -392,7 +393,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
         result = await mergePlaylistWithServer(mylistId, playlistStore(args.id));
       } catch (e) {
         log.warn('playlist initial sync failed:', e);
-        error = e instanceof Error ? e.message : String(e);
+        error = toUserFriendlyErrorMessage(e);
       }
       return { ok: true as const, result, error };
     })

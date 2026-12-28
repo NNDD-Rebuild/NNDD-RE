@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { MyListItem } from '@shared/types';
-import { errorText } from '@shared/utils/errorMessage';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
 import { LazyThumbnail } from './LazyThumbnail';
 
@@ -35,7 +35,7 @@ export function RelatedTabContent({
         onLoaded?.(r);
       })
       .catch((e: unknown) => {
-        if (seq === seqRef.current) setError(errorText(e));
+        if (seq === seqRef.current) setError(toUserFriendlyErrorMessage(e));
       })
       .finally(() => {
         if (seq === seqRef.current) setLoading(false);

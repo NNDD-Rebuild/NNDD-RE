@@ -900,11 +900,15 @@ export function MyListView(): JSX.Element {
         setLoadingAll(true);
         setLoadedCount(0);
         cancelLoadAllRef.current = false;
-        const all = await fetchAllMylistPages(selected.mylist).catch(() => null);
+        let failure = '';
+        const all = await fetchAllMylistPages(selected.mylist).catch((e: unknown) => {
+          failure = toUserFriendlyErrorMessage(e);
+          return null;
+        });
         if (seqAtStart !== itemsSeqRef.current) return;
         setLoadingAll(false);
         if (!all) {
-          showToast('全件取得に失敗しました');
+          showToast(`マイリストの動画をすべて取得できませんでした${failure ? `: ${failure}` : ''}`);
           return;
         }
         candidates = sortMylistItems(all, currentSort);

@@ -6,6 +6,7 @@ import { createLogger } from '../../util/Logger';
 import type { Exposure, ExposureStatus } from './exposure';
 import { SIDECAR_PROTOCOL } from './sidecarPin';
 import { SidecarInstaller } from './SidecarInstaller';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('TailscaleSidecar');
 
@@ -112,7 +113,8 @@ export class TailscaleSidecar implements Exposure {
       child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     } catch (e) {
       // セキュリティソフトなどに実行を拒まれると、error イベントではなく例外になることがある
-      this.fail(`Tailscale サイドカーを起動できません: ${e instanceof Error ? e.message : String(e)}`);
+      log.warn('sidecar spawn failed:', e);
+      this.fail(`Tailscale サイドカーを起動できません: ${toUserFriendlyErrorMessage(e)}`);
       return;
     }
     this.child = child;
@@ -130,7 +132,8 @@ export class TailscaleSidecar implements Exposure {
     });
     child.on('error', (e) => {
       if (this.child === child) this.child = null;
-      this.fail(`Tailscale サイドカーを起動できません: ${e.message}`);
+      log.warn('sidecar spawn failed:', e);
+      this.fail(`Tailscale サイドカーを起動できません: ${toUserFriendlyErrorMessage(e)}`);
     });
     child.on('exit', (code, signal) => {
       if (this.child === child) this.child = null;

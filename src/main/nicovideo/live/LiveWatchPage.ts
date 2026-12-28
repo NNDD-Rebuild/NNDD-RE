@@ -134,7 +134,7 @@ export async function fetchLiveWatchPage(id: string, account?: CookieSession): P
   }
   // embedded-data は外部データなので必要なフィールドだけ防御的に読む
   const props = parseEmbeddedData(html);
-  if (!props) throw new Error('生放送ページの解析に失敗しました (embedded-data が見つかりません)');
+  if (!props) throw new Error('生放送ページから番組の情報を読み取れませんでした。時間を置いてやり直してください');
   const program = props.program ?? {};
   const socialGroup = props.socialGroup ?? {};
 

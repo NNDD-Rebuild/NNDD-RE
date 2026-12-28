@@ -70,7 +70,7 @@ function toPostError(e: unknown): unknown {
   if (e.httpStatus === 403) return new Error(`この動画にはコメントを投稿できません。チャンネル会員限定などで投稿権限がない可能性があります${code}`);
   if (e.httpStatus === 429) return new Error(`投稿が多すぎます。しばらく待ってからやり直してください${code}`);
   if (e.httpStatus === 400) return new Error(`コメントを受け付けられませんでした${code}${e.errorMessage ? `: ${e.errorMessage}` : ''}`);
-  return new Error(`コメントを投稿できませんでした (HTTP ${e.httpStatus})${code}`);
+  return new Error(`コメントを投稿できませんでした (HTTP ${e.httpStatus}${e.errorCode ? ` ${e.errorCode}` : ''})`);
 }
 
 export class CommentClient {
@@ -79,7 +79,7 @@ export class CommentClient {
    */
   static async fetchComments(watch: WatchPageInfo): Promise<NNDDREComment[]> {
     if (!watch.threadKey) {
-      throw new Error('threadKey が watch ページから取得できませんでした');
+      throw new Error('コメントの取得に必要な情報を、ニコニコから受け取れませんでした');
     }
     if (watch.commentThreads.length === 0) {
       throw new Error('コメントスレッドが見つかりません');
@@ -174,8 +174,8 @@ export class CommentClient {
       { headers: frontendHeaders }
     ).catch((e) => { throw toPostError(e); });
     const postKey = key.data?.postKey;
-    if (!postKey) throw new Error('postKey を取得できませんでした');
-    if (key.data?.challenge?.isRequired) throw new Error('追加の認証 (challenge) が必要なため投稿できません');
+    if (!postKey) throw new Error('コメントの投稿に必要な情報を、ニコニコから受け取れませんでした。時間を置いてやり直してください');
+    if (key.data?.challenge?.isRequired) throw new Error('ニコニコが追加の認証を求めているため、ここからは投稿できません。ブラウザで投稿してください');
 
     // 184 は匿名投稿の指定。外すと投稿者の ID がコメントに紐付く (既定は匿名)
     const commands = req.commands.filter((c) => c && c !== '184');
@@ -238,7 +238,7 @@ export class CommentClient {
     }
   ): Promise<NNDDREComment[]> {
     if (!watch.threadKey) {
-      throw new Error('threadKey が取得できません');
+      throw new Error('コメントの取得に必要な情報を、ニコニコから受け取れませんでした');
     }
     if (watch.commentThreads.length === 0) {
       throw new Error('コメントスレッドが見つかりません');

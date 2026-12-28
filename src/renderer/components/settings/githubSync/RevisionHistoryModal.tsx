@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BackupResult, GistRevision } from '@shared/types';
-import { errorText, toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { Btn, Hint, StatusText } from '../common';
 
 /**
@@ -28,7 +28,7 @@ export function RevisionHistoryModal({
         );
         setRevisions(list ?? []);
       } catch (e) {
-        setError(errorText(e));
+        setError(toUserFriendlyErrorMessage(e));
       }
     })();
   }, [profileId]);
@@ -53,7 +53,7 @@ export function RevisionHistoryModal({
         setResultMessage('復元が完了しました。設定を反映するため画面をリロードします…');
         setTimeout(() => window.location.reload(), 1200);
       } else {
-        setResultMessage(`復元に失敗しました: ${result?.error}`);
+        setResultMessage(`復元に失敗しました: ${result?.error ?? '原因不明のエラー'}`);
       }
     } catch (e) {
       setResultMessage(`復元に失敗しました: ${toUserFriendlyErrorMessage(e)}`);

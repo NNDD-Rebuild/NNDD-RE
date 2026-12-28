@@ -299,7 +299,7 @@ async function refreshUserPath(): Promise<void> {
 
 class CommandError extends Error {
   constructor(cmd: string, readonly exitCode: number) {
-    super(`${cmd} 終了コード ${exitCode}`);
+    super(`${cmd} の実行に失敗しました (終了コード ${exitCode})`);
   }
 }
 
@@ -319,7 +319,7 @@ function runCommand(
     proc.stdout?.on('data', (d: Buffer) => log.verbose(`[${cmd}] ${d.toString().trim()}`));
     proc.stderr?.on('data', (d: Buffer) => log.verbose(`[${cmd}] stderr: ${d.toString().trim()}`));
 
-    proc.on('error', (e) => reject(new Error(`${cmd} 起動失敗: ${e.message}`)));
+    proc.on('error', (e) => reject(new Error(`${cmd} を起動できませんでした: ${e.message}`)));
     proc.on('close', (code) => {
       if (code === 0 || code === null) {
         onProgress(1.0);
@@ -436,7 +436,7 @@ export function downloadFile(
             if (expectedSha256) {
               const actual = hash.digest('hex');
               if (actual !== expectedSha256) {
-                throw new Error(`チェックサムが一致しません (${path.basename(destPath)}): expected ${expectedSha256}, actual ${actual}`);
+                throw new Error(`ダウンロードしたファイルが壊れているか、配布元のものと一致しません。もう一度試してください (${path.basename(destPath)})`);
               }
               log.info(`sha256 verified: ${path.basename(destPath)}`);
             }

@@ -12,6 +12,7 @@ import { isHeadless } from '../../util/headless';
 import { startHeadlessDashboard } from '../../server/headlessDashboard';
 import type { LibraryManager } from '../../db/LibraryManager';
 import type { IpcHandlerContext } from './context';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('IPC');
 
@@ -62,7 +63,7 @@ function describeStartError(e: unknown, port: number): string {
     return `ポート ${port} は他のアプリが使用しています。ポートを変えるか、使用中のアプリを終了してください`;
   }
   if (code === 'EACCES') return `ポート ${port} を使う権限がありません。別のポートに変えてください`;
-  return e instanceof Error ? e.message : String(e);
+  return toUserFriendlyErrorMessage(e);
 }
 
 /**
@@ -94,7 +95,7 @@ export function registerHttpHandlers(ctx: IpcHandlerContext): void {
       return { port: server.getPort(), running: true };
     } catch (e) {
       log.warn('HTTP server start failed:', e);
-      throw new Error(startError ?? String(e));
+      throw new Error(startError ?? toUserFriendlyErrorMessage(e));
     }
   });
   ipcMain.handle(IpcChannel.HTTPD_STOP, async () => {

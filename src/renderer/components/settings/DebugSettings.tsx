@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Mp4RepairProgress, Mp4RepairResult } from '@shared/types';
 import { useConfig } from '@renderer/hooks/useConfig';
 import { Btn, CheckRow, Hint, PageTitle, Section, SettingsPage, TextInput } from './common';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 /**
  * 設定 > デバッグ (開発者モード有効時のみ表示)
@@ -49,7 +50,7 @@ export function DebugSettings(): JSX.Element {
       );
     } catch (e) {
       setRepairResult(null);
-      setRepairError(String(e));
+      setRepairError(toUserFriendlyErrorMessage(e));
     } finally {
       setRepairRunning(false);
     }
@@ -66,7 +67,7 @@ export function DebugSettings(): JSX.Element {
       );
       setLiveResult(lines);
     } catch (e) {
-      setLiveResult([`エラー: ${String(e)}`]);
+      setLiveResult([`エラー: ${toUserFriendlyErrorMessage(e)}`]);
     } finally {
       setLiveRunning(false);
     }

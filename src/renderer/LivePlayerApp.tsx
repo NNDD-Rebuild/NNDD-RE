@@ -28,7 +28,7 @@ import { AkashicLayer, createAkashicBus, pushAkashicBatch } from './components/l
 import { LiveProgramInfo as ProgramInfo } from './components/live/LiveProgramInfo';
 import { LiveSidePanel } from './components/live/LiveSidePanel';
 import { LiveStatusOverlay, OperatorCommentBanner, StreamErrorOverlay } from './components/live/LivePlayerStatus';
-import { errorText, formatLiveQuality, STATE_LABELS } from './components/live/liveFormat';
+import { formatLiveQuality, STATE_LABELS } from './components/live/liveFormat';
 import { pushToCommentWindow } from './hooks/live/liveCommentUtils';
 import { useLiveCommentList } from './hooks/live/useLiveCommentList';
 import { useLiveCommentFeed } from './hooks/live/useLiveCommentFeed';
@@ -41,6 +41,7 @@ import { useSidebarResize } from './hooks/player/useSidebarResize';
 import { useApplyTheme } from './hooks/useApplyTheme';
 import { useMyAnonymousId } from './hooks/live/useMyAnonymousId';
 import { useLiveMoveOrder } from './hooks/live/useLiveMoveOrder';
+import { errorText, toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 /** タイムシフト予約・視聴開始が必要なときに main から返るエラーコード (LiveWatchPage.ts) */
 const TIMESHIFT_ACTIVATION_REQUIRED = '[TIMESHIFT_ACTIVATION_REQUIRED]';
@@ -400,8 +401,9 @@ export default function LivePlayerApp(): JSX.Element {
           setActivationRequired(true);
           setStateMessage(text.slice(TIMESHIFT_ACTIVATION_REQUIRED.length).trim());
         } else {
-          setStateMessage(text);
-          if (reconnecting) setStreamError({ message: text, failed: true });
+          const message = toUserFriendlyErrorMessage(e);
+          setStateMessage(message);
+          if (reconnecting) setStreamError({ message, failed: true });
         }
       });
     return () => {
@@ -422,7 +424,7 @@ export default function LivePlayerApp(): JSX.Element {
       setStateMessage('');
       setStartSeq((n) => n + 1);
     } catch (e) {
-      setStateMessage(errorText(e));
+      setStateMessage(toUserFriendlyErrorMessage(e));
     } finally {
       setActivating(false);
     }

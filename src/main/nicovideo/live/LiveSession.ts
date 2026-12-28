@@ -43,6 +43,7 @@ import {
   SSNGUpdated_SSNGType
 } from './gen/dwango/nicolive/chat/data/atoms/moderator_pb';
 import type { SSNGUpdated } from './gen/dwango/nicolive/chat/data/atoms/moderator_pb';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('LiveSession');
 
@@ -91,6 +92,10 @@ const LIVE_POST_ERROR_MESSAGES: Record<string, string> = {
   COMMENT_POST_NOT_ALLOWED: 'この番組ではコメントを投稿できません (コミュニティ/チャンネル会員限定など)',
   INVALID_MESSAGE: 'コメントの形式が受け付けられませんでした',
   NOT_LOGIN: 'ログインが必要です'
+};
+const LIVE_WATCH_ERROR_MESSAGES: Record<string, string> = {
+  NO_PERMISSION: 'この番組を見る権限がありません。会員限定などの番組の可能性があります。',
+  NO_STREAM_AVAILABLE: '映像を受信できません。配信が止まっているか、見る権限がない可能性があります。'
 };
 /** これを超えるコメント数の番組は全件取得せず、再生位置の周辺だけ取得する */
 const FULL_ARCHIVE_LIMIT = 10_000;
@@ -442,7 +447,7 @@ export class LiveSession {
       if (this.stopped) return;
       log.warn('retry without chasePlay failed:', e);
       this.failed = true;
-      this.emit({ type: 'state', state: 'error', message: e instanceof Error ? e.message : String(e) });
+      this.emit({ type: 'state', state: 'error', message: toUserFriendlyErrorMessage(e) });
     }
   }
 
@@ -451,7 +456,7 @@ export class LiveSession {
     if (this.reconnects >= MAX_RECONNECTS) {
       this.failed = true;
       this.stopMessageClients();
-      this.emit({ type: 'state', state: 'error', message: 'サーバーとの接続が切れました。' });
+      this.emit({ type: 'state', state: 'error', message: 'サーバーとの接続が切れました。通信の状態を確認して、接続し直してください。' });
       return;
     }
     this.reconnects++;
@@ -638,7 +643,7 @@ export class LiveSession {
         this.emit({
           type: 'state',
           state: 'error',
-          message: `エラー: ${String(d.code ?? 'unknown')}`,
+          message: `${LIVE_WATCH_ERROR_MESSAGES[String(d.code)] ?? 'ニコニコ生放送のサーバーでエラーが発生しました。'} (${String(d.code ?? '不明')})`,
           temporary: d.code !== 'NO_PERMISSION'
         });
         break;

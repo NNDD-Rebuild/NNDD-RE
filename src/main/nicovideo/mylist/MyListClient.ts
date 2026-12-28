@@ -263,9 +263,9 @@ export class MyListClient {
       const res = await http.getJson<NicoNvapiMylistResponse>(NicoEndpoint.myMylist(mylistId, pageSize, page));
       const m = res.data?.mylist;
       // 応答の欠落を「空のマイリスト」と取り違えると、同期でローカルの項目が黙って消える
-      if (!m) throw new Error('マイリストの応答が不正です (mylist がありません)');
+      if (!m) throw new Error('マイリストの内容をニコニコから受け取れませんでした');
       // 総数が分からないまま途中で打ち切ると、残りを「サーバーに無い」と誤判定して消してしまう
-      if (typeof m.totalItemCount !== 'number') throw new Error('マイリストの応答が不正です (totalItemCount がありません)');
+      if (typeof m.totalItemCount !== 'number') throw new Error('マイリストの動画の数をニコニコから受け取れませんでした');
       const total = m.totalItemCount;
       if (total > maxItems) {
         throw new Error(`マイリストの動画が ${maxItems} 件を超えているため同期できません (${total} 件)`);
@@ -386,7 +386,7 @@ export class MyListClient {
     const res = await ctx.http.getJson<AccountMylistsResponse>(url);
     const status = res.meta?.status;
     if (status && status >= 400) {
-      throw new Error(`アカウントマイリスト取得失敗: status=${status}`);
+      throw new Error(`アカウントのマイリストを取得できませんでした: status=${status}`);
     }
     // プレイリスト同期用のマイリストは、普通のマイリストとして二重に出さない
     //  - この PC で同期中のプレイリストが持つ ID (excludeIds)

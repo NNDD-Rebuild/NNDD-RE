@@ -231,7 +231,7 @@ export class LiveRecorder {
       const master = M3U8Parser.parseMaster(text, masterUri);
       if (master.streams.length === 0) {
         log.warn(`master playlist (head): ${text.slice(0, 500)}`);
-        throw new Error('ストリームの形式が想定と異なります (master playlist ではありません)');
+        throw new Error('受信した映像の形式が想定と異なるため、保存できません');
       }
       const video = [...master.streams].sort((a, b) => b.bandwidth - a.bandwidth)[0];
       const audio = master.audios.find((a) => a.groupId === video.audioGroupId) ?? master.audios[0];

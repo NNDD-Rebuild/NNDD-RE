@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { MyListItem } from '@shared/types';
-import { errorText } from '@shared/utils/errorMessage';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
 import { seriesUrl } from '@shared/utils/nicoUrl';
 import { LazyThumbnail } from './LazyThumbnail';
@@ -60,7 +60,7 @@ export function SeriesTabContent({
         if (targetPage) listRef.current?.scrollTo(0, 0);
       })
       .catch((e: unknown) => {
-        if (seq === fetchSeqRef.current) setError(errorText(e));
+        if (seq === fetchSeqRef.current) setError(toUserFriendlyErrorMessage(e));
       })
       .finally(() => {
         if (seq === fetchSeqRef.current) setLoading(false);
@@ -94,7 +94,7 @@ export function SeriesTabContent({
         setAddedIds((prev) => new Set(prev).add(videoId));
         showToast('後でみるに追加しました');
       })
-      .catch(() => showToast('追加に失敗しました'))
+      .catch((e: unknown) => showToast(`追加できませんでした: ${toUserFriendlyErrorMessage(e)}`))
       .finally(() => setAddingId(null));
   };
 
@@ -109,7 +109,7 @@ export function SeriesTabContent({
         myListVideoIds: {}
       })
       .then(() => showToast('マイリストに追加しました'))
-      .catch(() => showToast('追加に失敗しました'));
+      .catch((e: unknown) => showToast(`追加できませんでした: ${toUserFriendlyErrorMessage(e)}`));
   };
 
   return (

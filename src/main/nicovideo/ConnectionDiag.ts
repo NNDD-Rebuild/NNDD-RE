@@ -1,6 +1,10 @@
 import { NicoApi, NicoEndpoint } from '@shared/constants';
 import { NicoContext } from './NicoContext';
 import { AuthManager } from './auth/AuthManager';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { createLogger } from '../util/Logger';
+
+const log = createLogger('ConnectionDiag');
 
 export interface DiagResult {
   name: string;
@@ -83,11 +87,12 @@ export class ConnectionDiag {
         durationMs: Date.now() - start
       };
     } catch (e) {
+      log.warn(`connection check failed: ${name}`, e);
       return {
         name,
         url,
         ok: false,
-        message: e instanceof Error ? e.message : String(e),
+        message: toUserFriendlyErrorMessage(e),
         durationMs: Date.now() - start
       };
     }

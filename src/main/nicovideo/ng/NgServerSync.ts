@@ -68,10 +68,10 @@ export class NgServerClient {
     const res = await NicoContext.get().http.getJson<ServerNgResponse>(NicoEndpoint.ngCommentsClient());
     // data 欠落を「サーバーに NG が 0 件」と取り違えると、ローカルの NG が黙って消える
     const items = res.data?.items;
-    if (!Array.isArray(items)) throw new Error('サーバーNGの応答が不正です (items がありません)');
+    if (!Array.isArray(items)) throw new Error('ニコニコに登録した NG の一覧を受け取れませんでした');
     const count = res.data?.count;
     if (typeof count === 'number' && count !== items.length) {
-      throw new Error(`サーバーNGの応答が不正です (count=${count} / items=${items.length})`);
+      throw new Error(`ニコニコに登録した NG の一覧を、すべては受け取れませんでした (${count} 件中 ${items.length} 件)。時間を置いてやり直してください`);
     }
     return items;
   }

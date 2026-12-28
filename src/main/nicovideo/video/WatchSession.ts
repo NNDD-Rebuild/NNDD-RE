@@ -55,8 +55,8 @@ export class WatchSession {
       }
       throw new Error(
         this.watch.isEncrypted
-          ? '動画が暗号化されているためダウンロードできません'
-          : '動画がダウンロード不可能な状態です (会員限定/削除済み等)'
+          ? '動画が暗号化されているため、再生・ダウンロードできません'
+          : 'この動画は再生・ダウンロードできません。会員限定か、削除された可能性があります'
       );
     }
 
@@ -69,12 +69,12 @@ export class WatchSession {
     }
 
     if (!this.watch.domandAccessRightKey || this.watch.domandVideos.length === 0) {
-      throw new Error('利用可能なストリームが見つかりません');
+      throw new Error('再生できる映像が見つかりません。見る権限がない可能性があります');
     }
     try {
       this.session = await this.ensureDMS(false, videoQualityId);
     } catch (dmsErr) {
-      throw new Error(`DMS セッション取得失敗 (ログインが必要な可能性があります): ${String(dmsErr)}`);
+      throw new Error(`動画の配信を受けられませんでした: ${dmsErr instanceof Error ? dmsErr.message : String(dmsErr)}`);
     }
 
     return this.session;
@@ -96,7 +96,7 @@ export class WatchSession {
 
     const audio = this.pickBestStream(this.watch.domandAudios);
     if (!audio) {
-      throw new Error('DMS の audios に利用可能な候補がありません');
+      throw new Error('再生できる音声が見つかりません。見る権限がない可能性があります');
     }
 
     const videoCandidates = this.watch.domandVideos;
@@ -105,7 +105,7 @@ export class WatchSession {
           ? (videoCandidates.find(c => c.id === videoQualityId && c.isAvailable) ?? this.pickBestStream(videoCandidates))
           : this.pickBestStream(videoCandidates));
     if (!audioOnly && !video) {
-      throw new Error('DMS の videos に利用可能な候補がありません');
+      throw new Error('再生できる映像が見つかりません。見る権限がない可能性があります');
     }
 
     // accessRightKey (JWT) の payload.uid には watch API 取得時の actionTrackId が
@@ -162,7 +162,7 @@ export class WatchSession {
 
     const contentUrl = res?.data?.contentUrl;
     if (!contentUrl) {
-      throw new Error('DMS access-rights APIからcontentUrlが取得できません');
+      throw new Error('ニコニコから動画の配信先を受け取れませんでした');
     }
 
     // expireTime はISO文字列で来る

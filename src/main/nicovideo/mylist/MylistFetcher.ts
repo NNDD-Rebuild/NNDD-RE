@@ -16,7 +16,7 @@ export async function fetchMylistLikeItems(
   cacheImages = true
 ): Promise<{ items: MyListItem[]; total: number }> {
   const id = extractMylistLikeId(myListUrl, type);
-  if (!id) throw new Error(`invalid mylist url: ${myListUrl}`);
+  if (!id) throw new Error(`マイリストの URL が正しくありません: ${myListUrl}`);
 
   switch (type) {
     case RssType.USER_UPLOAD_VIDEO:

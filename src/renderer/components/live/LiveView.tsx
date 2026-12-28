@@ -17,6 +17,7 @@ import { enqueueLiveDownload, enqueueLiveRecord } from '@renderer/util/enqueueDo
 import { VirtualizedItemList } from '../common/VirtualizedItemList';
 import { ErrorNotice } from '../common/ErrorNotice';
 import { TimeshiftBulkCancelDialog, type BulkCancelItem } from './TimeshiftBulkCancelDialog';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 type SubTab = 'followOnair' | 'followReserved' | 'ranking' | 'recent' | 'anime' | 'search' | 'timeshift' | 'recordReservations';
 type RankingKind = 'official' | 'user';
@@ -85,12 +86,6 @@ const SORTS: { value: string; label: string }[] = [
   { value: 'viewCounter:desc', label: '来場者が多い順' },
   { value: 'commentCounter:desc', label: 'コメントが多い順' }
 ];
-
-/** IPC 経由のエラーは "Error invoking remote method '...': Error: 本文" になるので本文だけ取り出す */
-function errorText(e: unknown): string {
-  const msg = e instanceof Error ? e.message : String(e);
-  return msg.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '');
-}
 
 function formatDateTime(ms: number): string {
   if (!ms) return '';
@@ -447,11 +442,11 @@ export function LiveView(): JSX.Element {
         setNextOffset(r.nextOffset ?? null);
         if (autoOpenSingle && r.programs.length === 1) {
           setOpenError('');
-          openPlayer(r.programs[0].programId).catch((e) => setOpenError(errorText(e)));
+          openPlayer(r.programs[0].programId).catch((e) => setOpenError(toUserFriendlyErrorMessage(e)));
         }
       } catch (e) {
         if (seq !== loadSeqRef.current) return;
-        setError(errorText(e));
+        setError(toUserFriendlyErrorMessage(e));
         if (!append) {
           setPrograms([]);
           setNextOffset(null);
@@ -558,7 +553,7 @@ export function LiveView(): JSX.Element {
 
   const onOpen = (id: string): void => {
     setOpenError('');
-    openPlayer(id).catch((e) => setOpenError(errorText(e)));
+    openPlayer(id).catch((e) => setOpenError(toUserFriendlyErrorMessage(e)));
   };
 
   const onTsAction = async (p: LiveProgramSummary, action: 'reserve' | 'cancel'): Promise<void> => {
@@ -576,7 +571,7 @@ export function LiveView(): JSX.Element {
         setTsMessage({ text: `予約を解除しました: ${p.title}`, isError: false });
       }
     } catch (e) {
-      setTsMessage({ text: errorText(e), isError: true });
+      setTsMessage({ text: toUserFriendlyErrorMessage(e), isError: true });
     } finally {
       setTsBusyId('');
     }
@@ -608,7 +603,7 @@ export function LiveView(): JSX.Element {
         chunk.forEach((id) => done.add(id));
       }
     } catch (e) {
-      error = errorText(e);
+      error = toUserFriendlyErrorMessage(e);
     } finally {
       setBulkCancelBusy(false);
     }
@@ -663,7 +658,7 @@ export function LiveView(): JSX.Element {
           isError: false
         });
       })
-      .catch((e) => setTsMessage({ text: errorText(e), isError: true }));
+      .catch((e) => setTsMessage({ text: toUserFriendlyErrorMessage(e), isError: true }));
   };
 
   const onRecord = (p: LiveProgramSummary): void => {
@@ -671,7 +666,7 @@ export function LiveView(): JSX.Element {
       .then((text) => {
         if (text) setTsMessage({ text, isError: false });
       })
-      .catch((e) => setTsMessage({ text: errorText(e), isError: true }));
+      .catch((e) => setTsMessage({ text: toUserFriendlyErrorMessage(e), isError: true }));
   };
 
   const onDownload = (p: LiveProgramSummary): void => {
@@ -679,7 +674,7 @@ export function LiveView(): JSX.Element {
       .then((text) => {
         if (text) setTsMessage({ text, isError: false });
       })
-      .catch((e) => setTsMessage({ text: errorText(e), isError: true }));
+      .catch((e) => setTsMessage({ text: toUserFriendlyErrorMessage(e), isError: true }));
   };
 
   /** カードに出すタイムシフト操作。予約一覧では解除、それ以外は予約 (視聴不可の終了番組には出さない) */

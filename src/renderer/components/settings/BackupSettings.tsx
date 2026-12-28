@@ -223,7 +223,7 @@ export function BackupSettings(): JSX.Element {
       );
       setResult({
         profileId,
-        message: res?.ok ? 'アップロードが完了しました' : `アップロードに失敗しました: ${res?.error}`
+        message: res?.ok ? 'アップロードが完了しました' : `アップロードに失敗しました: ${res?.error ?? '原因不明のエラー'}`
       });
       await refreshProfiles();
     } catch (e) {
@@ -245,7 +245,7 @@ export function BackupSettings(): JSX.Element {
         setResult({ profileId, message: 'ダウンロードが完了しました。設定を反映するため画面をリロードします…' });
         setTimeout(() => window.location.reload(), 1200);
       } else {
-        setResult({ profileId, message: `ダウンロードに失敗しました: ${res?.error}` });
+        setResult({ profileId, message: `ダウンロードに失敗しました: ${res?.error ?? '原因不明のエラー'}` });
         await refreshProfiles();
       }
     } catch (e) {

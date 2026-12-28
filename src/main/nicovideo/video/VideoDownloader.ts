@@ -150,7 +150,7 @@ export class VideoDownloader {
       audioVariantUrl
     );
     if (!audioVariant.mapUrl) {
-      throw new Error('init segment が見つかりません');
+      throw new Error('ニコニコから受け取った動画データが不完全なため、保存できません。時間を置いてやり直してください');
     }
 
     opts.onPhaseChange?.('key');
@@ -199,7 +199,7 @@ export class VideoDownloader {
   ): Promise<DownloadedVideoInfo> {
     const fetcher = opts.fetcher ?? nicoHlsFetcher;
     if (master.streams.length === 0) {
-      throw new Error('master playlistから映像ストリームが見つかりません');
+      throw new Error('ダウンロードできる映像が見つかりません');
     }
 
     // 最高解像度を選択
@@ -209,7 +209,7 @@ export class VideoDownloader {
         master.audios.find((a) => a.groupId === chosenVideo.audioGroupId) ??
         master.audios[0];
       if (!chosenAudio) {
-        throw new Error('音声ストリームが見つかりません');
+        throw new Error('ダウンロードできる音声が見つかりません');
       }
 
       log.info('selected variant:', {
@@ -232,7 +232,7 @@ export class VideoDownloader {
       );
 
       if (!videoVariant.mapUrl || !audioVariant.mapUrl) {
-        throw new Error('init segment が見つかりません');
+        throw new Error('ニコニコから受け取った動画データが不完全なため、保存できません。時間を置いてやり直してください');
       }
       if (!videoVariant.endList || !audioVariant.endList) {
         log.warn(

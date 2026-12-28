@@ -409,7 +409,7 @@ export class LiveDownloader {
       log.info(`master playlist: streams=${master.streams.length} audios=${master.audios.length}`);
       if (master.streams.length === 0) {
         log.warn(`master playlist (head): ${masterText.slice(0, 500)}`);
-        throw new Error('ストリームの形式が想定と異なります (master playlist ではありません)');
+        throw new Error('受信した映像の形式が想定と異なるため、保存できません');
       }
       return await this.withNewFile(programId, program, opts.saveDir, opts.isFileIdTaken, async (file) => {
         const info = await VideoDownloader.downloadFromMaster(master, {

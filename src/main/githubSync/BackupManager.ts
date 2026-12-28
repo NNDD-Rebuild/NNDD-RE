@@ -13,6 +13,7 @@ import { toPortableImageUrl } from '../util/imageOrigin';
 import { runExclusive } from '../util/KeyedMutex';
 import { createLogger } from '../util/Logger';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('BackupManager');
 
@@ -514,7 +515,7 @@ export class BackupManager {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       log.warn('upload failed:', message);
-      return { ok: false, error: message };
+      return { ok: false, error: toUserFriendlyErrorMessage(e) };
     }
   }
 
@@ -529,7 +530,7 @@ export class BackupManager {
         try {
           profile = await this.settlePendingUpload(token, profile);
         } catch (e) {
-          return { ok: false, error: e instanceof Error ? e.message : String(e) };
+          return { ok: false, error: toUserFriendlyErrorMessage(e) };
         }
       }
       const payload = this.buildPayload(profile.dataScope);
@@ -642,7 +643,7 @@ export class BackupManager {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       log.warn('download failed:', message);
-      return { ok: false, error: message };
+      return { ok: false, error: toUserFriendlyErrorMessage(e) };
     }
   }
 
@@ -752,7 +753,7 @@ export class BackupManager {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       log.warn('restore revision failed:', message);
-      return { ok: false, error: message };
+      return { ok: false, error: toUserFriendlyErrorMessage(e) };
     }
   }
 }
@@ -869,7 +870,7 @@ function parseBackupPayload(raw: string): BackupPayload {
   try {
     data = JSON.parse(raw);
   } catch {
-    throw new Error('バックアップファイルを JSON として読み取れません');
+    throw new Error('バックアップファイルが壊れているため、読み取れません');
   }
   const root = expectObject(data, 'バックアップ全体');
 

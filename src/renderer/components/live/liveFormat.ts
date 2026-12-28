@@ -39,12 +39,6 @@ export const STATE_LABELS: Record<LiveConnectionState, string> = {
   error: 'エラー'
 };
 
-/** IPC 経由のエラーは "Error invoking remote method '...': Error: 本文" になるので本文だけ取り出す */
-export function errorText(e: unknown): string {
-  const msg = e instanceof Error ? e.message : String(e);
-  return msg.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '');
-}
-
 export function formatElapsed(ms: number): string {
   if (ms < 0) ms = 0;
   const s = Math.floor(ms / 1000);

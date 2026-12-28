@@ -54,6 +54,7 @@ import {
   mapSearchType,
   mapSortType
 } from './honkeMapping';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('HonkeImport');
 
@@ -305,7 +306,7 @@ export class HonkeImporter {
           updated: 0,
           skipped: 0,
           notes: [],
-          error: e instanceof Error ? e.message : String(e)
+          error: toUserFriendlyErrorMessage(e)
         });
       }
     }
@@ -380,7 +381,7 @@ export class HonkeImporter {
     try {
       cfg = parseConfigXml(text);
     } catch (e) {
-      return { total: 0, items: [], duplicate: 0, skipped: [], error: `config.xml の解析に失敗: ${String(e)}` };
+      return { total: 0, items: [], duplicate: 0, skipped: [], error: `config.xml を読み取れませんでした: ${toUserFriendlyErrorMessage(e)}` };
     }
     const items: ConfigItem[] = [];
     const skipped: string[] = [];
@@ -456,7 +457,7 @@ export class HonkeImporter {
         if (t) tags.push(t);
       }
     } catch (e) {
-      return { total, items: [], duplicate: 0, skipped, error: `NGリストの解析に失敗: ${String(e)}` };
+      return { total, items: [], duplicate: 0, skipped, error: `NGリストを読み取れませんでした: ${toUserFriendlyErrorMessage(e)}` };
     }
 
     const dao = this.deps.library.ngListDao;
@@ -518,7 +519,7 @@ export class HonkeImporter {
     try {
       list = parseMyListsXml(text);
     } catch (e) {
-      return { total: 0, items: [], duplicate: 0, skipped: [], error: `myLists.xml の解析に失敗: ${String(e)}` };
+      return { total: 0, items: [], duplicate: 0, skipped: [], error: `myLists.xml を読み取れませんでした: ${toUserFriendlyErrorMessage(e)}` };
     }
     const items: MyListCandidate[] = [];
     const skipped: string[] = [];
@@ -623,7 +624,7 @@ export class HonkeImporter {
     try {
       list = parseSearchItemsXml(text);
     } catch (e) {
-      return { total: 0, items: [], duplicate: 0, skipped: [], error: `searchItems.xml の解析に失敗: ${String(e)}` };
+      return { total: 0, items: [], duplicate: 0, skipped: [], error: `searchItems.xml を読み取れませんでした: ${toUserFriendlyErrorMessage(e)}` };
     }
     const items: SearchCandidate[] = [];
     const skipped: string[] = [];
@@ -708,7 +709,7 @@ export class HonkeImporter {
     try {
       h = extractInputHistory(parseConfigXml(text));
     } catch (e) {
-      return { total: 0, items: [], duplicate: 0, skipped: [], error: `config.xml の解析に失敗: ${String(e)}` };
+      return { total: 0, items: [], duplicate: 0, skipped: [], error: `config.xml を読み取れませんでした: ${toUserFriendlyErrorMessage(e)}` };
     }
     const dao = this.deps.library.inputHistoryDao;
     const existingSearch = new Set(dao.listSearch());
@@ -763,7 +764,7 @@ export class HonkeImporter {
     try {
       list = parseHistoryXml(text);
     } catch (e) {
-      return { total: 0, items: [], duplicate: 0, skipped: [], error: `history.xml の解析に失敗: ${String(e)}` };
+      return { total: 0, items: [], duplicate: 0, skipped: [], error: `history.xml を読み取れませんでした: ${toUserFriendlyErrorMessage(e)}` };
     }
     const items: HistoryItem[] = [];
     let noId = 0;
@@ -832,7 +833,7 @@ export class HonkeImporter {
     try {
       files = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.m3u'));
     } catch (e) {
-      return { total: 0, items: [], duplicate: 0, skipped: [], error: `playList の読み込みに失敗: ${String(e)}` };
+      return { total: 0, items: [], duplicate: 0, skipped: [], error: `playList を読み取れませんでした: ${toUserFriendlyErrorMessage(e)}` };
     }
     for (const f of files) {
       const name = f.replace(/\.m3u$/i, '');
@@ -982,7 +983,7 @@ export class HonkeImporter {
       if (badPath > 0) skipped.push(`パスを解釈できない ${badPath} 件`);
       return { total: rows.length, items, duplicate, skipped };
     } catch (e) {
-      return { total: 0, items: [], duplicate: 0, skipped: [], error: `library.db の読み取りに失敗: ${String(e)}` };
+      return { total: 0, items: [], duplicate: 0, skipped: [], error: `library.db を読み取れませんでした: ${toUserFriendlyErrorMessage(e)}` };
     } finally {
       honke?.close();
     }
@@ -1055,7 +1056,7 @@ export class HonkeImporter {
     try {
       list = parseDownloadListXml(text);
     } catch (e) {
-      return { total: 0, items: [], duplicate: 0, skipped: [], error: `downloadList.xml の解析に失敗: ${String(e)}` };
+      return { total: 0, items: [], duplicate: 0, skipped: [], error: `downloadList.xml を読み取れませんでした: ${toUserFriendlyErrorMessage(e)}` };
     }
     const ids = new Set<string>();
     let noId = 0;

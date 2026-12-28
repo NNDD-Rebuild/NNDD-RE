@@ -196,7 +196,7 @@ export class WatchInfoHandler {
       );
     }
     return new Error(
-      `VIDEO_UNKNOWN_ERROR: 動画情報取得失敗 (status=${status}${err.errorCode ? `, errorCode=${err.errorCode}` : ''})`
+      `VIDEO_UNKNOWN_ERROR: 動画情報を取得できませんでした (status=${status}${err.errorCode ? `, errorCode=${err.errorCode}` : ''})`
     );
   }
 
@@ -376,7 +376,7 @@ export class WatchInfoHandler {
       }
     );
     const data = json?.data;
-    if (!data?.video?.id || !data.video.title) throw new Error('watch v4 API: 動画情報がありません');
+    if (!data?.video?.id || !data.video.title) throw new Error('ニコニコの応答に動画情報が含まれていませんでした');
     const lazy = await WatchInfoHandler.fetchLazyApi(videoId, WatchPageParser.lazyKeyOf(data), noCookie);
     if (!lazy) throw new Error('watch v4 API: lazy の取得に失敗しました');
     const parsed = WatchInfoHandler.applyLazy(WatchPageParser.parseV4Data(data, videoId), lazy);

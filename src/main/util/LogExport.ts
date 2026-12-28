@@ -21,6 +21,7 @@ import type {
   LogExportRange,
   LogExportSendResult
 } from '@shared/types';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('LogExport');
 
@@ -131,7 +132,7 @@ export async function buildLogExportPreview(
 /** プレビュー済みの内容を gzip して Worker に送り、発行された ID を返す */
 export async function sendLogExport(previewId: string): Promise<LogExportSendResult> {
   if (!LOG_UPLOAD_URL) {
-    return { ok: false, error: 'ログ送信先が未設定です (LOG_UPLOAD_URL)' };
+    return { ok: false, error: 'この版の NNDD-RE にはログの送信先が設定されていないため、送信できません' };
   }
   if (!cached || cached.id !== previewId) {
     return { ok: false, error: 'プレビューの有効期限が切れました。もう一度プレビューしてください' };
@@ -152,10 +153,10 @@ export async function sendLogExport(previewId: string): Promise<LogExportSendRes
     });
     if (!res.ok) {
       log.warn('log upload failed:', res.status);
-      return { ok: false, error: `送信に失敗しました (HTTP ${res.status})` };
+      return { ok: false, error: toUserFriendlyErrorMessage(`送信に失敗しました (HTTP ${res.status})`) };
     }
     const json = (await res.json()) as { id?: string; deleteToken?: string };
-    if (!json.id) return { ok: false, error: '送信先の応答が不正です' };
+    if (!json.id) return { ok: false, error: '送信先から正しい応答がなかったため、送信できたか確認できませんでした。もう一度試してください' };
     // 送信中にプレビューを作り直していたら、そちらは残す
     if (cached?.id === previewId) cached = null;
     addLogUpload({
@@ -169,15 +170,15 @@ export async function sendLogExport(previewId: string): Promise<LogExportSendRes
     return { ok: true, id: json.id };
   } catch (e) {
     log.warn('log upload error:', e);
-    return { ok: false, error: `送信に失敗しました: ${(e as Error).message}` };
+    return { ok: false, error: `送信に失敗しました: ${toUserFriendlyErrorMessage(e)}` };
   }
 }
 
 /** 自分が送ったログを削除する。削除トークンは main の履歴から引き、renderer には出さない */
 export async function deleteLogExport(id: string): Promise<LogExportDeleteResult> {
-  if (!LOG_UPLOAD_URL) return { ok: false, error: 'ログ送信先が未設定です (LOG_UPLOAD_URL)' };
+  if (!LOG_UPLOAD_URL) return { ok: false, error: 'この版の NNDD-RE にはログの送信先が設定されていないため、送信できません' };
   const token = getDeleteToken(id);
-  if (token === undefined) return { ok: false, error: '履歴に見つかりません' };
+  if (token === undefined) return { ok: false, error: '送信の記録が見つからないため、削除できません' };
   if (token === null) {
     return { ok: false, error: '削除に対応していない旧形式の送信です (開発者に依頼してください)' };
   }
@@ -195,10 +196,10 @@ export async function deleteLogExport(id: string): Promise<LogExportDeleteResult
     }
     if (res.status === 429) return { ok: false, error: '短時間に操作しすぎです。少し待ってからやり直してください' };
     log.warn('log delete failed:', id, res.status);
-    return { ok: false, error: `削除に失敗しました (HTTP ${res.status})` };
+    return { ok: false, error: toUserFriendlyErrorMessage(`削除に失敗しました (HTTP ${res.status})`) };
   } catch (e) {
     log.warn('log delete error:', id, e);
-    return { ok: false, error: `削除に失敗しました: ${(e as Error).message}` };
+    return { ok: false, error: `削除に失敗しました: ${toUserFriendlyErrorMessage(e)}` };
   }
 }
 

@@ -5,6 +5,7 @@ import type { DeviceFlowEvent, DeviceFlowStartResult, GitHubStatus } from '@shar
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
 import { DeviceFlowAuth } from './DeviceFlowAuth';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('GitHubAuthManager');
 
@@ -43,7 +44,7 @@ export class GitHubAuthManager {
   /** Device Flow を開始し、デバイスコード取得後に検証用ブラウザを開く。以降はバックグラウンドでポーリング。 */
   static async startDeviceFlow(): Promise<DeviceFlowStartResult | { error: string }> {
     if (!GitHubApi.CLIENT_ID) {
-      return { error: 'GitHub OAuth AppのClient IDが設定されていません (開発者による設定が必要です)' };
+      return { error: 'この版の NNDD-RE では GitHub にログインできません (開発者による設定が必要です)' };
     }
     // 前回のポーリングが残っていればキャンセル
     this.cancelDeviceFlow();
@@ -55,7 +56,7 @@ export class GitHubAuthManager {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       log.warn('requestDeviceCode failed:', message);
-      return { error: message };
+      return { error: toUserFriendlyErrorMessage(e) };
     }
 
     if (generation !== this.generation) return { error: 'ログインを取り消しました' };
@@ -119,7 +120,7 @@ export class GitHubAuthManager {
         } catch (e) {
           this.events.emit('event', {
             status: 'error',
-            message: e instanceof Error ? e.message : String(e)
+            message: toUserFriendlyErrorMessage(e)
           } satisfies DeviceFlowEvent);
           return;
         }
@@ -161,7 +162,7 @@ export class GitHubAuthManager {
 
   private static saveToken(accessToken: string, username: string | undefined): void {
     if (!safeStorage.isEncryptionAvailable()) {
-      throw new Error('OSのセキュアストレージが利用できません');
+      throw new Error('ログイン情報を暗号化する OS の機能を使えないため、GitHub のログインを保存できません');
     }
     const enc = safeStorage.encryptString(accessToken).toString('base64');
     const cfg = getConfigStore().get('githubSync');

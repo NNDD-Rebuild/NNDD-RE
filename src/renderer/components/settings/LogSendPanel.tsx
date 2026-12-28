@@ -7,7 +7,7 @@ import type {
   LogExportRange,
   LogExportSendResult
 } from '@shared/types';
-import { errorText } from '@shared/utils/errorMessage';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { Btn, ButtonGroup } from './common';
 
 type Mode = 'sessions' | 'time';
@@ -85,7 +85,7 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
       if (!res.ok) setError(res.error);
       if (sentId === item.id) setSentId(null);
     } catch (e) {
-      setError(errorText(e));
+      setError(toUserFriendlyErrorMessage(e));
     } finally {
       setDeletingId(null);
       syncHistory();
@@ -139,7 +139,7 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
     } catch (e) {
       if (seq !== previewSeq.current) return;
       setPreview(null);
-      setError(errorText(e));
+      setError(toUserFriendlyErrorMessage(e));
     } finally {
       if (seq === previewSeq.current) setPreviewing(false);
     }
@@ -162,7 +162,7 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
         setError(res.error);
       }
     } catch (e) {
-      setError(errorText(e));
+      setError(toUserFriendlyErrorMessage(e));
     } finally {
       setSending(false);
     }

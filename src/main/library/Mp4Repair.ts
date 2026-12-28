@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Mp4RepairProgress, Mp4RepairResult } from '@shared/types';
 import { normalizeMp4EditLists } from '../nicovideo/video/Mp4EditListFix';
 import { createLogger } from '../util/Logger';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('Mp4Repair');
 
@@ -39,7 +40,7 @@ export async function repairLibraryMp4(opts: RepairLibraryMp4Options): Promise<M
         else if (ent.isFile() && path.extname(ent.name).toLowerCase() === '.mp4') files.push(full);
       }
     } catch (e) {
-      result.failed.push({ path: dir, error: String(e) });
+      result.failed.push({ path: dir, error: toUserFriendlyErrorMessage(e) });
     }
     onProgress?.({ total: null, done: 0, targets: 0, current: dir });
     await yieldToEventLoop();
@@ -55,7 +56,7 @@ export async function repairLibraryMp4(opts: RepairLibraryMp4Options): Promise<M
         result.targets.push(full);
       }
     } catch (e) {
-      result.failed.push({ path: full, error: e instanceof Error ? e.message : String(e) });
+      result.failed.push({ path: full, error: toUserFriendlyErrorMessage(e) });
     }
     const now = Date.now();
     if (now - lastSentAt >= 100 || result.scanned === files.length) {

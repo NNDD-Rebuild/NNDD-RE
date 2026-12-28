@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { IpcChannel } from '@shared/types';
-import { errorText } from '@shared/utils/errorMessage';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { Btn, Card, Hint, StatusText, TextInput } from './common';
 
 interface SidecarStatusInfo {
@@ -52,7 +52,7 @@ export function TailscaleSidecarSection(): JSX.Element {
     try {
       await fn();
     } catch (e) {
-      setError(errorText(e));
+      setError(toUserFriendlyErrorMessage(e));
     } finally {
       setBusy(false);
       refresh();

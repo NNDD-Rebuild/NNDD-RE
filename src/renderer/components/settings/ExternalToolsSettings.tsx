@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useConfig } from '@renderer/hooks/useConfig';
 import { IpcChannel } from '@shared/types';
-import { errorText } from '@shared/utils/errorMessage';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { Btn, Card, CheckRow, CommitInput, Hint, NumberCommitInput, PageTitle, SettingsPage, StatusText } from './common';
 
 export interface BinaryStatus {
@@ -163,7 +163,7 @@ export function ExternalToolsSettings(): JSX.Element {
       await window.nndd.invoke(IpcChannel.BINARY_INSTALL_YT_DLP);
       refreshStatus();
     } catch (e) {
-      setYtDlpError(errorText(e));
+      setYtDlpError(toUserFriendlyErrorMessage(e));
     } finally { setInstallingYtDlp(false); }
   };
 
@@ -173,7 +173,7 @@ export function ExternalToolsSettings(): JSX.Element {
       await window.nndd.invoke(IpcChannel.BINARY_INSTALL_FFMPEG);
       refreshStatus();
     } catch (e) {
-      setFfmpegError(errorText(e));
+      setFfmpegError(toUserFriendlyErrorMessage(e));
     } finally { setInstallingFfmpeg(false); }
   };
 

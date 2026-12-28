@@ -6,7 +6,7 @@ import {
   useCallback
 } from 'react';
 import type { NNDDREComment, NgListItem } from '@shared/types';
-import { errorText } from '@shared/utils/errorMessage';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { NgListItemType, IpcChannel } from '@shared/types';
 import { compileNgList, detectSpamUsers, isSpamComment, matchesNg } from '@shared/utils/ngMatch';
 import { mylistUrl, watchUrl } from '@shared/utils/nicoUrl';
@@ -337,7 +337,7 @@ export function CommentList({
       const msg = await onRefetchComments();
       if (msg) setRefetchMsg(msg);
     } catch (e) {
-      setRefetchErr(errorText(e));
+      setRefetchErr(toUserFriendlyErrorMessage(e));
     } finally {
       setRefetching(false);
     }

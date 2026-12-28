@@ -32,13 +32,13 @@ export interface FeedResult {
 export async function getMyUserId(): Promise<string> {
   const http = NicoContext.get().http;
   const res = await http.fetch(NicoEndpoint.me(), { timeoutMs: 8000 });
-  if (!res.ok) throw new Error(`user info failed: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`ログイン中のユーザーを確認できませんでした (HTTP ${res.status})`);
   const json = await res.json() as {
     data?: { user?: { id?: string | number } };
     id?: string | number;
   };
   const id = json.data?.user?.id ?? json.id;
-  if (!id) throw new Error('userId not found');
+  if (!id) throw new Error('ログイン中のユーザーを確認できませんでした。ログインし直してください');
   log.verbose('userId =', id);
   return String(id);
 }

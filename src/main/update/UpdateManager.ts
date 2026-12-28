@@ -10,6 +10,7 @@ import {
 import { IpcChannel } from '@shared/types';
 import { createLogger } from '../util/Logger';
 import { getConfigStore } from '../config/ConfigStore';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('Update');
 
@@ -46,9 +47,10 @@ export class UpdateManager {
     autoUpdater.on('update-not-available', (info) =>
       this.broadcast({ event: 'not-available', info })
     );
-    autoUpdater.on('error', (err) =>
-      this.broadcast({ event: 'error', message: String(err) })
-    );
+    autoUpdater.on('error', (err) => {
+      log.warn('autoUpdater error:', err);
+      this.broadcast({ event: 'error', message: toUserFriendlyErrorMessage(err) });
+    });
     autoUpdater.on('download-progress', (p) =>
       this.broadcast({ event: 'progress', percent: p.percent })
     );

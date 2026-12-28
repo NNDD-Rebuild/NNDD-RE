@@ -124,7 +124,7 @@ export class YtDlpDownloader {
 
         proc.on('error', (err) => {
           opts.signal?.removeEventListener('abort', onAbort);
-          reject(new Error(`yt-dlp 起動失敗: ${err.message}`));
+          reject(new Error(`yt-dlp を起動できませんでした: ${err.message}`));
         });
 
         proc.on('close', (code) => {
@@ -134,7 +134,7 @@ export class YtDlpDownloader {
           } else if (code === 0) {
             resolve();
           } else {
-            reject(new Error(`yt-dlp が終了コード ${code ?? '不明'} で失敗しました`));
+            reject(new Error(`yt-dlp でダウンロードできませんでした。yt-dlp が古い場合は、設定から更新してください (終了コード ${code ?? '不明'})`));
           }
         });
       });

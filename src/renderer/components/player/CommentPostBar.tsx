@@ -16,6 +16,7 @@ import {
 } from '@shared/types';
 import { parseCommentCommand } from '../../util/commentCommands';
 import { isPlainKey } from '@renderer/util/keyboard';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 /** 一般会員も使える色 (ブラウザ版の入力欄の選択肢と同じ並び) */
 export const STANDARD_COLOR_NAMES = ['white', 'red', 'pink', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'black'] as const;
@@ -127,7 +128,7 @@ export function CommentPostBar({ watch, video, onPosted }: Props): JSX.Element {
       setText('');
       flash('投稿しました');
     } catch (e) {
-      flash(`投稿に失敗しました: ${(e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`);
+      flash(`投稿に失敗しました: ${toUserFriendlyErrorMessage(e)}`);
     } finally {
       setSending(false);
     }

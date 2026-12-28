@@ -9,6 +9,7 @@ import { tempLoginCookiePath } from './accountPaths';
 import { getConfigStore } from '../../config/ConfigStore';
 import { createLogger } from '../../util/Logger';
 import { runExclusive } from '../../util/KeyedMutex';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('AuthManager');
 
@@ -270,7 +271,7 @@ export class AuthManager {
   static completeMfa(code: string): FormLoginResult {
     const pending = this.pendingMfa;
     if (!pending) {
-      if (code) return { ok: false, error: '2段階認証の待機中ではありません' };
+      if (code) return { ok: false, error: '2段階認証の受付が終わっています。もう一度ログインしてください' };
       if (this.formLogin) this.formLogin.formClosed = true;
       return { ok: true };
     }
@@ -282,7 +283,7 @@ export class AuthManager {
   /** メール/パスワードを OS セキュアストレージに保存 */
   static saveCredentials(email: string, password: string): { ok: boolean; error?: string } {
     if (!safeStorage.isEncryptionAvailable()) {
-      return { ok: false, error: 'OSのセキュアストレージが利用できません' };
+      return { ok: false, error: 'パスワードを暗号化する OS の機能を使えないため、保存できません' };
     }
     try {
       const enc = safeStorage.encryptString(password).toString('base64');
@@ -294,7 +295,7 @@ export class AuthManager {
       return { ok: true };
     } catch (e) {
       log.warn('failed to save credentials:', e);
-      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      return { ok: false, error: toUserFriendlyErrorMessage(e) };
     }
   }
 
@@ -380,7 +381,7 @@ export class AuthManager {
       return { ok: false, error: '自動ログインに失敗しました。手動でログインしてください' };
     } catch (e) {
       log.warn('auto relogin error:', e);
-      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      return { ok: false, error: toUserFriendlyErrorMessage(e) };
     }
   }
 

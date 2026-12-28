@@ -54,20 +54,20 @@ export class MediabunnyMuxer {
     try {
       const videoTrack = await videoInput.getPrimaryVideoTrack();
       if (!videoTrack) {
-        throw new Error(`mediabunny: 映像トラックが見つかりません (${videoCombined})`);
+        throw new Error('受信したデータに映像が含まれていないため、保存できません');
       }
       const audioTrack = await audioInput.getPrimaryAudioTrack();
       if (!audioTrack) {
-        throw new Error(`mediabunny: 音声トラックが見つかりません (${audioCombined})`);
+        throw new Error('受信したデータに音声が含まれていないため、保存できません');
       }
 
       const videoCodec = await videoTrack.getCodec();
       if (!videoCodec) {
-        throw new Error('mediabunny: 映像コーデックを判別できません');
+        throw new Error('映像の形式を判別できないため、保存できません');
       }
       const audioCodec = await audioTrack.getCodec();
       if (!audioCodec) {
-        throw new Error('mediabunny: 音声コーデックを判別できません');
+        throw new Error('音声の形式を判別できないため、保存できません');
       }
       const videoDecoderConfig = await videoTrack.getDecoderConfig();
       const audioDecoderConfig = await audioTrack.getDecoderConfig();

@@ -156,7 +156,8 @@ export class FFmpegManager {
         if (code === 0) {
           resolve();
         } else {
-          reject(new Error(`ffmpeg exited with code ${code}\n${stderr}`));
+          log.warn(`ffmpeg exited with code ${code}\n${stderr}`);
+          reject(new Error(`ffmpeg で映像と音声を結合できませんでした (終了コード ${code ?? '不明'})`));
         }
       });
     });

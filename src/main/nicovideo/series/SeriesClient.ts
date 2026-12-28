@@ -86,7 +86,7 @@ export class SeriesClient {
     currentVideoId?: string
   ): Promise<SeriesFetchResult> {
     const id = this.extractSeriesId(seriesIdOrUrl);
-    if (!id) throw new Error(`invalid series id: ${seriesIdOrUrl}`);
+    if (!id) throw new Error(`シリーズの ID または URL が正しくありません: ${seriesIdOrUrl}`);
 
     const mkResult = (
       items: SeriesVideoItem[],
@@ -99,7 +99,7 @@ export class SeriesClient {
     if (requestedPage && requestedPage >= 1) {
       const res = await this.fetchPageRaw(id, requestedPage);
       if (res.meta?.status && res.meta.status >= 400) {
-        throw new Error(`シリーズ取得失敗: status=${res.meta.status}`);
+        throw new Error(`シリーズを取得できませんでした: status=${res.meta.status}`);
       }
       const name = res.data?.detail?.title ?? `シリーズ ${id}`;
       const totalCount = res.data?.totalCount ?? 0;
@@ -110,7 +110,7 @@ export class SeriesClient {
     // 初回ロード: ページ1取得 → currentVideoId のページを自動検出
     const firstRes = await this.fetchPageRaw(id, 1);
     if (firstRes.meta?.status && firstRes.meta.status >= 400) {
-      throw new Error(`シリーズ取得失敗: status=${firstRes.meta.status}`);
+      throw new Error(`シリーズを取得できませんでした: status=${firstRes.meta.status}`);
     }
     const name = firstRes.data?.detail?.title ?? `シリーズ ${id}`;
     const firstItems = mapItems(firstRes.data?.items ?? []);

@@ -44,7 +44,7 @@ export class WatchPageParser {
   static parse(html: string, videoId: string): WatchPageInfo {
     const json = this.extractEmbeddedJson(html);
     if (!json) {
-      throw new Error('watch JSON not found in page');
+      throw new Error('視聴ページから動画情報を読み取れませんでした');
     }
     const v4 = (json as NicoWatchV4Root).data?.response?.['$watchV4']?.data;
     if (v4) return this.parseV4Data(v4, videoId);

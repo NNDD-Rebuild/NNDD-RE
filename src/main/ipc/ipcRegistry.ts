@@ -1,5 +1,8 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { trackIpcCall } from '../telemetry/ipcEvents';
+import { createLogger } from '../util/Logger';
+
+const log = createLogger('Ipc');
 
 /**
  * ipcMain.handle に登録されたハンドラを記録し、HTTP (ブラウザ版プレイヤー) からも
@@ -25,6 +28,8 @@ export function installIpcRegistry(): void {
     const wrapped: Handler = (event, ...args) => {
       const result = listener(event, ...args);
       trackIpcCall(channel, args, result);
+      // 画面には言い換えた文を出すので、元のエラーはここでログに残す
+      if (result instanceof Promise) result.catch((e: unknown) => log.warn(`${channel} failed:`, e));
       return result;
     };
     handlers.set(channel, wrapped);
