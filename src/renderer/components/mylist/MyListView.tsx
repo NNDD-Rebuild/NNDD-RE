@@ -907,9 +907,16 @@ export function MyListView(): JSX.Element {
           showToast('全件取得に失敗しました');
           return;
         }
-        setAllItems(all);
         candidates = sortMylistItems(all, currentSort);
-        dlSet = (await checkDownloaded(all.map((i) => i.videoId))) ?? new Set();
+        const checked = await checkDownloaded(all.map((i) => i.videoId));
+        if (seqAtStart !== itemsSeqRef.current) return;
+        if (!checked) {
+          showToast('DL済みかどうかを確認できなかったため、中止しました。もう一度お試しください');
+          return;
+        }
+        // 照合できてから入れる (先に入れると、やり直したときに照合を飛ばしてしまう)
+        setAllItems(all);
+        dlSet = checked;
       } else {
         candidates = filteredItems;
       }
