@@ -18,7 +18,7 @@ MineAP氏作のNNDD（Adobe AIR/ActionScript）を **Electron + TypeScript + Rea
 
 - 動画ダウンロード (既定は内蔵の方式で yt-dlp / FFmpeg 不要。)
 - ストリーミング再生 (yt-dlp / FFmpeg 不要、hls.js でニコニコCDNから直接再生 / ニコニコ公式プレイヤー埋め込みにも対応)
-- ローカルライブラリ管理 (SQLite、命名規則 `タイトル[sm12345].mp4`、フォルダ管理)
+- ローカルライブラリ管理 (SQLite、命名規則 `タイトル - [sm12345].mp4`、フォルダ管理)
 - ニコニココメント付き動画プレイヤー (Canvas APIで流れるコメント描画)
 - 再生コントロール強化 (画質切替、倍速再生 0.25x〜2.0x、音声のみ再生モード)
 - 連続再生強化 (残り5秒での自動プリロード、スキップボタン、検索結果からのプレイリスト連続再生)
@@ -88,7 +88,7 @@ src/
 │   │   ├── follow/            フォロー中フィード
 │   │   ├── ConnectionDiag.ts  接続診断
 │   │   └── MaintenanceMonitor.ts  メンテナンス検知
-│   ├── downloader/            DownloadManager / ScheduleManager / MyListAutoDL
+│   ├── downloader/            DownloadManager / ScheduleManager / 自動DL (マイリスト・シリーズ・投稿者) / ChannelWatcher
 │   ├── github/                GitHub 認証 (Device Flow) / Gist クライアント
 │   ├── githubSync/            GitHub Gist バックアップ/同期 (BackupManager)
 │   ├── discord/               Discord Rich Presence

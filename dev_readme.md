@@ -176,7 +176,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 
 - **`openPlayer` (`ipc/handlers/video.ts`)**: 旧形式の変換・コピーを待つ間に別の動画が開かれたら、前の要求を捨てる。手動で選んだ動画の準備中は、連続再生 (`autoNext`) の要求を無視する
 - **`PlayerManager`**: 動画プレイヤー BrowserWindow の生成・管理（既存ウィンドウがあれば再利用して新しい動画パラメータを送る。`hideWatchHistory` が切り替わったときだけ作り直す）
-- **`LocalVideoProtocol`**: `nndd-re-local://` の Electron カスタムプロトコルハンドラ (`protocol.handle()`、ローカルファイル再生)。`registerScheme()` で権限を宣言する。`standard` を外すと、このスキームの動画を開いた画面のプロセスが落ちる (Electron 43 で確認)。統計の SDK も同じ API を呼び、後の呼び出しだけが有効になるため、`initTelemetry()` より後に呼ぶ。実装されているカスタムプロトコルはこれのみ
+- **`LocalVideoProtocol`**: `nndd-re-local://` の Electron カスタムプロトコルハンドラ (`protocol.handle()`、ローカルファイル再生)。`registerScheme()` で権限を宣言する。`standard` を外すと、このスキームの動画を開いた画面のプロセスが落ちる (Electron 43 で確認)。統計の SDK も同じ API を呼び、後の呼び出しだけが有効になるため、`initTelemetry()` より後に呼ぶ。`protocol.handle()` で実装しているのはこれのみ (外部起動用の `nndd-re-cmd://` は下記 `CmdProtocol.ts`)
 - **`StreamServer`**: 通常の Node `http` サーバー (`/hls/proxy` 等)。HLSプロキシ再生 (`streamingMode: 'hls'`) 用
 - **`HlsProxy`**: `StreamServer` 上で master/variant m3u8 とセグメントをプロキシするロジック。Cookie を付けて送るので、宛先は https の nicovideo.jp ドメインだけ (`nicoHost.ts`)
 - **`HlsSessionInterceptor`**: HLSセッション関連のリクエストインターセプト。ログイン扱い / ゲスト扱い (履歴を残さない) は webContents ごとに持つ (メインウィンドウのプレビューとプレイヤーが同じセッションを使うため)
@@ -378,7 +378,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 
 ### その他
 
-- **`NnddHttpServer`**: Express サーバー (内蔵, `/api/library`, `/api/mylist`, `/api/video/:id/*`, `/library`, `POST /NNDDServer` 等)。Tailscale 公開は `src/main/server/tailscale/`
+- **`NnddHttpServer`**: Express サーバー (内蔵, `/api/library`, `/api/mylist`, `/api/video/:id/*`, `/library`, `POST /NNDDServer` 等)。TV版向けの `/api/tv/accounts` と `/api/tv/accounts/:id/cookies` は、アカウントの Cookie を返すため、`httpServer.shareAccountCookies` (既定 OFF) が ON のときだけ応答する (OFF なら 403)。Tailscale 公開は `src/main/server/tailscale/`
 - **`TrayManager`**: システムトレイ・メニュー管理
 - **`UpdateManager`**: electron-updater
 - **`LogFormat.ts`**: ログ引数の整形。printf 形式 (`%s %d …`) に対応するが `util.format` は使わない (オブジェクトが inspect 形式になりマスクが効かなくなるため)
@@ -488,15 +488,12 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 
 ```typescript
 // レンダラー側での使用
-await window.nndd.invoke<Video[]>(
-  window.nndd.channels.LIBRARY_LIST,
-  { limit: 20, offset: 0 }
-);
+const videos = await window.nndd.invoke<NNDDREVideo[]>(window.nndd.channels.LIBRARY_LIST);
 
-// リスナー登録
-window.nndd.on(
+// リスナー登録 (listener に event は渡らず、データだけが渡る。戻り値は解除関数)
+const off = window.nndd.on(
   window.nndd.channels.DOWNLOAD_PROGRESS_EVENT,
-  (evt, data) => { /* handle */ }
+  (item: DownloadQueueItem | DownloadQueueItem[]) => { /* handle */ }
 );
 ```
 
@@ -526,7 +523,7 @@ window.nndd.on(
    - フォローチャンネル・ユーザーの新着
 
 - **生放送** (`components/live/LiveView.tsx`)
-   - 番組ID・URL の直接入力、フォロー中 (放送中 / 放送予定)・ランキング・カテゴリ・検索・タイムシフト予約の一覧
+   - 番組ID・URL の直接入力、フォロー中 (放送中 / 放送予定)・ランキング・カテゴリ・アニメ・検索・タイムシフト予約・録画予約の一覧
    - 一覧の並びは動画一覧と同じ `VirtualizedItemList`
 
 5. **DLリスト** (`components/download/DownloadView.tsx`)
@@ -649,6 +646,8 @@ type AppStore = {
      { /* args */ }
    );
    ```
+
+4. `npm run check:ipc` で、チャンネル定義と main の登録の突き合わせ (二重登録・未定義キーはエラー)
 
 ### 2. 新しい API エンドポイント（ニコニコ）を追加
 
