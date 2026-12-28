@@ -132,6 +132,8 @@ const CONTEXT_RULES: [RegExp, string][] = [
   [/(gist (?:created|updated): )\S+/g, `$1${MASK}`],
   [/(auto upload succeeded: ).*/g, `$1${MASK}`],
   [/(no changes since last upload \().*(\))/g, `$1${MASK}$2`],
+  [/(previous upload had arrived: ).*/g, `$1${MASK}`],
+  [/(auto upload skipped \().*(\): )/g, `$1${MASK}$2`],
   // 外部から来る URL・入力
   [/(Webhook URL[^:\n]*: )\S+/g, `$1${MASK}`],
   [/(handling cmd URL: )\S+/g, `$1${MASK}`],
