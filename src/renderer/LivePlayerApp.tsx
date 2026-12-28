@@ -612,6 +612,8 @@ export default function LivePlayerApp(): JSX.Element {
       }
       const done = (): void => {
         window.clearTimeout(fallback);
+        // 時間切れで先に進んだとき、後のシークで勝手に再生されないよう外す
+        v.removeEventListener('seeked', done);
         release();
       };
       const fallback = window.setTimeout(done, 3000);
