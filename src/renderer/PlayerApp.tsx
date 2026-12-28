@@ -948,6 +948,7 @@ export default function PlayerApp(): JSX.Element {
   const resumeAfterJumpRef = useRef(false);
   useJumpCommand({
     video,
+    videoSeq,
     comments,
     isLocalRef,
     autoNextFolderRef,
@@ -962,6 +963,7 @@ export default function PlayerApp(): JSX.Element {
   });
   const endNicowari = useNicowari({
     video,
+    videoSeq,
     comments,
     nicowariFiles,
     setActiveNicowari,

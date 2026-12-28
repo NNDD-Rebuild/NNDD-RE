@@ -19,6 +19,7 @@ const TRIGGER_WINDOW_MS = 2000;
  */
 export function useJumpCommand({
   video,
+  videoSeq,
   comments,
   isLocalRef,
   autoNextFolderRef,
@@ -26,6 +27,8 @@ export function useJumpCommand({
   onAskJump
 }: {
   video: HTMLVideoElement | null;
+  /** 動画を開くたびに増える番号 */
+  videoSeq: number;
   comments: NNDDREComment[];
   isLocalRef: MutableRefObject<boolean>;
   autoNextFolderRef: MutableRefObject<boolean>;
@@ -35,6 +38,9 @@ export function useJumpCommand({
 }): void {
   const onAskJumpRef = useRef(onAskJump);
   onAskJumpRef.current = onAskJump;
+  // 実行済みの命令。コメントの投稿や取り直しで配列が変わっても、同じ動画の間は保つ (直後の再実行を防ぐ)
+  const triggeredRef = useRef(new Set<number>());
+  useEffect(() => { triggeredRef.current = new Set(); }, [videoSeq]);
 
   useEffect(() => {
     if (!video || mode === 'off') return;
@@ -48,7 +54,7 @@ export function useJumpCommand({
     );
     if (runnable.length === 0) return;
 
-    const triggered = new Set<number>();
+    const triggered = triggeredRef.current;
     const run = (cmd: NicoScriptCommand, nowMs: number): void => {
       if (cmd.kind === 'jump') {
         // フォルダ連続再生中は、次の動画へ進む流れを邪魔しない
@@ -88,7 +94,7 @@ export function useJumpCommand({
       video.removeEventListener('timeupdate', onTime);
       video.removeEventListener('seeked', onSeeked);
     };
-  }, [video, comments, mode]);
+  }, [video, videoSeq, comments, mode]);
 }
 
 /**
@@ -100,6 +106,7 @@ export function useJumpCommand({
  */
 export function useNicowari({
   video,
+  videoSeq,
   comments,
   nicowariFiles,
   setActiveNicowari,
@@ -107,20 +114,25 @@ export function useNicowari({
   videoElementRef
 }: {
   video: HTMLVideoElement | null;
+  /** 動画を開くたびに増える番号 */
+  videoSeq: number;
   comments: NNDDREComment[];
   nicowariFiles: string[];
   setActiveNicowari: Dispatch<SetStateAction<NicowariContent | null>>;
   pausedByNicowariRef: MutableRefObject<boolean>;
   videoElementRef: MutableRefObject<HTMLVideoElement | null>;
 }): () => void {
+  // 表示済みのニコ割。useJumpCommand と同じく、同じ動画の間は保つ
+  const triggeredRef = useRef(new Set<number>());
+  useEffect(() => { triggeredRef.current = new Set(); }, [videoSeq]);
+
   useEffect(() => {
     if (!video || nicowariFiles.length === 0) return;
     const cmComments = comments.filter(
       (c) => (c.fork === 'owner' || c.fork === '1') && /^[＠@][CＣ][MＭ]/.test(c.text ?? '')
     );
     if (cmComments.length === 0) return;
-    const triggered = new Set<number>();
-    let disposed = false;
+    const triggered = triggeredRef.current;
     const onTime = (): void => {
       const nowMs = video.currentTime * 1000;
       for (const c of cmComments) {
@@ -138,7 +150,8 @@ export function useNicowari({
         window.nndd
           .invoke<NicowariContent>(window.nndd.channels.LIBRARY_NICOWARI_READ, file)
           .then((content) => {
-            if (disposed) return;
+            // 読み込んでいる間に別の動画へ切り替わった
+            if (triggeredRef.current !== triggered) return;
             if (stop && !video.paused) {
               video.pause();
               pausedByNicowariRef.current = true;
@@ -149,11 +162,8 @@ export function useNicowari({
       }
     };
     video.addEventListener('timeupdate', onTime);
-    return () => {
-      disposed = true;
-      video.removeEventListener('timeupdate', onTime);
-    };
-  }, [video, comments, nicowariFiles]);
+    return () => video.removeEventListener('timeupdate', onTime);
+  }, [video, videoSeq, comments, nicowariFiles]);
 
   const endNicowari = useCallback((): void => {
     setActiveNicowari(null);
