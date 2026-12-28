@@ -194,8 +194,11 @@ export function FollowView(): JSX.Element {
 
   // --- 選択ユーザーフィード取得 (page=1始まり) ---
   // 取得中にユーザーを切り替えた場合は新しいユーザーの取得を優先し、前のユーザーの結果は捨てる
+  /** 最後に取得しようとしたページ (失敗したときの再試行用。表示中のページは userApiPage) */
+  const requestedUserPageRef = useRef(1);
   const fetchUserPage = async (user: FollowingUser, page: number): Promise<void> => {
     const seq = ++userSeqRef.current;
+    requestedUserPageRef.current = page;
     setUserLoading(true);
     setUserError(null);
     try {
@@ -237,16 +240,15 @@ export function FollowView(): JSX.Element {
     setUserMylists([]);
     setUserSeries([]);
     setSubTabError(null);
-    if (!selectedUserId) {
-      // 取得中の前ユーザーの結果が、クリア後の一覧に書き戻されないよう無効化する
-      ++userSeqRef.current;
-      setUserLoading(false);
-      setUserItems([]);
-      setUserTotalCount(0);
-      setUserApiPage(1);
-      setUserError(null);
-      return;
-    }
+    // 前のユーザーの一覧とページ位置を消す (取得に失敗したとき、前のユーザーの動画が残らないように)。
+    // 取得中の前ユーザーの結果が、クリア後の一覧に書き戻されないよう無効化する
+    ++userSeqRef.current;
+    setUserLoading(false);
+    setUserItems([]);
+    setUserTotalCount(0);
+    setUserApiPage(1);
+    setUserError(null);
+    if (!selectedUserId) return;
     const user = resolveUser(selectedUserId);
     if (!user) return;
     void fetchUserPage(user, 1);
@@ -304,26 +306,30 @@ export function FollowView(): JSX.Element {
     }
   };
 
-  const handlePrev = (): void => {
+  const handlePrev = async (): Promise<void> => {
     if (selectedUserId !== null) {
       if (userApiPage <= 1 || userLoading) return;
       const user = resolveUser(selectedUserId);
-      if (user) void fetchUserPage(user, userApiPage - 1);
+      if (user) await fetchUserPage(user, userApiPage - 1);
     } else {
-      if (allPageIdx <= 0) return;
+      if (allPageIdx <= 0 || allLoading) return;
       const newIdx = allPageIdx - 1;
       const cursor = allCursorStackRef.current[newIdx] ?? null;
-      setAllPageIdx(newIdx);
-      void fetchAll(cursor);
+      // 失敗したとき、ページ番号と中身がずれないよう、取得が反映されてから戻す
+      if (await fetchAll(cursor)) setAllPageIdx(newIdx);
     }
+  };
+
+  /** 選択中ユーザーの動画の取得に失敗したとき、選び直さずに同じページを取り直す */
+  const handleUserRetry = (): void => {
+    const user = resolveUser(selectedUserId);
+    if (user && !userLoading) void fetchUserPage(user, requestedUserPageRef.current);
   };
 
   const handleReload = useCallback((): void => {
     setSelectedUserId(null);
     setExtraUser(null);
-    allCursorStackRef.current = [null];
-    allNextCursorRef.current = null;
-    setAllPageIdx(0);
+    // ページ位置は、取得できたときに fetchAll が先頭へ戻す
     void fetchAll(null);
   }, [fetchAll]);
 
@@ -628,6 +634,14 @@ export function FollowView(): JSX.Element {
                   ⚠ {displayError}
                   <span className="text-xs text-nndd-subtext ml-2">(ログイン確認)</span>
                 </ErrorNotice>
+              )}
+              {isUserMode && userError && (
+                <button
+                  onClick={handleUserRetry}
+                  className="text-xs px-2 py-1 mb-3 bg-nndd-border rounded hover:bg-nndd-accent hover:text-white"
+                >
+                  再試行
+                </button>
               )}
               {displayLoading && displayItems.length === 0 && (
                 <div className="text-nndd-subtext text-sm">読込中…</div>
