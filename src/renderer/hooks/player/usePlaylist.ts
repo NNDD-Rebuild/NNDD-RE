@@ -67,10 +67,15 @@ export function usePlaylist({
   // ここで都度取得しないと2本目以降で relatedItemsRef が更新されず連続再生が止まる。
   useEffect(() => {
     if (!autoNextRelated || !watchVideoId) return;
+    let cancelled = false;
     window.nndd
       .invoke<MyListItem[]>(IpcChannel.VIDEO_GET_RELATED, watchVideoId)
-      .then((items) => { relatedItemsRef.current = items; })
+      .then((items) => {
+        // 待っている間に別の動画へ切り替わったら、前の動画の関連動画で上書きしない
+        if (!cancelled) relatedItemsRef.current = items;
+      })
       .catch(() => {});
+    return () => { cancelled = true; };
   }, [watchVideoId, autoNextRelated]);
 
   // autoNextFolder: マウント時に設定から復元
@@ -155,6 +160,7 @@ export function usePlaylist({
         ).then((r) => {
           if (seq !== initSeqRef.current) return; // 待っている間に別の動画が開かれた
           seriesItemsRef.current = r.items as MyListItem[];
+          setSeriesItems(r.items as MyListItem[]);
           seriesPageRef.current = r.page;
           seriesTotalPagesRef.current = r.totalPages;
           if (r.items.length > 0) {
