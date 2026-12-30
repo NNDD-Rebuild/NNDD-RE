@@ -153,7 +153,15 @@ export function VideoController({
   const defaultVolumeAppliedRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
-    if (!video) return;
+    if (!video) {
+      // 動画を開けなかったときに、前の動画の時間や「再生中」の表示が残らないようにする
+      setPlaying(false);
+      setCurrentTime(0);
+      setDuration(0);
+      setBufferedEnd(0);
+      setPreviewReady(false);
+      return;
+    }
     const onTime = (): void => {
       if (!seekingRef.current) setCurrentTime(video.currentTime);
       if (isLiveRef.current && video.seekable.length > 0) {
