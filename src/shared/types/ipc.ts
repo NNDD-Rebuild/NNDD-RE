@@ -183,6 +183,10 @@ export const IpcChannel = {
   PLAYLIST_ADD_VIDEO: 'nndd:playlist:addVideo',
   PLAYLIST_REMOVE_VIDEO: 'nndd:playlist:removeVideo',
   PLAYLIST_REORDER: 'nndd:playlist:reorder',
+  /** 保存先を選ばせて m3u に書き出す (id) → 保存したパス。キャンセルなら null */
+  PLAYLIST_EXPORT_M3U: 'nndd:playlist:exportM3u',
+  /** m3u を選ばせて、新しいプレイリストとして取り込む → PlaylistM3uImportResult。キャンセルなら null */
+  PLAYLIST_IMPORT_M3U: 'nndd:playlist:importM3u',
   /** 同期中のプレイリストを、同期先のニコニコのマイリストごと削除する ({id}) → true。取り消せない。ニコニコ側を先に消し、成功したらプレイリストも消す */
   PLAYLIST_REMOVE_WITH_SERVER: 'nndd:playlist:removeWithServer',
   /** プレイリストのニコニコ同期を ON/OFF ({id, enabled}) → {ok:true, result?: PlaylistSyncResult, error?: string} | {ok:false, reason:'notLoggedIn'|'notSynced'}。ON は同名の非公開マイリストを作成して初回マージ */

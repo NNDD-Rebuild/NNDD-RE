@@ -1,5 +1,6 @@
+import fs from 'node:fs';
 import path from 'node:path';
-import { ipcMain, shell, webContents } from 'electron';
+import { BrowserWindow, dialog, ipcMain, shell, webContents } from 'electron';
 import { IpcChannel } from '@shared/types';
 import type {
   AccountDataCounts,
@@ -17,6 +18,7 @@ import {
   buildPlaylistSyncDescription,
   extractPlaylistSyncKey,
   withPlaylistSyncKey,
+  type PlaylistM3uImportResult,
   type PlaylistSyncResult
 } from '@shared/types/playlist';
 import { randomUUID } from 'node:crypto';
@@ -27,6 +29,7 @@ import {
   type LocalPlaylistStore
 } from '../../nicovideo/mylist/PlaylistServerSync';
 import { LibraryScanner } from '../../library/LibraryScanner';
+import { buildPlaylistM3u, readPlaylistM3u, toM3uFileName, toPlaylistVideo } from '../../library/PlaylistM3u';
 import { NICOWARI_MARK, readNicowariSwf } from '../../library/NicowariSwf';
 import { repairLibraryMp4 } from '../../library/Mp4Repair';
 import { createLogger } from '../../util/Logger';
@@ -327,6 +330,43 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       return true;
     }
   );
+
+  const M3U_FILTERS = [{ name: 'プレイリスト (m3u)', extensions: ['m3u', 'm3u8'] }];
+
+  // 任意の場所に書ける汎用の IPC を増やさないよう、場所の選択から読み書きまでをここで行う
+  ipcMain.handle(IpcChannel.PLAYLIST_EXPORT_M3U, async (e, id: number): Promise<string | null> => {
+    assertOwnPlaylist(id);
+    const name = library.playlistDao.list(AccountManager.key).find((p) => p.id === id)?.name ?? '';
+    const items = library.playlistDao.getItems(id);
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const result = await dialog.showSaveDialog(win ?? undefined!, {
+      defaultPath: toM3uFileName(name),
+      filters: M3U_FILTERS
+    });
+    if (result.canceled || !result.filePath) return null;
+    const hasExt = /\.m3u8?$/i.test(result.filePath);
+    const filePath = hasExt ? result.filePath : `${result.filePath}.m3u`;
+    // 拡張子を補ったときは、保存ダイアログの上書き確認を通っていない
+    await fs.promises.writeFile(filePath, buildPlaylistM3u(library, items), { flag: hasExt ? 'w' : 'wx' });
+    return filePath;
+  });
+
+  ipcMain.handle(IpcChannel.PLAYLIST_IMPORT_M3U, async (e): Promise<PlaylistM3uImportResult | null> => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const result = await dialog.showOpenDialog(win ?? undefined!, { properties: ['openFile'], filters: M3U_FILTERS });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const { name, entries, noId } = readPlaylistM3u(result.filePaths[0]);
+    const account = AccountManager.key;
+    const used = new Set(library.playlistDao.list(account).map((p) => p.name));
+    let newName = name;
+    for (let n = 2; used.has(newName); n++) newName = `${name} (${n})`;
+    return library.db.transaction(() => {
+      const { id } = library.playlistDao.create(account, newName);
+      const videos = new Map(entries.map((en) => [en.videoId, en]));
+      for (const en of videos.values()) library.playlistDao.addVideo(id, toPlaylistVideo(library, en));
+      return { id, name: newName, added: videos.size, duplicated: entries.length - videos.size, noId };
+    });
+  });
 
   // --- プレイリスト ↔ ニコニコ側マイリスト 同期 ---
   const playlistStore = (id: number): LocalPlaylistStore => ({

@@ -138,3 +138,14 @@ export interface ResumePosition {
   durationSec: number;
   updatedAt: Date;
 }
+
+/** m3u から取り込んだ結果 */
+export interface PlaylistM3uImportResult {
+  id: number;
+  name: string;
+  added: number;
+  /** 同じ動画が 2 回以上あって、1 件にまとめた数 */
+  duplicated: number;
+  /** 動画IDを取り出せず、取り込めなかった数 */
+  noId: number;
+}

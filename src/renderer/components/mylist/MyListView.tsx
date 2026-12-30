@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MyList, MyListItem, Playlist, PlaylistItem } from '@shared/types';
-import type { PlaylistSyncResult } from '@shared/types/playlist';
+import type { PlaylistM3uImportResult, PlaylistSyncResult } from '@shared/types/playlist';
 import { IpcChannel, RssType } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { seriesUrl, watchUrl } from '@shared/utils/nicoUrl';
@@ -874,6 +874,30 @@ export function MyListView(): JSX.Element {
       });
   };
 
+  const handleExportM3u = async (pl: Playlist): Promise<void> => {
+    try {
+      const saved = await window.nndd.invoke<string | null>(IpcChannel.PLAYLIST_EXPORT_M3U, pl.id);
+      if (saved) showToast(`「${pl.name}」を書き出しました: ${saved}`);
+    } catch (e) {
+      showFailure('m3u に書き出せませんでした', e);
+    }
+  };
+
+  const handleImportM3u = async (): Promise<void> => {
+    try {
+      const r = await window.nndd.invoke<PlaylistM3uImportResult | null>(IpcChannel.PLAYLIST_IMPORT_M3U);
+      if (!r) return;
+      const notes = [
+        r.duplicated > 0 ? `重複 ${r.duplicated} 件はまとめました` : '',
+        r.noId > 0 ? `動画IDが分からない ${r.noId} 件は取り込めませんでした` : ''
+      ].filter(Boolean);
+      showToast(`「${r.name}」に ${r.added} 件を取り込みました${notes.length > 0 ? ` (${notes.join('、')})` : ''}`);
+      reloadPlaylists();
+    } catch (e) {
+      showFailure('m3u を取り込めませんでした', e);
+    }
+  };
+
   // 選択クリック処理 (shift/ctrl)
   const handleItemClick = (videoId: string, e: React.MouseEvent): void => {
     const ids = filteredItems.map((it) => it.videoId);
@@ -1030,6 +1054,7 @@ export function MyListView(): JSX.Element {
           createSync={newPlaylistSync}
           onCreateSyncChange={setNewPlaylistSync}
           isLoggedIn={isLoggedIn}
+          onImportM3u={() => void handleImportM3u()}
           createPending={addForm.createPending}
           createPublic={addForm.createPublic}
           onCreatePublicChange={addForm.setCreatePublic}
@@ -1267,6 +1292,15 @@ export function MyListView(): JSX.Element {
             }}
           >
             ✏ 名前を変更
+          </MenuItem>
+          <MenuItem
+            onClick={() => {
+              const pl = playlistCtx.pl;
+              setPlaylistCtx(null);
+              void handleExportM3u(pl);
+            }}
+          >
+            💾 m3u に書き出す…
           </MenuItem>
           {playlistCtx.pl.serverMylistId ? (
             <>

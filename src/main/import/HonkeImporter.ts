@@ -26,20 +26,19 @@ import {
   NNDDRESearchSortType,
   NNDDRESearchType
 } from '@shared/types';
-import { buildLocalUrl } from '@shared/constants';
-import { extractBracketedVideoId, extractVideoIdFromPath } from '@shared/utils/videoId';
+import { extractVideoIdFromPath } from '@shared/utils/videoId';
 import { parseMylistSource } from '@shared/utils/parseMylistUrl';
 import type { MyListHistoryEntry } from '@shared/utils/inputHistory';
 import type { LibraryManager } from '../db/LibraryManager';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
+import { m3uToPlaylistEntries, toPlaylistVideo, VIDEO_ID_IN_TEXT } from '../library/PlaylistM3u';
 import {
   extractInputHistory,
   parseConfigXml,
   parseDownloadListXml,
   parseHistoryXml,
-  parseM3u,
   parseMyListsXml,
   parseNgListXml,
   parseNgTagsXml,
@@ -57,8 +56,6 @@ import {
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('HonkeImport');
-
-const VIDEO_ID_IN_TEXT = /(?<![A-Za-z0-9])((?:sm|nm|so|ss|ax|sd|ca|cd|cw|zb|ze|yo)\d+)(?![A-Za-z0-9])/;
 
 interface Collected<T> {
   total: number;
@@ -117,16 +114,6 @@ function readTextIfExists(p: string | null): string | null {
   } catch {
     return null;
   }
-}
-
-/** ライブラリ動画のサムネを renderer で表示できる URL にする (ライブラリ画面と同じ [ThumbImg].jpeg / .jpg を優先) */
-function localThumbUrl(videoUri: string, thumbUrl: string): string {
-  if (/^https?:/.test(thumbUrl)) return thumbUrl;
-  const base = videoUri.replace(/\.[^.]+$/, '');
-  for (const p of [`${base}[ThumbImg].jpeg`, `${base}.jpg`, thumbUrl]) {
-    if (p && fs.existsSync(p)) return buildLocalUrl(p);
-  }
-  return '';
 }
 
 function isDirectory(p: string): boolean {
@@ -842,18 +829,7 @@ export class HonkeImporter {
         skipped.push(`${f}: 読み込めません`);
         continue;
       }
-      const entries: PlaylistCandidate['entries'] = [];
-      let noId = 0;
-      for (const e of parseM3u(text)) {
-        const base = path.basename(e.path.replace(/\\/g, '/'));
-        const videoId =
-          extractBracketedVideoId(base) ?? extractBracketedVideoId(e.title) ?? base.match(VIDEO_ID_IN_TEXT)?.[1];
-        if (!videoId) {
-          noId++;
-          continue;
-        }
-        entries.push({ videoId, title: e.title || base.replace(/\.[^.]+$/, ''), lengthSec: e.lengthSec });
-      }
+      const { entries, noId } = m3uToPlaylistEntries(text);
       if (noId > 0) skipped.push(`${name}: 動画IDを取り出せない ${noId} 件`);
       if (existing.has(name)) duplicate++;
       items.push({ name, entries });
@@ -865,7 +841,6 @@ export class HonkeImporter {
     if (c.error) throw new Error(c.error);
     const dao = this.deps.library.playlistDao;
     const account = AccountManager.key;
-    const videoDao = this.deps.library.videoDao;
     const missing = new Set<string>();
     let added = 0;
     let updated = 0;
@@ -884,14 +859,9 @@ export class HonkeImporter {
         let appended = 0;
         for (const e of p.entries) {
           if (have.has(e.videoId)) continue;
-          const local = videoDao.getByKey(e.videoId);
-          if (!local) missing.add(e.videoId);
-          dao.addVideo(id, {
-            videoId: e.videoId,
-            title: local?.videoName || e.title,
-            thumbnailUrl: local ? localThumbUrl(local.uri, local.thumbUrl) : '',
-            lengthSec: local?.time || e.lengthSec
-          });
+          const video = toPlaylistVideo(this.deps.library, e);
+          if (!video.inLibrary) missing.add(e.videoId);
+          dao.addVideo(id, video);
           have.add(e.videoId);
           appended++;
         }

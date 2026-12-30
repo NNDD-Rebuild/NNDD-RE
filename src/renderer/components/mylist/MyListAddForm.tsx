@@ -24,6 +24,7 @@ export function MyListAddForm({
   onCreateSyncChange,
   isLoggedIn,
   onCreate,
+  onImportM3u,
   createPending,
   createPublic,
   onCreatePublicChange,
@@ -57,6 +58,8 @@ export function MyListAddForm({
   onCreateSyncChange: (v: boolean) => void;
   isLoggedIn: boolean;
   onCreate: () => void;
+  /** m3u ファイルを選んで、新しいプレイリストとして取り込む */
+  onImportM3u: () => void;
   /** URL なしで表示名だけ入れて追加したとき、新規作成の確認を出す */
   createPending: boolean;
   createPublic: boolean;
@@ -113,6 +116,15 @@ export function MyListAddForm({
               作成
             </button>
           </div>
+          {kind === 'playlist' && (
+            <button
+              onClick={onImportM3u}
+              className="text-xs px-2 py-1 bg-nndd-border rounded hover:bg-nndd-accent hover:text-white"
+              title="m3u ファイルの動画を、新しいプレイリストとして取り込みます"
+            >
+              📂 m3u から取り込む…
+            </button>
+          )}
           {kind === 'playlist' && isLoggedIn && (
             <label
               className="flex items-center gap-1 text-xs cursor-pointer select-none"

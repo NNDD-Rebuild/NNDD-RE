@@ -118,7 +118,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 
 - **`SearchClient`**: snapshot API v2 / nvapi (`SearchApiMode`、キーワード・タグ検索)
 - **`RankingClient`**: ニコニコ動画本体のランキングページの BFF (`/ranking/genre/{featuredKey}?term=…&responseType=json`) を取得。ジャンルは新体系の `featuredKey`、期間は `RankingTerm` (`hour` / `24h` / `week` / `month` / `total`)
-- **`MyListClient`**: nvapi (`/v2/mylists/{id}` 公開マイリスト、`/v1/users/me/mylists` 自分のマイリスト)。取得は `MylistFetcher`、サーバー側プレイリスト同期は `PlaylistServerSync`
+- **`MyListClient`**: nvapi (`/v2/mylists/{id}` 公開マイリスト、`/v1/users/me/mylists` 自分のマイリスト)。取得は `MylistFetcher`、サーバー側プレイリスト同期は `PlaylistServerSync`。プレイリストの m3u の読み書きは `library/PlaylistM3u.ts` (本家取り込みと共通)
 - **`FollowFeedClient`**: フォロー情報・新着動画の取得
   - フォロー中チャンネルは nvapi ではなく `public-api.ch.nicovideo.jp/v1/user/followees/channels` から取る。Cookie と `X-Frontend-Id` が必須 (無いと 401 / 400)。`limit` は 100 まで、ページ送りは `offset` (`page` は無視される)。`id` は `ch` なしの数字
 - **`ChannelClient`** のサムネイル: 動画一覧ページの HTML には 130x100 の URL しか無いので、末尾に `.M` を付けて 320x180 にする (`src/shared/utils/thumbnailUrl.ts`)。末尾に番号の無い古い動画には中サイズが無い。番号があっても 404 になる動画がまれにあり、`VideoCard` の `onError` で小さい方に戻す
