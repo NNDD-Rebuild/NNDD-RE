@@ -186,8 +186,7 @@ export function DownloadView(): JSX.Element {
   useEffect(() => {
     if (activeTab !== 'download') return;
     const onPaste = (e: ClipboardEvent): void => {
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      if (isEditable(e.target)) return;
       const lines = (e.clipboardData?.getData('text/plain') ?? '')
         .split(/\r?\n/)
         .map((l) => l.trim())
@@ -230,6 +229,76 @@ export function DownloadView(): JSX.Element {
       alive = false;
       window.removeEventListener('focus', fill);
     };
+  }, [activeTab]);
+
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const [lastClickedId, setLastClickedId] = useState<string | null>(null);
+  // 一覧から消えた項目は、選択されていないものとして扱う
+  const selectedItems = items.filter((it) => selectedIds.has(it.id));
+
+  /** 行のクリックで選択する (Ctrl で追加・解除、Shift で範囲)。行の中のボタンでは選択を変えない */
+  const handleRowClick = (id: string, e: React.MouseEvent): void => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    const ids = items.map((it) => it.id);
+    if (e.shiftKey && lastClickedId && ids.includes(lastClickedId)) {
+      const from = ids.indexOf(lastClickedId);
+      const to = ids.indexOf(id);
+      setSelectedIds(new Set(ids.slice(Math.min(from, to), Math.max(from, to) + 1)));
+      window.getSelection()?.removeAllRanges(); // Shift+クリックで選ばれた文字を戻す
+      return; // 続けて Shift+クリックしたときも、同じ行を起点にする
+    }
+    if (e.ctrlKey || e.metaKey) {
+      const next = new Set(selectedIds);
+      if (!next.delete(id)) next.add(id);
+      setSelectedIds(next);
+    } else {
+      setSelectedIds(new Set([id]));
+    }
+    setLastClickedId(id);
+  };
+
+  /** 選択した項目をまとめて削除する。実行中の項目は残す */
+  const handleRemoveSelected = async (): Promise<void> => {
+    const targets = selectedItems.filter((it) => !isRunning(it.status));
+    const unsaved = targets.filter((it) => it.hasUnsavedRecording).length;
+    if (
+      unsaved > 0 &&
+      !window.confirm(`まだ動画として保存できていない録画が${unsaved}件あります。削除すると録画データも消えます。削除しますか?`)
+    ) {
+      return;
+    }
+    let left = selectedItems.length - targets.length;
+    try {
+      const results = await Promise.all(
+        targets.map((it) => window.nndd.invoke<boolean>(IpcChannel.DOWNLOAD_REMOVE, it.id))
+      );
+      left += results.filter((ok) => !ok).length;
+      if (left > 0) showToast(`実行中の${left}件は削除できません。キャンセルしてから削除してください`);
+    } catch (e) {
+      showToast(`操作できませんでした: ${toUserFriendlyErrorMessage(e)}`);
+    }
+    reload();
+  };
+
+  const onKeyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKeyRef.current = (e) => {
+    if (isEditable(e.target) || e.altKey) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (e.repeat || selectedItems.length === 0) return;
+      e.preventDefault();
+      void handleRemoveSelected();
+    } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'a' && items.length > 0) {
+      e.preventDefault();
+      setSelectedIds(new Set(items.map((it) => it.id)));
+    } else if (e.key === 'Escape') {
+      setSelectedIds(new Set());
+    }
+  };
+  useEffect(() => {
+    if (activeTab !== 'download') return;
+    const onKeyDown = (e: KeyboardEvent): void => onKeyRef.current(e);
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
   }, [activeTab]);
 
   const handleCancel = (id: string): void => {
@@ -321,6 +390,14 @@ export function DownloadView(): JSX.Element {
           </span>
         )}
         <button
+          onClick={() => void handleRemoveSelected()}
+          disabled={selectedItems.length === 0}
+          title="選択した項目を一覧から削除します (Delete キー)。Ctrl・Shift を押しながらクリックすると、複数選択できます"
+          className="text-xs px-3 py-1 bg-nndd-border text-nndd-text rounded hover:bg-red-700 hover:text-white disabled:opacity-50 whitespace-nowrap"
+        >
+          選択を削除{selectedItems.length > 0 ? ` (${selectedItems.length}件)` : ''}
+        </button>
+        <button
           onClick={handleClearCompleted}
           className="text-xs px-3 py-1 bg-nndd-border text-nndd-text rounded hover:bg-nndd-accent hover:text-white"
         >
@@ -359,7 +436,12 @@ export function DownloadView(): JSX.Element {
             </thead>
             <tbody>
               {items.map((it) => (
-                <tr key={it.id}>
+                <tr
+                  key={it.id}
+                  className={selectedIds.has(it.id) ? 'selected' : undefined}
+                  aria-selected={selectedIds.has(it.id)}
+                  onClick={(e) => handleRowClick(it.id, e)}
+                >
                   <td>{statusLabel(it.status)}</td>
                   <td title={it.videoId}>
                     {it.videoName || it.videoId}
@@ -454,6 +536,12 @@ export function DownloadView(): JSX.Element {
       </div>
     </div>
   );
+}
+
+/** 文字を入力・選択する部品か (キー操作を横取りしない) */
+function isEditable(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (/^(?:INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
 }
 
 /** メッセージ列の内容。失敗した項目は理由を出す (保存できていない録画は、対処の案内が message に入っている) */
