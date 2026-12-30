@@ -286,6 +286,13 @@ export interface NnddConfig {
     pastCommentMaxCount: number;
     /** 投稿者フィルター: 投稿者コメントXMLの <ngups> (ワード→置換語) でコメント本文を置き換える (元: 本家の「投稿者フィルターを有効にする」) */
     ngUpEnabled: boolean;
+    /**
+     * 映像の上でマウスホイールを回したときの動作。
+     *   - 'volume' (デフォルト): 音量を変える
+     *   - 'seek': 再生位置を移す
+     *   - 'off': 何もしない
+     */
+    wheelAction: 'volume' | 'seek' | 'off';
     /** 許可IDのみ表示: 許可IDのユーザーと投稿者のコメントだけを表示する (元: 本家の「許可IDのみ表示」) */
     permitOnly: boolean;
   };
@@ -583,7 +590,8 @@ export const DEFAULT_CONFIG: NnddConfig = {
     autoNextFolder: false,
     pastCommentMaxCount: 0,
     ngUpEnabled: true,
-    permitOnly: false
+    permitOnly: false,
+    wheelAction: 'volume',
   },
   ui: {
     theme: 'dark',

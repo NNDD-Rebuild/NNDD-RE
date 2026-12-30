@@ -50,6 +50,7 @@ export function PlayerSettings(): JSX.Element {
   const [resumePlayback, setResumePlayback] = useConfig('player.resumePlayback');
   const [jumpCommand, setJumpCommand] = useConfig('player.jumpCommand');
   const [showCommentPostBar, setShowCommentPostBar] = useConfig('player.showCommentPostBar');
+  const [wheelAction, setWheelAction] = useConfig('player.wheelAction');
   const [controlsAlwaysVisible, setControlsAlwaysVisible] = useConfig('player.controlsAlwaysVisible');
 
   return (
@@ -251,6 +252,17 @@ export function PlayerSettings(): JSX.Element {
               { value: 'ask', label: '確認して移動' },
               { value: 'auto', label: '確認せず移動' },
               { value: 'off', label: '無効' }
+            ]}
+          />
+        </Row>
+        <Row label="マウスホイールの動作" hint="映像の上でホイールを回したときの動作。音量は5%ずつ、シークは5秒ずつ変わります">
+          <ButtonGroup
+            value={wheelAction}
+            onChange={setWheelAction}
+            options={[
+              { value: 'volume', label: '音量' },
+              { value: 'seek', label: 'シーク' },
+              { value: 'off', label: '使わない' }
             ]}
           />
         </Row>

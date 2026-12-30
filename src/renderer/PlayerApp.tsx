@@ -16,6 +16,7 @@ import { JumpConfirmDialog } from './components/player/JumpConfirmDialog';
 import { ensureCommandResolved } from './util/commentCommands';
 import { CommentPostBar } from './components/player/CommentPostBar';
 import { holdCommentResize } from './components/player/CommentOverlay';
+import { useWheelControl } from './hooks/player/useWheelControl';
 import { overlayRoot } from './util/overlayRoot';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useConfig } from './hooks/useConfig';
@@ -1080,6 +1081,8 @@ export default function PlayerApp(): JSX.Element {
     skipPrev: skipToPrev,
   }, !pendingJump && !showHistoryBlockedDialog && !showOpenDialog);
 
+  const { onWheel, wheelLabel } = useWheelControl({ video, isLocal });
+
   /** 右クリックメニューで操作する、再生中の動画。ニコニコの動画でなければ null */
   const getPlayingCard = (): VideoCardData | null => {
     const info = playInfoRef.current;
@@ -1218,6 +1221,7 @@ export default function PlayerApp(): JSX.Element {
               ref={videoAreaRef}
               className="flex-1 relative min-h-0"
               onDoubleClick={toggleFullscreen}
+              onWheel={(e) => { if (!commentMenu) onWheel(e); }}
               onContextMenu={(e) => {
                 // コメントの上では VideoPlayer 側で NG のメニューを出している
                 if (e.defaultPrevented || commentMenu) return;
@@ -1225,6 +1229,11 @@ export default function PlayerApp(): JSX.Element {
                 setPlayerMenu({ x: e.clientX, y: e.clientY });
               }}
             >
+              {wheelLabel && (
+                <div className="absolute left-3 top-3 z-30 rounded bg-black/70 px-3 py-1.5 text-sm text-white pointer-events-none">
+                  {wheelLabel}
+                </div>
+              )}
               {commentMenu && (
                 <>
                   <div
