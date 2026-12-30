@@ -172,6 +172,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
   - 自動リトライは `RETRY_DELAYS_SEC` の間隔を空け、削除・非公開 (`VIDEO_DELETED` / `VIDEO_RESTRICTED`) では行わない
   - 未完了の項目は `DownloadQueueStore` が `userData/download-queue.json` に保存し (変更から1秒後と終了時。進捗だけの変化では書かない)、起動時にコンストラクターで戻す。ID を引き継ぐので、一時フォルダの続きから取得できる。実行中だった項目は `WAIT`、`PAUSED` と `FAIL` はそのまま戻し、`SUCCESS`・`CANCELED`・録画は戻さない。戻すときは `change` を出さない (失敗の通知が起動のたびに出るため)。始めるのは `recoverRecordings()`
   - アプリの終了時は `suspendForQuit()` が、実行中の項目を一時停止と同じ方法で止めてから保存する
+  - 速度と残り時間は `TransferMeter` が、直近約8秒の受信量と、残りのセグメント数から求める (取得済みで受信しなかったセグメントは数えない)
   - `on('change', item)` / `on('changeAll', list)` を購読して `DOWNLOAD_PROGRESS_EVENT` で renderer へ通知
 - **`MyListAutoDownloader`** / **`SeriesAutoDownloader`** / **`FollowUserAutoDownloader`**: マイリスト・シリーズ・フォローユーザーの新着を取得 + enqueue
 - **`ScheduleManager`**: 曜日・時刻指定のスケジュール実行 (上記3つの自動DLを呼ぶ)。失敗したら実行済みにせず、間隔を空けて最大 5 回やり直す。保存できる内容かは `src/shared/utils/schedule.ts` の `validateSchedule` で、画面と IPC の両方で確かめる

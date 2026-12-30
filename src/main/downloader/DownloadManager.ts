@@ -25,6 +25,7 @@ import type { VideoDownloadPhase } from '../nicovideo/video/VideoDownloader';
 import { LiveDownloader, type LiveDownloadOptions, type LiveDownloadPhase } from '../nicovideo/live/LiveDownloader';
 import { cleanupStaleTempDirs, findUnsavedRecordings, isRecoverable, RECORDING_MANIFEST_FILE, recordingTempRoot } from '../nicovideo/live/RecordingStore';
 import { DownloadQueueStore } from './DownloadQueueStore';
+import { TransferMeter } from './TransferMeter';
 import { LivePlayerManager } from '../player/LivePlayerManager';
 import {
   LocalFileHandler,
@@ -1073,6 +1074,7 @@ export class DownloadManager extends EventEmitter {
     if (record) this.recordStops.set(item.id, stop);
     let lastMergeEmit = 0;
     let keepTemp = false;
+    const meter = new TransferMeter();
     const isFileIdTaken = (fileId: string): boolean => {
       const uri = this.library.videoDao.getByKey(fileId, true)?.uri;
       // フォルダごと見えないときは、ドライブが未接続なだけかもしれないので使用中とみなす
@@ -1087,6 +1089,7 @@ export class DownloadManager extends EventEmitter {
         },
         onPhaseChange: (p, detail) => {
           phase = p;
+          meter.reset();
           item.message =
             p === 'merge' && muxImpl === 'mediabunny'
               ? 'mediabunnyで結合中'
@@ -1122,12 +1125,12 @@ export class DownloadManager extends EventEmitter {
             activateTimeshift: item.activateTimeshift ?? false,
             isWatching,
             onBlockedByViewer: () => this.emit('recordBlocked', item),
-            onProgress: (done, total) => {
+            onProgress: (done, total, bytes) => {
               if (total <= 0) return;
               const pct = done / total;
               // 映像→音声の順に 0〜0.45、0.45〜0.9 (結合・コメント・サムネは残り)
               item.progress = phase === 'audio_segments' ? 0.45 + pct * 0.45 : pct * 0.45;
-              item.message = `${LIVE_PHASE_LABEL[phase]} ${(item.progress * 100).toFixed(1)}% (${done}/${total})`;
+              item.message = `${LIVE_PHASE_LABEL[phase]} ${(item.progress * 100).toFixed(1)}% (${done}/${total}) ${meter.add(bytes, total - done)}`.trimEnd();
               this.emit('change', item);
             },
             onRecordProgress: (p) => {
@@ -1198,6 +1201,7 @@ export class DownloadManager extends EventEmitter {
     await this.tempCleanups.get(item.id);
     const removeTemp = (): Promise<void> => this.removeVideoTemp(item.id);
     let phase = 'session' as VideoDownloadPhase;
+    const meter = new TransferMeter();
     /** 一時停止・セグメントの取得失敗・保存先への置き換えの失敗では、取得済みのセグメントを残して続きから始める。結合の失敗などは最初からやり直す */
     const removeTempUnlessResumable = async (): Promise<void> => {
       const paused = this.pausingIds.has(item.id) || this.resumingIds.has(item.id);
@@ -1219,6 +1223,7 @@ export class DownloadManager extends EventEmitter {
           audioOnly: true,
           onPhaseChange: (p) => {
             phase = p;
+            meter.reset();
             item.message = phase === 'merge' ? '音声セグメント結合中' : NATIVE_PHASE_LABEL[phase];
             const status = NATIVE_PHASE_STATUS[phase];
             if (status) {
@@ -1228,11 +1233,11 @@ export class DownloadManager extends EventEmitter {
             }
             if (phase === 'merge') item.progress = 0.95;
           },
-          onProgress: (done, total) => {
+          onProgress: (done, total, bytes) => {
             if (total <= 0) return;
             const pct = done / total;
             item.progress = pct * 0.9;
-            item.message = `${NATIVE_PHASE_LABEL['audio_segments']} ${(item.progress * 100).toFixed(1)}% (${done}/${total})`;
+            item.message = `${NATIVE_PHASE_LABEL['audio_segments']} ${(item.progress * 100).toFixed(1)}% (${done}/${total}) ${meter.add(bytes, total - done)}`.trimEnd();
             this.emit('change', item);
           }
         });
@@ -1251,6 +1256,7 @@ export class DownloadManager extends EventEmitter {
           signal,
           onPhaseChange: (p) => {
             phase = p;
+            meter.reset();
             item.message = phase === 'merge'
               ? (muxImpl === 'mediabunny' ? 'mediabunnyで結合中' : NATIVE_PHASE_LABEL[phase])
               : NATIVE_PHASE_LABEL[phase];
@@ -1262,11 +1268,11 @@ export class DownloadManager extends EventEmitter {
             }
             if (phase === 'merge') item.progress = 0.95;
           },
-          onProgress: (done, total) => {
+          onProgress: (done, total, bytes) => {
             if (total <= 0) return;
             const pct = done / total;
             item.progress = phase === 'audio_segments' ? 0.5 + pct * 0.5 : pct * 0.5;
-            item.message = `${NATIVE_PHASE_LABEL[phase]} ${(item.progress * 100).toFixed(1)}% (${done}/${total})`;
+            item.message = `${NATIVE_PHASE_LABEL[phase]} ${(item.progress * 100).toFixed(1)}% (${done}/${total}) ${meter.add(bytes, total - done)}`.trimEnd();
             this.emit('change', item);
           }
         });
@@ -1296,7 +1302,7 @@ export class DownloadManager extends EventEmitter {
         signal,
         onProgress: (percent, speed, eta) => {
           item.progress = percent / 100;
-          item.message = speed ? `${percent.toFixed(1)}% ${speed} ETA ${eta}` : `${percent.toFixed(1)}%`;
+          item.message = speed ? `${percent.toFixed(1)}% ${speed}${eta ? ` 残り ${eta}` : ''}` : `${percent.toFixed(1)}%`;
           this.emit('change', item);
         }
       });

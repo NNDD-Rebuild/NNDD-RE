@@ -29,7 +29,8 @@ export interface VideoDownloadOptions {
   maxRetries?: number;
   /** 進捗イベント */
   onPhaseChange?: (phase: VideoDownloadPhase, detail?: string) => void;
-  onProgress?: (done: number, total: number) => void;
+  /** セグメントの進捗。bytes は今回受信した大きさ (取得済みで受信しなかったものは 0) */
+  onProgress?: (done: number, total: number, bytes: number) => void;
   signal?: AbortSignal;
   /** 音声のみダウンロード (映像トラックを取得しない) */
   audioOnly?: boolean;

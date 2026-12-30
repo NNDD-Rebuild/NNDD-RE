@@ -430,7 +430,7 @@ export function DownloadView(): JSX.Element {
                 <th className="w-32">状態</th>
                 <th>動画名</th>
                 <th className="w-32">進捗</th>
-                <th className="w-32">メッセージ</th>
+                <th className="w-64">メッセージ</th>
                 <th className="w-48">操作</th>
               </tr>
             </thead>

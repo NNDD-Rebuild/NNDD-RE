@@ -98,7 +98,7 @@ export interface LiveDownloadOptions {
   activateTimeshift: boolean;
   onPhaseChange?: (phase: LiveDownloadPhase, detail?: string) => void;
   /** セグメントの進捗 (映像→音声の順に、それぞれ done/total が 0 から進む)。timeshift のみ */
-  onProgress?: (done: number, total: number) => void;
+  onProgress?: (done: number, total: number, bytes: number) => void;
   /** 結合 (mux) の進捗 (処理した位置 ms / 全体の長さ ms。分からなければ null) */
   onMergeProgress?: (currentMs: number, totalMs: number | null) => void;
   /** 録画の進捗。record のみ */

@@ -23,8 +23,8 @@ export interface SegmentDownloadOptions {
   maxRetries?: number;
   /** リトライ間隔 (ms, デフォルト 5000) */
   retryWaitMs?: number;
-  /** 進捗コールバック */
-  onProgress?: (done: number, total: number) => void;
+  /** 進捗コールバック。bytes は今回受信した大きさ (取得済みで受信しなかったものは 0) */
+  onProgress?: (done: number, total: number, bytes: number) => void;
   /** AbortController で中断可能 */
   signal?: AbortSignal;
   /** 帯域制限 (downloadAll 内で全ワーカー共有、未指定なら設定値から自動生成) */
@@ -49,16 +49,16 @@ export interface SegmentDownloadAllOptions extends Omit<SegmentDownloadOptions, 
  */
 export class SegmentDownloader {
   /**
-   * 単一セグメントをダウンロード+復号して保存。
+   * 単一セグメントをダウンロード+復号して保存。戻り値は受信した大きさ (取得済みなら 0)。
    */
   static async downloadOne(
     seg: HlsSegment,
     opts: SegmentDownloadOptions
-  ): Promise<void> {
+  ): Promise<number> {
     const dest = path.join(opts.outputDir, seg.filename);
     if (fs.existsSync(dest) && fs.statSync(dest).size > 0) {
       // 既にダウンロード済み
-      return;
+      return 0;
     }
 
     const maxRetries = opts.maxRetries ?? 3;
@@ -80,7 +80,7 @@ export class SegmentDownloader {
         const tmp = `${dest}.tmp`;
         await fs.promises.writeFile(tmp, plaintext);
         await fs.promises.rename(tmp, dest);
-        return;
+        return ciphertext.length;
       } catch (e) {
         if (opts.signal?.aborted) throw new Error('aborted');
         lastErr = e;
@@ -130,9 +130,9 @@ export class SegmentDownloader {
         const i = idx++;
         if (i >= segments.length) return;
         const { key, iv } = await opts.keys.load(segments[i], opts.mediaSequence + i);
-        await this.downloadOne(segments[i], { ...segOpts, key, iv });
+        const bytes = await this.downloadOne(segments[i], { ...segOpts, key, iv });
         done++;
-        opts.onProgress?.(done, total);
+        opts.onProgress?.(done, total, bytes);
       }
     };
 
