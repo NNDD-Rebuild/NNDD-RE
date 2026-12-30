@@ -107,7 +107,8 @@ export class YtDlpDownloader {
             if (m) {
               const pct = parseFloat(m[1]);
               const speed = m[2] ?? '';
-              const eta = m[3] ?? '';
+              // 始めのうちは、残り時間が分からず Unknown になる
+              const eta = m[3] && m[3] !== 'Unknown' ? m[3] : '';
               if (phase === 0) {
                 lastVideoPercent = pct;
                 opts.onProgress?.(pct / 2, speed, eta);
