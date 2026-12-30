@@ -14,7 +14,7 @@ export interface NgTarget {
   text: string;
   mail: string;
   userId: string;
-  /** 投稿者コメントなら 'owner' (ストリーミング) / '1' (ローカルXML)。許可IDのみ表示でも常に表示する */
+  /** 投稿者コメントなら 'owner' (ストリーミング) / '1' (ローカルXML)。NG の対象にせず、常に表示する */
   fork?: string;
 }
 
@@ -53,7 +53,8 @@ export function compileNgList(ngList: readonly NgListItem[]): CompiledNg[] {
 }
 
 /**
- * コメントが NG にマッチするか。permitOnly が真なら、許可ID以外のコメントを NG とみなす。弱 (weak) では部分一致の NG ワードも完全一致のときだけ適用する。
+ * コメントが NG にマッチするか。投稿者コメントは、本家と同じく NG の対象にしない。
+ * permitOnly が真なら、許可ID以外のコメントを NG とみなす。弱 (weak) では部分一致の NG ワードも完全一致のときだけ適用する。
  */
 export function matchesNg(
   target: NgTarget,
@@ -61,9 +62,9 @@ export function matchesNg(
   strength: NgStrength = 'medium',
   permitOnly = false
 ): boolean {
+  if (target.fork === 'owner' || target.fork === '1') return false;
   if (permitOnly) {
     // 許可IDのみ表示: 許可IDのユーザーと投稿者のコメントだけを残す (通常のNG判定は行わない)
-    if (target.fork === 'owner' || target.fork === '1') return false;
     return !compiled.some((ng) => ng.type === NgListItemType.PERMIT_ID && ng.value === target.userId);
   }
   if (compiled.length === 0) return false;
