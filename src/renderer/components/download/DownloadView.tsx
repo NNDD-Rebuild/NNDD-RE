@@ -112,7 +112,10 @@ export function DownloadView(): JSX.Element {
         else counts.added++;
         return 'added';
       }
-      const res = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId: id });
+      // URL のまま登録すると、同じ動画をIDで登録したものと重複していても分からない
+      const res = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, {
+        videoId: extractVideoIdFromInput(id) ?? id
+      });
       if (res.alreadyQueued) counts.already++;
       else counts.added++;
       return 'added';
