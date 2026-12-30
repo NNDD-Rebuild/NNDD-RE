@@ -5,7 +5,8 @@ import { tagDictionaryUrl, watchUrl } from '@shared/utils/nicoUrl';
 import { ContextMenuPopup, MenuItem } from '../common/VideoCard';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { compareText } from '../../util/compareText';
-import { enqueueDownload } from '../../util/enqueueDownload';
+import { isVideoId } from '@shared/utils/videoId';
+import { describeEnqueueMany, enqueueDownload, enqueueRenew, type LibraryRenewKind } from '../../util/enqueueDownload';
 import { useConfig } from '@renderer/hooks/useConfig';
 import { useSelectionKeys } from '@renderer/hooks/useListSelection';
 import { useLibraryVideos } from '@renderer/hooks/library/useLibraryVideos';
@@ -18,7 +19,9 @@ import {
   LAN_FOLDER,
   dirOf,
   extractVideoId,
+  isAudioOnlyVideo,
   isSameOrSubFolder,
+  libraryTitle,
   type LibraryDisplayMode,
   type LibraryItemHandlers,
   type SortCol,
@@ -366,6 +369,48 @@ function LibraryPane(): JSX.Element {
   const ctxTargets = ctxMenu
     ? selectedVideoIds.has(ctxMenu.video.id) ? selectedVideos() : [ctxMenu.video]
     : [];
+
+  /** コメントなどを取り直せる動画。保存した生放送 (lv…) は、番組が残っていないので対象にしない */
+  const renewable = (targets: NNDDREVideo[]): { videoId: string; title: string; audioOnly: boolean }[] =>
+    targets.flatMap((v) => {
+      const videoId = extractVideoId(v.videoName);
+      return videoId && isVideoId(videoId)
+        ? [{ videoId, title: libraryTitle(v.videoName), audioOnly: isAudioOnlyVideo(v) }]
+        : [];
+    });
+
+  const handleRenew = async (targets: NNDDREVideo[], kind: LibraryRenewKind): Promise<void> => {
+    const items = renewable(targets);
+    if (items.length === 0) return;
+    if (
+      kind === 'all' &&
+      !confirm(
+        `${items.length} 件の動画をダウンロードし直します (DLリストに追加します)。\n今の動画ファイルは、ダウンロードが終わったときに置き換わります。\nよろしいですか？`
+      )
+    ) return;
+    const r = await enqueueRenew(items, kind);
+    const skipped = targets.length - items.length;
+    const message = describeEnqueueMany(r, skipped > 0 ? [`動画IDが無いもの・生放送の${skipped}件は対象外`] : []);
+    if (r.failed > 0) showToast(`${message}。${r.failed}件は追加できませんでした: ${r.error}`, 6000);
+    else showToast(message);
+  };
+
+  /** 右クリックメニューの「更新」の項目。count は、複数を対象にするときに出す件数 */
+  const renewMenuItems = (targets: NNDDREVideo[], showCount: boolean, close: () => void): JSX.Element | null => {
+    const count = renewable(targets).length;
+    if (count === 0) return null;
+    const suffix = showCount ? ` (${count}件)` : '';
+    const item = (kind: LibraryRenewKind, label: string): JSX.Element => (
+      <MenuItem onClick={() => { void handleRenew(targets, kind); close(); }}>{label}{suffix}</MenuItem>
+    );
+    return (
+      <>
+        {item('comment', '💬 コメントを更新')}
+        {item('exceptVideo', '💬 動画以外 (コメント・サムネイル・動画情報) を取り直す')}
+        {item('all', '⬇ 動画も含めてすべて取り直す')}
+      </>
+    );
+  };
 
   useSelectionKeys(
     activeTab === 'library' && !(selectedFolder === LAN_FOLDER && mode === 'folder') &&
@@ -726,21 +771,12 @@ function LibraryPane(): JSX.Element {
           <MenuItem onClick={() => { void handleToggleFavorite(ctxMenu.video); setCtxMenu(null); }}>
             {ctxMenu.video.isFavorite ? '☆ お気に入りから外す' : '★ お気に入りに追加'}
           </MenuItem>
-          {ctxVideoId && (
-            <>
-              {mode === 'commentOnly' && (
-                <MenuItem onClick={() => { void enqueueDownload(ctxVideoId, false, 'video').then(showToast); setCtxMenu(null); }}>
-                  ⬇ 動画をダウンロード
-                </MenuItem>
-              )}
-              <MenuItem onClick={() => { void enqueueDownload(ctxVideoId, true, 'commentDiff').then(showToast); setCtxMenu(null); }}>
-                💬 コメント差分取得 (今コメ更新)
-              </MenuItem>
-              <MenuItem onClick={() => { void enqueueDownload(ctxVideoId, true, 'comment').then(showToast); setCtxMenu(null); }}>
-                💬 コメント全件再取得
-              </MenuItem>
-            </>
+          {mode === 'commentOnly' && ctxVideoId && (
+            <MenuItem onClick={() => { void enqueueDownload(ctxVideoId, false, 'video').then(showToast); setCtxMenu(null); }}>
+              ⬇ 動画をダウンロード
+            </MenuItem>
           )}
+          {renewMenuItems(ctxTargets, ctxTargets.length > 1, () => setCtxMenu(null))}
           <MenuItem onClick={() => { void handleDeleteMany(ctxTargets); setCtxMenu(null); }}>
             🗑 削除{ctxTargets.length > 1 ? ` (${ctxTargets.length}件)` : ''}
           </MenuItem>
@@ -754,6 +790,7 @@ function LibraryPane(): JSX.Element {
           >
             🔄 このフォルダの一覧を更新 (サブフォルダも含む)
           </MenuItem>
+          {renewMenuItems(videos.filter((v) => isInFolder(v, folderCtxMenu.path)), true, () => setFolderCtxMenu(null))}
         </ContextMenuPopup>
       )}
     </div>

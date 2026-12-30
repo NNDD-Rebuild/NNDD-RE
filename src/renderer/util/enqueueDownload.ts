@@ -43,11 +43,39 @@ export interface EnqueueManyResult {
 }
 
 /** 複数の動画をまとめてキューに積む。途中で追加できない動画があっても、残りの追加を続ける */
-export async function enqueueMany(videoIds: string[], subDir?: string): Promise<EnqueueManyResult> {
+export function enqueueMany(videoIds: string[], subDir?: string): Promise<EnqueueManyResult> {
+  return enqueueAll(videoIds.map((videoId) => ({ videoId, subDir })));
+}
+
+/**
+ * ライブラリの動画の取り直し方 (元: 本家のライブラリの「更新:」)
+ * - comment: コメントの差分を取得して追記する
+ * - exceptVideo: 動画以外 (コメント・サムネイル・動画情報) を取り直す
+ * - all: 動画も含めて取り直す
+ */
+export type LibraryRenewKind = 'comment' | 'exceptVideo' | 'all';
+
+/** ライブラリの動画をまとめて取り直す。保存先とファイル名は今のまま変えない */
+export function enqueueRenew(
+  videos: { videoId: string; title: string; audioOnly: boolean }[],
+  kind: LibraryRenewKind
+): Promise<EnqueueManyResult> {
+  return enqueueAll(
+    videos.map(({ videoId, title, audioOnly }) => ({
+      videoId,
+      title,
+      ...(kind === 'all'
+        ? { keepFileName: true, audioOnly }
+        : { commentOnly: true, commentDiff: kind === 'comment' })
+    }))
+  );
+}
+
+async function enqueueAll(requests: ({ videoId: string } & Record<string, unknown>)[]): Promise<EnqueueManyResult> {
   const result: EnqueueManyResult = { added: 0, already: 0, failed: 0, error: null };
-  for (const videoId of videoIds) {
+  for (const request of requests) {
     try {
-      const r = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId, subDir });
+      const r = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, request);
       if (r.alreadyQueued) result.already++;
       else result.added++;
     } catch (e) {

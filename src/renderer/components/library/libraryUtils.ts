@@ -34,6 +34,13 @@ export function extractVideoId(videoName: string): string | null {
   return extractBracketedVideoId(videoName);
 }
 
+/** ファイル名から「 - [動画ID]」と拡張子を除いたタイトル */
+export function libraryTitle(fileName: string): string {
+  const base = fileName.replace(/\.[^.]+$/, '');
+  const id = extractVideoId(base);
+  return id ? base.replace(new RegExp(`(?: - )?\\[${id}\\]`), '').trim() : base;
+}
+
 /** フォルダのパス (動画ファイルのあるフォルダ) */
 export function dirOf(uri: string): string {
   return uri.replace(/[/\\][^/\\]+$/, '');

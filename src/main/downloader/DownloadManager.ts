@@ -89,6 +89,8 @@ export interface EnqueueOptions {
   commentDiff?: boolean;
   /** commentOnly と合わせて指定すると、コメントは取らず、サムネイルと動画情報だけを取り直す */
   skipComments?: boolean;
+  /** ライブラリにある動画の取り直し。同じフォルダに同じファイル名で保存する (改題や、ファイル名の変更で 2 つに分かれないように) */
+  keepFileName?: boolean;
   /** 音声のみ (.m4a、映像トラックなし) */
   audioOnly?: boolean;
   /**
@@ -287,6 +289,7 @@ export class DownloadManager extends EventEmitter {
             isCommentDiff: q.isCommentDiff,
             isVideoOnly: q.isVideoOnly,
             skipComments: q.skipComments,
+            keepFileName: q.keepFileName,
             isAudioOnly: q.isAudioOnly,
             isLive: q.isLive,
             activateTimeshift: q.activateTimeshift,
@@ -309,7 +312,7 @@ export class DownloadManager extends EventEmitter {
     let existingVideoPath: string | undefined;
     if (!opts.saveDir && !opts.subDir) {
       const existing = this.library.videoDao.getByKey(opts.videoId, true);
-      if (existing && (opts.commentOnly || opts.commentDiff || isCommentOnlyUri(existing.uri))) {
+      if (existing && (opts.commentOnly || opts.commentDiff || opts.keepFileName || isCommentOnlyUri(existing.uri))) {
         existingVideoPath = existing.uri;
       }
     }
@@ -336,6 +339,7 @@ export class DownloadManager extends EventEmitter {
       isCommentDiff: opts.commentDiff ?? false,
       isVideoOnly: opts.videoOnly ?? false,
       skipComments: opts.skipComments ?? false,
+      keepFileName: opts.keepFileName ?? false,
       isAudioOnly: opts.audioOnly ?? false,
       isLive,
       activateTimeshift: isLive ? (opts.activateTimeshift ?? false) : undefined,
@@ -820,10 +824,10 @@ export class DownloadManager extends EventEmitter {
 
       const baseDir = item.saveDir;
       fs.mkdirSync(baseDir, { recursive: true });
-      // 動画のみ指定 (「コメントのみ」取得済みへの動画追加)・コメントのみ・差分取得は、動画の改題でファイル名が
+      // 動画のみ指定 (「コメントのみ」取得済みへの動画追加)・コメントのみ・差分取得・取り直しは、動画の改題でファイル名が
       // ずれていても、再生時に付帯ファイルが見つかるよう、ライブラリ上のファイルと同じベース名で保存する
       const baseName =
-        (item.isVideoOnly || item.isCommentOnly ? this.existingBaseName(watch.videoId, baseDir) : null) ??
+        (item.isVideoOnly || item.isCommentOnly || item.keepFileName ? this.existingBaseName(watch.videoId, baseDir) : null) ??
         LocalFileNaming.baseName(watch.title, watch.videoId);
       const filePath = (suffix: string): string => path.join(baseDir, `${baseName}${suffix}`);
       const commentXmlPath = filePath(VideoFileSuffix.COMMENT_XML);

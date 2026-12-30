@@ -19,6 +19,7 @@ export type SavedQueueItem = Pick<
   | 'isCommentDiff'
   | 'isVideoOnly'
   | 'skipComments'
+  | 'keepFileName'
   | 'isAudioOnly'
   | 'isLive'
   | 'activateTimeshift'
@@ -59,6 +60,7 @@ function parseItem(v: unknown): SavedQueueItem | null {
     isCommentDiff: o.isCommentDiff === true,
     isVideoOnly: o.isVideoOnly === true,
     skipComments: o.skipComments === true,
+    keepFileName: o.keepFileName === true,
     isAudioOnly: o.isAudioOnly === true,
     isLive: o.isLive === true,
     activateTimeshift: o.activateTimeshift === true,

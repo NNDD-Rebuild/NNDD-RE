@@ -63,6 +63,8 @@ export interface DownloadQueueItem {
   isCommentDiff: boolean;
   /** コメントを取得しないか (isCommentOnly と合わせて、サムネイルと動画情報だけを取り直すとき) */
   skipComments?: boolean;
+  /** 取り直しのため、ライブラリにあるファイルと同じ名前で保存するか */
+  keepFileName?: boolean;
   /** 音声のみダウンロードか */
   isAudioOnly: boolean;
   /** 生放送 (タイムシフト) のダウンロードか。videoId が lv12345 のとき true */
