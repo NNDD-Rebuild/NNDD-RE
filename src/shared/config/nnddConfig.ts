@@ -303,6 +303,8 @@ export interface NnddConfig {
     wheelAction: 'volume' | 'seek' | 'off';
     /** プレイヤーを、ほかのウィンドウより常に手前に表示する (プレイヤーの 📌 ボタンでも切り替え) */
     alwaysOnTop: boolean;
+    /** ストリーミングが途切れたとき、続けて自動でつなぎ直す回数の上限。0 = つなぎ直さない */
+    streamRetryCount: number;
     /** 関連動画タブの並び順 (関連動画の連続再生もこの順に進む) */
     relatedSort: RelatedSort;
     /** 動画情報タブの説明文を、HTML のタグを反映せずそのままの文字で表示する */
@@ -608,6 +610,7 @@ export const DEFAULT_CONFIG: NnddConfig = {
     permitOnly: false,
     wheelAction: 'volume',
     alwaysOnTop: false,
+    streamRetryCount: 3,
     relatedSort: { key: 'recommend', desc: true },
     plainDescription: false
   },

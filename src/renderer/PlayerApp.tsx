@@ -67,8 +67,6 @@ const MAX_CONSECUTIVE_SKIPS = 10;
 
 /** ストリームの復旧: URL の取り直しに失敗したときに、次を試すまでの待ち時間 */
 const STREAM_RECOVERY_DELAYS_MS = [0, 3_000, 10_000, 30_000];
-/** ストリームの復旧: 取り直した URL でもすぐ止まるとき、続けて取り直す上限 */
-const MAX_STREAM_RECOVERIES = 3;
 /** ストリームの復旧: 前回の復旧からこれだけ再生できていれば、回数を数え直す */
 const STREAM_RECOVERY_RESET_MS = 60_000;
 
@@ -285,6 +283,10 @@ export default function PlayerApp(): JSX.Element {
   const [onlineWatch, setOnlineWatch] = useState<WatchPageInfo | null>(null);
   /** DL 済み動画を開いているときの、ログイン中の自分のユーザーID */
   const [localViewerId, setLocalViewerId] = useState<string | undefined>(undefined);
+  /** 取り直した URL でもすぐ止まるとき、続けて取り直す上限 */
+  const [streamRetryCount] = useConfig('player.streamRetryCount');
+  const streamRetryCountRef = useRef(streamRetryCount);
+  streamRetryCountRef.current = streamRetryCount;
   const defaultQualityRef = useRef(defaultQuality);
   defaultQualityRef.current = defaultQuality;
   const { ngList, addNg, removeNg } = useNgList();
@@ -713,7 +715,7 @@ export default function PlayerApp(): JSX.Element {
     }
     const state = streamRecoveryRef.current;
     if (state.running) return;
-    if (state.count >= MAX_STREAM_RECOVERIES) {
+    if (state.count >= streamRetryCountRef.current) {
       giveUpPlayback(vid, streamErrorMessage(msg));
       return;
     }

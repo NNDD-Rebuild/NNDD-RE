@@ -52,6 +52,7 @@ export function PlayerSettings(): JSX.Element {
   const [showCommentPostBar, setShowCommentPostBar] = useConfig('player.showCommentPostBar');
   const [wheelAction, setWheelAction] = useConfig('player.wheelAction');
   const [alwaysOnTop, setAlwaysOnTop] = useConfig('player.alwaysOnTop');
+  const [streamRetryCount, setStreamRetryCount] = useConfig('player.streamRetryCount');
   const [controlsAlwaysVisible, setControlsAlwaysVisible] = useConfig('player.controlsAlwaysVisible');
 
   return (
@@ -161,6 +162,20 @@ export function PlayerSettings(): JSX.Element {
               }
             ]}
           />
+        </Row>
+        <Row
+          label="自動でつなぎ直す回数"
+          hint="ストリーミングが途切れたとき、同じ位置から再生し直すのを続けて何回まで試すか。0 = つなぎ直さない"
+        >
+          <NumberCommitInput
+            min={0}
+            max={10}
+            step={1}
+            value={streamRetryCount}
+            onCommit={setStreamRetryCount}
+            className="w-24 text-right"
+          />
+          <Hint>{streamRetryCount === 0 ? 'つなぎ直さない' : `${streamRetryCount} 回まで`}</Hint>
         </Row>
       </Section>
 
