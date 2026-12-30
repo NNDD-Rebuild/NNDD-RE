@@ -71,6 +71,15 @@ export function VideoCard({
   onRemove
 }: Props): JSX.Element {
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
+  const doubleClickAction = useAppStore((s) => s.doubleClickAction);
+
+  const handleDoubleClick = (e: React.MouseEvent): void => {
+    const target = e.target as Element;
+    // 右クリックメニューの中と、1回のクリックで動作が決まっている部分 (ボタン・タイトル) は対象外
+    if (!e.currentTarget.contains(target) || target.closest('button, [data-play-on-click]')) return;
+    if (doubleClickAction === 'download' && onDownload) onDownload(data.videoId);
+    else onPlay?.(data.videoId);
+  };
 
   const handleContextMenu = (e: React.MouseEvent): void => {
     e.preventDefault();
@@ -121,7 +130,7 @@ export function VideoCard({
       <div
         className="flex gap-2 p-2 bg-nndd-panel hover:bg-nndd-border rounded items-start"
         onContextMenu={handleContextMenu}
-        onDoubleClick={() => onPlay?.(data.videoId)}
+        onDoubleClick={handleDoubleClick}
       >
         <Thumb data={data} small isWatched={isWatched} />
         <div className="flex-1 min-w-0">
@@ -146,7 +155,7 @@ export function VideoCard({
     <div
       className="bg-nndd-panel hover:bg-nndd-border rounded overflow-hidden flex flex-col"
       onContextMenu={handleContextMenu}
-      onDoubleClick={() => onPlay?.(data.videoId)}
+      onDoubleClick={handleDoubleClick}
     >
       <Thumb data={data} isWatched={isWatched} />
       <div className="p-2 flex-1 flex flex-col">
@@ -408,6 +417,7 @@ function Title({
       <div
         className="text-sm font-medium line-clamp-2 min-h-[2.5em] cursor-pointer hover:underline"
         title={data.title}
+        data-play-on-click
         onClick={(e) => {
           e.stopPropagation();
           onPlay?.(data.videoId);

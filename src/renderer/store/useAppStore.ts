@@ -89,6 +89,9 @@ interface AppState {
   /** 動画一覧とライブラリの表示サイズの倍率 (設定 ui.thumbScale) */
   thumbScale: number;
   setThumbScale: (scale: number) => void;
+  /** 動画カードと履歴をダブルクリックしたときの動作 (設定 ui.doubleClickAction) */
+  doubleClickAction: 'play' | 'download';
+  setDoubleClickAction: (action: 'play' | 'download') => void;
 
   /**
    * ライブラリの表示モード。
@@ -137,6 +140,8 @@ export const useAppStore = create<AppState>((set) => ({
   setContentViewMode: (mode) => set({ contentViewMode: mode }),
   thumbScale: 1,
   setThumbScale: (scale) => set({ thumbScale: Math.min(THUMB_SCALE.max, Math.max(THUMB_SCALE.min, scale)) }),
+  doubleClickAction: 'play',
+  setDoubleClickAction: (action) => set({ doubleClickAction: action }),
   libraryViewMode: 'table',
   setLibraryViewMode: (mode) => set({ libraryViewMode: mode }),
   toastMessage: null,

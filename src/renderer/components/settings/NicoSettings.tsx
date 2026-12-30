@@ -17,6 +17,7 @@ export function NicoSettings(): JSX.Element {
 
   const [contentViewMode, setContentViewModeConfig] = useConfig('ui.contentViewMode');
   const setContentViewModeStore = useAppStore((s) => s.setContentViewMode);
+  const [doubleClickAction, setDoubleClickAction] = useConfig('ui.doubleClickAction');
   const [hideSensitiveContents, setHideSensitiveContents] = useConfig('hideSensitiveContents');
   const [searchApi, setSearchApi] = useConfig('searchApi');
 
@@ -56,6 +57,20 @@ export function NicoSettings(): JSX.Element {
             />
             <Hint className="mt-1">ライブラリの表示形式は「ライブラリ」項目で設定できます。</Hint>
           </div>
+        </Row>
+        <Row
+          label="ダブルクリックしたとき"
+          hint="ランキング・検索・マイリスト・フォロー・履歴の動画が対象です。「DLリストに追加」では、DL済みの動画はコメントだけを取り直します (カードの「DL」ボタンと同じ)。"
+        >
+          <RadioGroup
+            name="doubleClickAction"
+            value={doubleClickAction}
+            onChange={setDoubleClickAction}
+            options={[
+              { value: 'play', label: '再生する' },
+              { value: 'download', label: 'DLリストに追加する' }
+            ]}
+          />
         </Row>
         <Row label="センシティブな動画を隠す" hint="OFFでランキングにR18等の閲覧注意動画も表示">
           <CheckRow checked={hideSensitiveContents} onChange={setHideSensitiveContents} label="隠す" />

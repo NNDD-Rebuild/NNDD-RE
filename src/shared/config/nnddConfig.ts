@@ -344,6 +344,12 @@ export interface NnddConfig {
     contentViewMode: 'grid' | 'list';
     /** 動画一覧とライブラリの、サムネイルと行の大きさ (1 = 標準。範囲は THUMB_SCALE)。全画面で共有する */
     thumbScale: number;
+    /**
+     * ランキング・検索・マイリスト・フォロー・履歴の動画をダブルクリックしたときの動作
+     *   - 'play' (デフォルト): 再生する
+     *   - 'download': DLリストに追加する
+     */
+    doubleClickAction: 'play' | 'download';
     /** ライブラリ一覧の初期ソート列 (renderer の SortCol と同じ値) */
     librarySortCol: 'videoName' | 'time' | 'playCount' | 'pubDate' | 'creationDate';
     /** ライブラリ一覧の初期ソート方向 */
@@ -630,6 +636,7 @@ export const DEFAULT_CONFIG: NnddConfig = {
     libraryViewMode: 'table',
     contentViewMode: 'grid',
     thumbScale: 1,
+    doubleClickAction: 'play',
     librarySortCol: 'pubDate',
     librarySortDir: 'asc',
     mylistSort: {}
