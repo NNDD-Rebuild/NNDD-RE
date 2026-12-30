@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   SearchItem,
+  SearchResponse,
   SearchResultItem,
   NNDDRESearchTypeValue,
   NNDDRESearchSortTypeValue
@@ -54,13 +55,8 @@ interface PersistedState {
   pageStarts?: number[];
   /** 表示中の結果を取得したときの検索条件 (入力欄は検索後に書き換えられていることがある) */
   applied?: SearchCondition | null;
-}
-
-interface SearchResponse {
-  items: SearchResultItem[];
-  totalCount: number;
-  nextOffset: number;
-  excludedCount: number;
+  /** 表示中の結果が、スナップショット検索につながらず nvapi で検索し直したものか */
+  fellBack?: boolean;
 }
 
 function loadPersistedState(): PersistedState | null {
@@ -113,6 +109,7 @@ export function SearchView(): JSX.Element {
         : null)
   );
   const [pageStarts, setPageStarts] = useState<number[]>(persisted?.pageStarts ?? [0]);
+  const [fellBack, setFellBack] = useState(persisted?.fellBack ?? false);
   const videoIds = useMemo(() => results.map((r) => r.videoId), [results]);
   const watchedIds = useWatchedIds(videoIds);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -120,6 +117,7 @@ export function SearchView(): JSX.Element {
   const globalMode = useAppStore((s) => s.contentViewMode);
   const [displayMode, setDisplayMode] = useState<DisplayMode>(globalMode as DisplayMode);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
+  const setPendingSettingsTab = useAppStore((s) => s.setPendingSettingsTab);
   const setPendingMylistId = useAppStore((s) => s.setPendingMylistId);
   const setPendingSeriesId = useAppStore((s) => s.setPendingSeriesId);
   const setPendingLiveSearch = useAppStore((s) => s.setPendingLiveSearch);
@@ -136,16 +134,18 @@ export function SearchView(): JSX.Element {
   // sessionStorage に保存
   useEffect(() => {
     const state: PersistedState = {
-      word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts, applied
+      word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts, applied, fellBack
     };
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(state));
     } catch { /* ignore */ }
-  }, [word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts, applied]);
+  }, [word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts, applied, fellBack]);
 
   /** 検索結果を画面の状態へ反映する */
   const applyResponse = (r: SearchResponse, targetPage: number, exclude: boolean, cond: SearchCondition): void => {
     setApplied(cond);
+    // 2ページ目以降は切り替え先の API を続けて使うので、切り替えたことの表示も続ける
+    setFellBack((prev) => (targetPage === 1 ? r.fellBack === true : prev));
     setResults(r.items);
     setTotal(r.totalCount);
     setPage(targetPage);
@@ -251,7 +251,8 @@ export function SearchView(): JSX.Element {
         ...cond,
         offset: targetPage === 1 ? 0 : pageStarts[targetPage - 1] ?? (targetPage - 1) * LIMIT,
         limit: LIMIT,
-        excludePaid: exclude
+        excludePaid: exclude,
+        api: targetPage > 1 && fellBack ? 'nvapi' : undefined
       });
       if (seq !== searchSeqRef.current) return;
       applyResponse(r, targetPage, exclude, cond);
@@ -507,6 +508,21 @@ export function SearchView(): JSX.Element {
                 className="px-2 py-0.5 bg-nndd-border rounded hover:bg-nndd-accent disabled:opacity-40"
               >次 ▶</button>
             </div>
+          </div>
+        )}
+
+        {fellBack && !loading && !error && (
+          <div className="shrink-0 px-3 py-1 border-b border-nndd-border bg-nndd-panel text-xs text-nndd-subtext">
+            スナップショット検索に接続できないため、nvapi で検索しました。タグは表示されません。
+            <button
+              onClick={() => {
+                setPendingSettingsTab('nico');
+                setActiveTab('settings');
+              }}
+              className="ml-2 underline hover:text-nndd-text"
+            >
+              設定を開く
+            </button>
           </div>
         )}
 

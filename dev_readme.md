@@ -116,7 +116,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 
 #### 検索・ランキング・マイリスト
 
-- **`SearchClient`**: snapshot API v2 / nvapi (`SearchApiMode`、キーワード・タグ検索)
+- **`SearchClient`**: snapshot API v2 / nvapi (`SearchApiMode`、キーワード・タグ検索)。snapshot につながらない (5xx・タイムアウト・接続失敗) ときは、最初のページに限り nvapi で検索し直して `fellBack: true` を返す。続きのページは renderer が `api: 'nvapi'` を指定する
 - **`RankingClient`**: ニコニコ動画本体のランキングページの BFF (`/ranking/genre/{featuredKey}?term=…&responseType=json`) を取得。ジャンルは新体系の `featuredKey`、期間は `RankingTerm` (`hour` / `24h` / `week` / `month` / `total`)
 - **`MyListClient`**: nvapi (`/v2/mylists/{id}` 公開マイリスト、`/v1/users/me/mylists` 自分のマイリスト)。取得は `MylistFetcher`、サーバー側プレイリスト同期は `PlaylistServerSync`。プレイリストの m3u の読み書きは `library/PlaylistM3u.ts` (本家取り込みと共通)
 - **`FollowFeedClient`**: フォロー情報・新着動画の取得

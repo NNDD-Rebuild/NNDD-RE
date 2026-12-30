@@ -1,4 +1,6 @@
 import type {
+  SearchApiMode,
+  SearchResponse,
   SearchResultItem,
   NNDDRESearchTypeValue,
   NNDDRESearchSortTypeValue
@@ -7,6 +9,7 @@ import { NNDDRESearchType } from '@shared/types';
 import { NicoEndpoint } from '@shared/constants';
 import { extractVideoIdFromInput } from '@shared/utils/videoId';
 import { NicoContext } from '../NicoContext';
+import { NicoApiError } from '../NicoHttp';
 import { ThumbInfoXmlReader } from '../video/ThumbInfoXmlReader';
 import { createLogger } from '../../util/Logger';
 import { ImageCache } from '../../util/ImageCache';
@@ -17,7 +20,6 @@ const log = createLogger('SearchClient');
 /** スナップショット検索で、プレミアム会員向けの動画に付くタグ (「…（お試し）」は無料動画に付くので別物) */
 const PREMIUM_VIDEO_TAG = 'プレミアム限定動画（プレミアム）';
 
-export type SearchApiMode = 'snapshot' | 'nvapi';
 
 export interface SearchOptions {
   word: string;
@@ -27,22 +29,22 @@ export interface SearchOptions {
   limit?: number;
   /** 有料の動画 (snapshot では判定できないためチャンネル動画全部) を除き、limit 件そろうまで追加取得する */
   excludePaid?: boolean;
-}
-
-export interface SearchResponse {
-  items: SearchResultItem[];
-  /** API 上の総件数 (除外前) */
-  totalCount: number;
-  /** 次のページの取得開始位置 (API 上の位置) */
-  nextOffset: number;
-  /** このページを作る途中で除外した件数 */
-  excludedCount: number;
+  /** 使う API の指定 (自動切替で得た結果の続きを、同じ API で取得する)。未指定なら設定の searchApi */
+  api?: SearchApiMode;
 }
 
 /** 除外ありの検索で1回に取得する件数 (両 API の上限) */
 const EXCLUDE_CHUNK = 100;
 /** 除外ありの検索で1ページあたりに投げるリクエストの上限 */
 const MAX_EXCLUDE_REQUESTS = 10;
+
+/** API につながらない・サーバー側の障害による失敗か (検索語の間違いなど、ほかの API でも失敗するものは含めない) */
+function isApiUnavailable(e: unknown): boolean {
+  if (e instanceof NicoApiError) return e.httpStatus >= 500;
+  if (!(e instanceof Error)) return false;
+  // fetch は、接続できないと TypeError 'fetch failed'、受信の途中で切れると 'terminated' になる
+  return e.name === 'TimeoutError' || (e instanceof TypeError && /^(?:fetch failed|terminated)$/.test(e.message));
+}
 
 /**
  * ニコニコ動画検索クライアント。
@@ -52,6 +54,8 @@ const MAX_EXCLUDE_REQUESTS = 10;
  *     エンドポイント: https://snapshot.search.nicovideo.jp/api/v2/snapshot/video/contents/search
  *     元: Niconicome の Remote/V2/Search/Search.cs / SearchUrlConstructor.cs
  *   - 'nvapi': https://nvapi.nicovideo.jp/v2/search/video (ほぼリアルタイム、タグ情報を含まない)
+ *
+ * スナップショット検索につながらないときは、その検索だけ nvapi で検索し直す (設定は変えない)。
  */
 export class SearchClient {
   static async search(
@@ -64,6 +68,22 @@ export class SearchClient {
       const item = await this.fetchByVideoId(videoId);
       if (item) return { items: [item], totalCount: 1, nextOffset: 1, excludedCount: 0 };
     }
+    try {
+      return await this.searchWith(opts, apiMode);
+    } catch (e) {
+      // 途中のページから切り替えると、前のページと並びが食い違うので、最初のページだけ切り替える
+      if (apiMode !== 'snapshot' || (opts.offset ?? 0) > 0 || !isApiUnavailable(e)) throw e;
+      log.warn('snapshot search is unavailable, falling back to nvapi:', e);
+      try {
+        return { ...(await this.searchWith(opts, 'nvapi')), fellBack: true };
+      } catch (e2) {
+        log.warn('nvapi search also failed:', e2);
+        throw e;
+      }
+    }
+  }
+
+  private static async searchWith(opts: SearchOptions, apiMode: SearchApiMode): Promise<SearchResponse> {
     if (opts.excludePaid) return this.searchExcludingPaid(opts, apiMode);
     const res = await this.fetchPage(opts, apiMode);
     return {

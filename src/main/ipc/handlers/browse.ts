@@ -275,8 +275,7 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
 
   // --- 検索 ---
   ipcMain.handle(IpcChannel.SEARCH_EXECUTE, async (_e, opts: SearchOptions) => {
-    const searchApi = getConfigStore().get('searchApi');
-    return SearchClient.search(opts, searchApi);
+    return SearchClient.search(opts, opts.api ?? getConfigStore().get('searchApi'));
   });
 
   ipcMain.handle(IpcChannel.SEARCH_SAVED_LIST, () => {

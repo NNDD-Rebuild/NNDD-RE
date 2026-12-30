@@ -66,7 +66,7 @@ export function NicoSettings(): JSX.Element {
             value={searchApi}
             onChange={setSearchApi}
             options={[
-              { value: 'snapshot', label: 'スナップショット', hint: '日次更新。新着動画の反映に最大1日程度かかる' },
+              { value: 'snapshot', label: 'スナップショット', hint: '日次更新。新着動画の反映に最大1日程度かかる。つながらないときは、その検索だけ nvapi で検索し直す' },
               { value: 'nvapi', label: 'nvapi (即時反映)', hint: '投稿直後の動画も検索できる。検索結果にタグ情報は出ない' }
             ]}
           />

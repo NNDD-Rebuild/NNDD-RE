@@ -71,6 +71,22 @@ export interface SearchResultItem {
   isPaymentRequired?: boolean;
 }
 
+/** 検索に使う API (snapshot = スナップショット検索 v2) */
+export type SearchApiMode = 'snapshot' | 'nvapi';
+
+/** SEARCH_EXECUTE の戻り値 (1ページ分) */
+export interface SearchResponse {
+  items: SearchResultItem[];
+  /** API 上の総件数 (除外前) */
+  totalCount: number;
+  /** 次のページの取得開始位置 (API 上の位置) */
+  nextOffset: number;
+  /** このページを作る途中で除外した件数 */
+  excludedCount: number;
+  /** スナップショット検索につながらず、nvapi で検索し直した結果か */
+  fellBack?: boolean;
+}
+
 /**
  * 保存検索項目
  * 元: src/org/mineap/nndd/model/SearchItem.as
