@@ -56,6 +56,8 @@ interface Props {
   myUserId?: string;
   /** コメント再取得。戻り値は結果メッセージ (例: "+1234 件追加") */
   onRefetchComments?: () => Promise<string | undefined>;
+  /** 投稿者コメントだけに絞る欄を隠す (投稿者コメントの無い生放送用) */
+  hideOwnerFilter?: boolean;
 }
 
 // ── 仮想スクロール定数 ───────────────────────────────────
@@ -101,11 +103,14 @@ export function CommentList({
   onAddNg,
   onRemoveNg,
   myUserId,
-  onRefetchComments
+  onRefetchComments,
+  hideOwnerFilter = false
 }: Props): JSX.Element {
   const [sortKey, setSortKey] = useState<SortKey>('vposMs');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [filter, setFilter] = useState('');
+  /** 投稿者コメントだけを一覧に出す */
+  const [ownerOnly, setOwnerOnly] = useState(false);
   const [autoScroll, setAutoScroll] = useState(true);
   const [showNg, setShowNg] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null);
@@ -232,14 +237,15 @@ export function CommentList({
   // ── フィルター → ソート ──────────────────────────────
   const filtered = useMemo(() => {
     const q = filter.toLowerCase();
-    if (!q) return comments;
-    return comments.filter(
+    const base = ownerOnly ? comments.filter((c) => c.fork === 'owner' || c.fork === '1') : comments;
+    if (!q) return base;
+    return base.filter(
       (c) =>
         c.text.toLowerCase().includes(q) ||
         c.userId.toLowerCase().includes(q) ||
         c.mail.toLowerCase().includes(q)
     );
-  }, [comments, filter]);
+  }, [comments, filter, ownerOnly]);
 
   const sorted = useMemo(() => {
     return [...filtered].sort((a, b) => {
@@ -376,6 +382,15 @@ export function CommentList({
           <input type="checkbox" checked={permitOnly} onChange={(e) => setPermitOnly(e.target.checked)} />
           許可IDのみ
         </label>
+        {!hideOwnerFilter && (
+          <label
+            className="flex items-center gap-0.5 text-xs text-nndd-subtext shrink-0 cursor-pointer"
+            title="この一覧に投稿者コメントだけを表示します (映像に流れるコメントは変わりません)"
+          >
+            <input type="checkbox" checked={ownerOnly} onChange={(e) => setOwnerOnly(e.target.checked)} />
+            投稿者のみ
+          </label>
+        )}
         {ngCount > 0 && (
           <label className="flex items-center gap-0.5 text-xs text-nndd-subtext shrink-0 cursor-pointer">
             <input type="checkbox" checked={showNg} onChange={(e) => setShowNg(e.target.checked)} />
@@ -531,7 +546,7 @@ export function CommentList({
             {visibleRows.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-2 py-4 text-center text-nndd-subtext">
-                  {filter ? 'コメントが見つかりません' : 'コメントなし'}
+                  {filter ? 'コメントが見つかりません' : ownerOnly ? '投稿者コメントなし' : 'コメントなし'}
                 </td>
               </tr>
             )}

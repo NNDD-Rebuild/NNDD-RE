@@ -127,7 +127,7 @@ function LiveCommentList({
     }, 500);
     return () => window.clearInterval(t);
   }, [getPositionMs]);
-  return <CommentList {...rest} currentTimeMs={positionMs} />;
+  return <CommentList {...rest} currentTimeMs={positionMs} hideOwnerFilter />;
 }
 
 function TabButton({

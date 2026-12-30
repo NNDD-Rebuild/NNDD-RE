@@ -153,6 +153,7 @@ export default function LiveCommentApp(): JSX.Element {
             onAddNg={handleAddNg}
             onRemoveNg={handleRemoveNg}
             myUserId={selfUserId}
+            hideOwnerFilter
           />
         ) : (
           <div className="h-full overflow-auto text-xs">
