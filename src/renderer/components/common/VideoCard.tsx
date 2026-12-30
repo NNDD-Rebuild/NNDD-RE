@@ -4,6 +4,7 @@ import type { DownloadKind } from '@shared/types/download';
 import { toSmallThumbnailUrl } from '@shared/utils/thumbnailUrl';
 import { useContextMenuPosition } from '../../hooks/useMenuPosition';
 import { useAppStore } from '../../store/useAppStore';
+import { canPlayStreaming, openVideoStreaming } from '../../util/openPlayer';
 import { overlayRoot } from '../../util/overlayRoot';
 import { AddToPlaylistMenuItem } from './AddToPlaylistMenuItem';
 import { AddToWatchLaterMenuItem } from './AddToWatchLaterMenuItem';
@@ -94,6 +95,9 @@ export function VideoCard({
     >
       {onPlay && (
         <MenuItem onClick={() => { onPlay(data.videoId); setCtxMenu(null); }}>▶ 再生</MenuItem>
+      )}
+      {onPlay && isDownloaded && canPlayStreaming(data.videoId) && (
+        <MenuItem onClick={() => { openVideoStreaming(data.videoId); setCtxMenu(null); }}>☁ ストリーミング再生</MenuItem>
       )}
       {onPlayAudioOnly && (
         <MenuItem onClick={() => { onPlayAudioOnly(data.videoId); setCtxMenu(null); }}>♪ 音声のみ再生</MenuItem>

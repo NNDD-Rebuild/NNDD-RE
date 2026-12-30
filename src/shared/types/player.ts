@@ -20,6 +20,8 @@ export interface PlayerLocalFiles {
 export interface OpenPlayerParams {
   /** ニコニコ動画ID (sm12345 等) — オンライン再生時のみ */
   videoId?: string;
+  /** true なら、videoId の動画がライブラリにあっても、保存したファイルを使わずストリーミングする */
+  preferStream?: boolean;
   /** ローカル動画ファイルパス — ローカル再生時 */
   localPath?: string;
   /**

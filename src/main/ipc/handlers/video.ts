@@ -67,12 +67,12 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
   /**
    * 外部プレイヤーに渡す先を決めて起動する。
    * ローカルのファイル (ライブラリ優先) → LANのストリームURL → ニコニコの視聴ページURL の順。
-   * 連続再生 (folderPlaylist) は選択した動画以降のファイルをまとめて渡す。
+   * preferStream ならライブラリは見ない。連続再生 (folderPlaylist) は選択した動画以降のファイルをまとめて渡す。
    */
   function openInExternalPlayer(params: OpenPlayerParams): void {
     const MAX_QUEUE = 100;
     let localPath = params.localPath;
-    if (!localPath && !params.streamUrl && params.videoId) {
+    if (!localPath && !params.streamUrl && params.videoId && !params.preferStream) {
       const video = library.videoDao.getByKey(params.videoId);
       if (video && !isCommentOnlyUri(video.uri) && fs.existsSync(video.uri)) localPath = video.uri;
     }
@@ -122,8 +122,8 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
     const resume = resumePlaybackEnabled && params.videoId ? library.resumeDao.get(params.videoId) : null;
     const resumeSec = resume && resume.positionSec > 3 ? resume.positionSec : undefined;
 
-    // videoId のみ指定 → ライブラリに DL 済みファイルがあればローカル再生を優先
-    if (params.videoId && !params.localPath) {
+    // videoId のみ指定 → ライブラリに DL 済みファイルがあればローカル再生を優先 (preferStream を除く)
+    if (params.videoId && !params.localPath && !params.preferStream) {
       const video = library.videoDao.getByKey(params.videoId);
       if (video) {
         const fsmod = await import('node:fs');

@@ -27,7 +27,7 @@ import { LibraryToolbar } from './LibraryToolbar';
 import { LibraryGridView } from './LibraryGridView';
 import { LibraryTableView } from './LibraryTableView';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
-import { openVideo } from '@renderer/util/openPlayer';
+import { canPlayStreaming, openVideo, openVideoStreaming } from '@renderer/util/openPlayer';
 
 /** path が folder 自身か、その配下か */
 function isSameOrSubFolder(path: string, folder: string): boolean {
@@ -629,6 +629,12 @@ export function LibraryView(): JSX.Element {
           y={ctxMenu.y}
           onClose={() => setCtxMenu(null)}
         >
+          {mode !== 'commentOnly' && (
+            <MenuItem onClick={() => { handlePlay(ctxMenu.video); setCtxMenu(null); }}>▶ 再生</MenuItem>
+          )}
+          {mode !== 'commentOnly' && ctxVideoId && canPlayStreaming(ctxVideoId) && (
+            <MenuItem onClick={() => { openVideoStreaming(ctxVideoId); setCtxMenu(null); }}>☁ ストリーミング再生</MenuItem>
+          )}
           <MenuItem onClick={() => { void handleToggleFavorite(ctxMenu.video); setCtxMenu(null); }}>
             {ctxMenu.video.isFavorite ? '☆ お気に入りから外す' : '★ お気に入りに追加'}
           </MenuItem>
