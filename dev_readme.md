@@ -175,6 +175,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
   - 速度と残り時間は `TransferMeter` が、直近約8秒の受信量と、残りのセグメント数から求める (取得済みで受信しなかったセグメントは数えない)
   - `on('change', item)` / `on('changeAll', list)` を購読して `DOWNLOAD_PROGRESS_EVENT` で renderer へ通知
 - **`MyListAutoDownloader`** / **`SeriesAutoDownloader`** / **`FollowUserAutoDownloader`**: マイリスト・シリーズ・フォローユーザーの新着を取得 + enqueue
+- **`MylistRenewScheduler`**: 設定 `mylistRenew` に従い `MyListAutoDownloader.renewAll(false, { background: true })` を起動時・一定間隔で実行 (未再生の件数の更新だけ)。手動の一括更新が始まったら譲る
 - **`ScheduleManager`**: 曜日・時刻指定のスケジュール実行 (上記3つの自動DLを呼ぶ)。失敗したら実行済みにせず、間隔を空けて最大 5 回やり直す。保存できる内容かは `src/shared/utils/schedule.ts` の `validateSchedule` で、画面と IPC の両方で確かめる
 - **`ChannelWatcher`**: チャンネル新着監視 (トレイ通知)
 

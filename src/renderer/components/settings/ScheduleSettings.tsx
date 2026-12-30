@@ -3,8 +3,9 @@ import type { Schedule, MyList } from '@shared/types';
 import { ScheduleTargetType } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { normalizeSchedule, validateSchedule } from '@shared/utils/schedule';
+import { useConfig } from '@renderer/hooks/useConfig';
 import { useAppStore } from '@renderer/store/useAppStore';
-import { Btn, Card, CheckRow, Hint, Row, Select, SettingsPage, StatusText, TextInput } from './common';
+import { Btn, Card, CheckRow, Hint, NumberCommitInput, RadioGroup, Row, Section, Select, SettingsPage, StatusText, TextInput } from './common';
 
 interface FollowUserOption {
   id: string;
@@ -320,7 +321,49 @@ export function ScheduleSettings(): JSX.Element {
           </div>
         </Card>
       )}
+
+      <MylistRenewSection />
     </SettingsPage>
+  );
+}
+
+/** マイリストの自動更新 (ダウンロードはせず、未再生の件数だけを更新する) */
+function MylistRenewSection(): JSX.Element {
+  const [mode, setMode] = useConfig('mylistRenew.mode');
+  const [intervalMin, setIntervalMin] = useConfig('mylistRenew.intervalMin');
+  const [listDelaySec, setListDelaySec] = useConfig('mylistRenew.listDelaySec');
+
+  return (
+    <Section title="マイリストの自動更新">
+      <Hint className="mb-3">
+        登録しているすべてのマイリストを取得し直し、未再生の件数を更新します。ダウンロードはしません
+        (マイリストタブの「一括更新」と同じです)。
+      </Hint>
+      <Row label="更新するとき">
+        <RadioGroup
+          name="mylistRenewMode"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'off', label: '自動では更新しない' },
+            { value: 'startup', label: '起動時だけ' },
+            { value: 'interval', label: '起動時と、一定の間隔ごと' }
+          ]}
+        />
+      </Row>
+      {mode === 'interval' && (
+        <Row label="更新の間隔">
+          <NumberCommitInput min={15} max={1440} className="w-20" value={intervalMin} onCommit={setIntervalMin} />
+          <Hint>分 (15〜1440)</Hint>
+        </Row>
+      )}
+      {mode !== 'off' && (
+        <Row label="マイリストごとに空ける時間" hint="登録しているマイリストが多いときは、長めにするとニコニコへの負担を減らせます。">
+          <NumberCommitInput min={1} max={600} className="w-20" value={listDelaySec} onCommit={setListDelaySec} />
+          <Hint>秒 (1〜600)</Hint>
+        </Row>
+      )}
+    </Section>
   );
 }
 

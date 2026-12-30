@@ -15,6 +15,7 @@ import { FollowUserAutoDownloader } from '../downloader/FollowUserAutoDownloader
 import { ChannelWatcher } from '../downloader/ChannelWatcher';
 import { LiveFollowNotifier } from '../nicovideo/live/LiveFollowNotifier';
 import { LiveRecordScheduler } from '../nicovideo/live/LiveRecordScheduler';
+import { MylistRenewScheduler } from '../downloader/MylistRenewScheduler';
 import { ScheduleManager } from '../downloader/ScheduleManager';
 import type { OpenPlayerParams } from '../player/PlayerManager';
 import type { TrayManager } from '../tray/TrayManager';
@@ -118,6 +119,8 @@ export function registerIpcHandlers(
 
   const scheduler = new ScheduleManager(library, autoDl, seriesAutoDl, followUserAutoDl);
   scheduler.start();
+  const mylistRenewScheduler = new MylistRenewScheduler(autoDl);
+  mylistRenewScheduler.start();
   const channelWatcher = new ChannelWatcher(library, trayManager);
   channelWatcher.start();
   const liveFollowNotifier = new LiveFollowNotifier();
@@ -133,6 +136,7 @@ export function registerIpcHandlers(
     backupManager,
     dlManager,
     autoDl,
+    mylistRenewScheduler,
     liveFollowNotifier
   };
 

@@ -512,6 +512,16 @@ export interface NnddConfig {
   /** 生放送の録画予約 (開始時刻になったら自動で録画を始める。始めたものは削除される) */
   liveRecordReservations: LiveRecordReservation[];
 
+  /** マイリストの自動更新 (未再生の件数の更新だけ。ダウンロードはしない) */
+  mylistRenew: {
+    /** 'off': しない / 'startup': 起動時だけ / 'interval': 起動時と、一定の間隔ごと */
+    mode: 'off' | 'startup' | 'interval';
+    /** 更新の間隔 (分、15〜1440)。前回の更新が終わってから数える */
+    intervalMin: number;
+    /** 1つのマイリストを更新するごとに空ける時間 (秒、1〜600) */
+    listDelaySec: number;
+  };
+
   /** 登録チャンネルの新着動画監視 (定期ポーリングしOS通知) */
   channelWatch: {
     enabled: boolean;
@@ -715,6 +725,11 @@ export const DEFAULT_CONFIG: NnddConfig = {
     ncvLaunchDelaySec: 3
   },
   liveRecordReservations: [],
+  mylistRenew: {
+    mode: 'off',
+    intervalMin: 30,
+    listDelaySec: 1
+  },
   channelWatch: {
     enabled: false,
     intervalMin: 30

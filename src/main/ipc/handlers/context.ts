@@ -4,6 +4,7 @@ import type { TrayManager } from '../../tray/TrayManager';
 import type { BackupManager } from '../../githubSync/BackupManager';
 import type { DownloadManager } from '../../downloader/DownloadManager';
 import type { MyListAutoDownloader } from '../../downloader/MyListAutoDownloader';
+import type { MylistRenewScheduler } from '../../downloader/MylistRenewScheduler';
 import type { LiveFollowNotifier } from '../../nicovideo/live/LiveFollowNotifier';
 
 /**
@@ -21,6 +22,8 @@ export interface IpcHandlerContext {
   dlManager: DownloadManager;
   /** マイリスト差分DL */
   autoDl: MyListAutoDownloader;
+  /** マイリストの自動更新 (設定変更時に apply し直す) */
+  mylistRenewScheduler: MylistRenewScheduler;
   /** フォロー中放送者の放送開始通知 (設定変更時に apply し直す) */
   liveFollowNotifier: LiveFollowNotifier;
 }

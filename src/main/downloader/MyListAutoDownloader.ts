@@ -18,6 +18,11 @@ const log = createLogger('MyListAutoDL');
  *  - DownloadManager にエンキュー
  */
 export class MyListAutoDownloader {
+  /** 実行中の手動の一括更新・一括DLの数 */
+  private manualRuns = 0;
+  /** 実行中の自動更新。別のものに変わったら、そこで止まる */
+  private backgroundRun: symbol | null = null;
+
   constructor(
     private readonly library: LibraryManager,
     private readonly downloader: DownloadManager
@@ -61,19 +66,30 @@ export class MyListAutoDownloader {
   }
 
   /**
-   * 全マイリストを順次更新。
+   * 全マイリストを順次更新。途中でアカウントが切り替わったら、残りは更新しない (Cookie が別人のものになるため)
    * @param enqueue false なら DL キューには追加しない
+   * @param opts.background 自動更新か。手動の一括更新の実行中は何もせず、途中で手動の一括更新が始まったら譲る
+   * @param opts.delayMs 1つ更新するごとに空ける時間
    */
-  async renewAll(enqueue = true): Promise<
+  async renewAll(
+    enqueue = true,
+    { background = false, delayMs = 0 }: { background?: boolean; delayMs?: number } = {}
+  ): Promise<
     Record<string, { fetched: number; queued: number; error?: string }>
   > {
     const out: Record<
       string,
       { fetched: number; queued: number; error?: string }
     > = {};
+    if (background && this.manualRuns > 0) return out;
+    const run = background ? Symbol('backgroundRun') : null;
+    this.backgroundRun = run;
     const account = AccountManager.key;
     const mylists = this.library.myListDao.list(account).filter((m) => !m.isDir);
-    for (const ml of mylists) {
+    if (!background) this.manualRuns++;
+    for (const [i, ml] of mylists.entries()) {
+      if (i > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if ((background && this.backgroundRun !== run) || AccountManager.key !== account) break;
       try {
         const r = await this.renew(ml, enqueue, false, account);
         out[ml.myListUrl] = r;
@@ -86,6 +102,12 @@ export class MyListAutoDownloader {
         };
       }
     }
+    if (!background) this.manualRuns--;
     return out;
+  }
+
+  /** 実行中の自動更新を、今のマイリストまでで止める (手動の一括更新は止めない) */
+  cancelBackgroundRenew(): void {
+    this.backgroundRun = null;
   }
 }

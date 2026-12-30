@@ -46,7 +46,7 @@ function broadcast(channel: string, ...args: unknown[]): void {
 
 /** 設定 (CONFIG_*)。CONFIG_SET は一部キーの変更を各機能へ即時反映する */
 export function registerConfigHandlers(ctx: IpcHandlerContext): void {
-  const { library, liveFollowNotifier } = ctx;
+  const { library, liveFollowNotifier, mylistRenewScheduler } = ctx;
 
   ipcMain.handle(IpcChannel.CONFIG_GET_ALL, () => {
     return getConfigStore().store;
@@ -110,6 +110,9 @@ export function registerConfigHandlers(ctx: IpcHandlerContext): void {
     }
     if (key === 'live.followNotify' || key === 'live.followNotifyIntervalMin') {
       liveFollowNotifier.apply();
+    }
+    if (key.startsWith('mylistRenew.')) {
+      mylistRenewScheduler.apply();
     }
     if (key.startsWith('discordRpc.')) {
       void getDiscordRpcManager().onConfigChanged();
