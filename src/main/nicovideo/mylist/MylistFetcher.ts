@@ -2,6 +2,7 @@ import type { MyListItem, RssTypeValue } from '@shared/types';
 import { RssType } from '@shared/types';
 import { extractMylistLikeId } from '@shared/utils/parseMylistUrl';
 import { MyListClient } from './MyListClient';
+import { SeriesClient } from '../series/SeriesClient';
 import { ChannelClient } from '../channel/ChannelClient';
 
 /**
@@ -30,8 +31,12 @@ export async function fetchMylistLikeItems(
   }
 }
 
-/** 動画一覧を全ページ分取得する (サムネイルのキャッシュはしない)。SERIES は対象外 */
+/** 動画一覧を全ページ分取得する (サムネイルのキャッシュはしない)。SERIES にも対応 */
 export async function fetchAllMylistLikeItems(myListUrl: string, type: RssTypeValue): Promise<MyListItem[]> {
+  if (type === RssType.SERIES) {
+    const { items } = await SeriesClient.fetchAllVideos(myListUrl);
+    return items.map((it) => ({ ...it, pubDate: new Date(it.pubDate) }));
+  }
   // 1 ページあたりの件数は種別ごとに違う (チャンネルはサイト側固定) ため、件数ではなく空ページと total で終了を判定する
   const pageSize = 100;
   const maxPages = 500;

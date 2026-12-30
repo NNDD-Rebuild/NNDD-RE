@@ -102,7 +102,7 @@ export function ListSidebarRow({
   unplayed?: number;
   /** フォルダ内の階層の深さ (インデント用) */
   depth?: number;
-  /** フォルダ行のとき指定。展開状態と開閉コールバック */
+  /** フォルダ行のとき指定。展開状態と開閉コールバック (▶ のクリック) */
   folder?: { expanded: boolean; onToggle: () => void };
   /** ドラッグ&ドロップによるフォルダ移動 */
   drag?: {
@@ -125,9 +125,7 @@ export function ListSidebarRow({
       onDragOver={drag?.onDrop ? (e) => e.preventDefault() : undefined}
       onDrop={drag?.onDrop ? (e) => { e.preventDefault(); e.stopPropagation(); drag.onDrop?.(); } : undefined}
       onClick={() => {
-        if (isEditing) return;
-        if (folder) folder.onToggle();
-        else onSelect();
+        if (!isEditing) onSelect();
       }}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -136,7 +134,16 @@ export function ListSidebarRow({
       }}
     >
       {folder && (
-        <span className="shrink-0 w-3 text-nndd-subtext">{folder.expanded ? '▼' : '▶'}</span>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            folder.onToggle();
+          }}
+          className="shrink-0 w-4 text-nndd-subtext hover:text-nndd-accent"
+          title={folder.expanded ? 'フォルダを閉じる' : 'フォルダを開く'}
+        >
+          {folder.expanded ? '▼' : '▶'}
+        </button>
       )}
       <button
         onClick={(e) => {

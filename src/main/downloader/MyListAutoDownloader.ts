@@ -1,16 +1,12 @@
-import type { MyList, MyListItem } from '@shared/types';
-import { RssType } from '@shared/types';
+import type { MyList } from '@shared/types';
 import { LibraryManager } from '../db/LibraryManager';
 import { DownloadManager } from './DownloadManager';
 import { fetchAllMylistLikeItems } from '../nicovideo/mylist/MylistFetcher';
-import { SeriesClient } from '../nicovideo/series/SeriesClient';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
 import { createLogger } from '../util/Logger';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('MyListAutoDL');
-
-type VideoRef = Pick<MyListItem, 'videoId'>;
 
 /**
  * マイリスト自動ダウンロード。
@@ -40,7 +36,7 @@ export class MyListAutoDownloader {
     makeSubfolder = false,
     account: string = AccountManager.key
   ): Promise<{ fetched: number; queued: number }> {
-    const items = await this.fetchAllItems(myList);
+    const items = await fetchAllMylistLikeItems(myList.myListUrl, myList.type);
     let queued = 0;
 
     // ライブラリ内に既にある動画はスキップ
@@ -91,15 +87,5 @@ export class MyListAutoDownloader {
       }
     }
     return out;
-  }
-
-  /** 種別 (マイリスト / ユーザー投稿 / チャンネル / シリーズ) に応じて全ページ分の動画を取得する。 */
-  private async fetchAllItems(myList: MyList): Promise<VideoRef[]> {
-    if (myList.type === RssType.SERIES) {
-      const { items } = await SeriesClient.fetchAllVideos(myList.myListUrl);
-      return items;
-    }
-
-    return fetchAllMylistLikeItems(myList.myListUrl, myList.type);
   }
 }

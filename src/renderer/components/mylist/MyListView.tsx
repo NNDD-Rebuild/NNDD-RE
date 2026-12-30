@@ -48,6 +48,7 @@ import { PlaylistOrderButtons } from './PlaylistOrderButtons';
  * マイリストタブ。
  * 左ペイン: リモートマイリスト一覧 + ローカル完結の自作プレイリスト一覧 (2セクション)
  * 右ペイン: 選択中リストの動画一覧
+ *  - フォルダを選ぶと、中のすべてのマイリストの動画をまとめて表示
  *  - グリッド/リスト切替 (グローバル設定に準じる)
  *  - Shift+クリックで範囲選択、Ctrl+クリックで複数選択
  *  - プレイリスト選択時のみ ▲▼ 並び替え・削除ボタンを表示
@@ -64,6 +65,8 @@ export function MyListView(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   /** 表示中のリストの説明文 */
   const [description, setDescription] = useState<string | undefined>(undefined);
+  /** フォルダの中のマイリストの読み込み状況 */
+  const [folderLoad, setFolderLoad] = useState<{ done: number; total: number } | null>(null);
   const [renewingAll, setRenewingAll] = useState(false);
   const [autoDlResult, setAutoDlResult] = useState<string | null>(null);
   // ページネーション (マイリストのみ)
@@ -73,9 +76,9 @@ export function MyListView(): JSX.Element {
   // マイリストごとの並び順 (リストのURLをキーに設定へ保存)。取得順以外は全ページを取得して並べ替える
   const [mylistSortMap, setMylistSortMap] = useConfig('ui.mylistSort');
   // チャンネルの一覧には投稿日や再生数が含まれないため、並び替えは対象外
-  const sortable = selected?.kind === 'mylist' && selected.mylist.type !== RssType.CHANNEL;
+  const sortable = selected?.kind === 'folder' || (selected?.kind === 'mylist' && selected.mylist.type !== RssType.CHANNEL);
   const currentSort: MylistSort =
-    selected?.kind === 'mylist' && sortable
+    (selected?.kind === 'mylist' || selected?.kind === 'folder') && sortable
       ? (mylistSortMap[selected.mylist.myListUrl] ?? DEFAULT_MYLIST_SORT)
       : DEFAULT_MYLIST_SORT;
   const sortActive = sortable && (currentSort.key !== 'default' || currentSort.desc);
@@ -108,7 +111,7 @@ export function MyListView(): JSX.Element {
   } = useMylistSearch({ selected, items, totalItems, useAllItems: sortActive, onFetched: rememberItemIds });
   // 並び順を適用した一覧 (以降の表示・連続再生・一括DLはすべてこれを使う)
   const filteredItems = useMemo(
-    () => (selected?.kind === 'mylist' ? sortMylistItems(searchedItems, currentSort) : searchedItems),
+    () => (selected?.kind === 'mylist' || selected?.kind === 'folder' ? sortMylistItems(searchedItems, currentSort) : searchedItems),
     [searchedItems, selected, currentSort]
   );
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -118,6 +121,8 @@ export function MyListView(): JSX.Element {
   const [addKind, setAddKind] = useState<AddKind>('mylist');
   const [createName, setCreateName] = useState('');
   const [newPlaylistSync, setNewPlaylistSync] = useState(false);
+  // マイリスト・フォルダ行の右クリックメニューと、登録内容の編集ダイアログ
+  const [mylistCtx, setMylistCtx] = useState<{ x: number; y: number; ml: MyList } | null>(null);
   // プレイリスト行の右クリックメニュー
   const [playlistCtx, setPlaylistCtx] = useState<{ x: number; y: number; pl: Playlist } | null>(null);
 
@@ -229,7 +234,7 @@ export function MyListView(): JSX.Element {
   }, [sortActive, selected, loading, allItems, loadAllError, totalItems, items.length]);
 
   const handleSortChange = (next: MylistSort): void => {
-    if (selected?.kind !== 'mylist') return;
+    if (selected?.kind !== 'mylist' && selected?.kind !== 'folder') return;
     void setMylistSortMap({ ...mylistSortMap, [selected.mylist.myListUrl]: next });
   };
 
@@ -244,6 +249,8 @@ export function MyListView(): JSX.Element {
   useEffect(() => {
     if (accountRef.current === activeAccountId) return;
     accountRef.current = activeAccountId;
+    ++itemsSeqRef.current; // 読み込みの途中なら止める
+    setLoading(false);
     setSelected(null);
     setSelectedIds(new Set());
     account.resetAccountFetch();
@@ -301,6 +308,7 @@ export function MyListView(): JSX.Element {
     setError(null);
     setSelected({ kind: 'mylist', mylist: ml });
     if (page === 1) setDescription(undefined);
+    setFolderLoad(null);
     setSelectedIds(new Set());
     setLastClickedId(null);
     setCurrentPage(page);
@@ -344,6 +352,96 @@ export function MyListView(): JSX.Element {
     }
   };
 
+  /** フォルダの中 (下の階層も含む) のマイリスト。左の一覧と同じ順 */
+  const mylistsIn = (folderUrl: string): MyList[] =>
+    mylistsRef.current
+      .filter((m) => m.parentUrl === folderUrl)
+      .flatMap((m) => (m.isDir ? mylistsIn(m.myListUrl) : [m]));
+
+  const renewMylist = async (ml: MyList): Promise<MyListItem[]> => {
+    const list = await window.nndd.invoke<MyListItem[]>(IpcChannel.MYLIST_RENEW, { url: ml.myListUrl, type: ml.type });
+    return list.map((d) => ({ ...d, pubDate: new Date(d.pubDate) }));
+  };
+
+  /** フォルダを開く。中のマイリストを順に取得し、届いた分から並べる (同じ動画は1つにまとめる) */
+  const fetchFolder = async (folder: MyList): Promise<void> => {
+    const seq = ++itemsSeqRef.current;
+    const lists = mylistsIn(folder.myListUrl);
+    const failed: string[] = [];
+    let lastError = '';
+    const merged = new Map<string, VideoCardData>();
+    setLoading(lists.length > 0);
+    setError(null);
+    setSelected({ kind: 'folder', mylist: folder });
+    setDescription(undefined);
+    setItems([]);
+    setTotalItems(0);
+    setSelectedIds(new Set());
+    setLastClickedId(null);
+    setCurrentPage(1);
+    resetSearch();
+    setFolderLoad({ done: 0, total: lists.length });
+    for (const [i, ml] of lists.entries()) {
+      try {
+        const list = await renewMylist(ml);
+        if (seq !== itemsSeqRef.current) return;
+        for (const it of list) {
+          if (!merged.has(it.videoId)) merged.set(it.videoId, mylistItemToCard(it));
+        }
+      } catch (e) {
+        if (seq !== itemsSeqRef.current) return;
+        failed.push(ml.myListName);
+        lastError = toUserFriendlyErrorMessage(e);
+      }
+      setItems([...merged.values()]);
+      setTotalItems(merged.size);
+      setFolderLoad({ done: i + 1, total: lists.length });
+      if (merged.size > 0 || i === lists.length - 1) setLoading(false);
+      void checkDownloaded([...merged.keys()]);
+    }
+    if (failed.length > 0) setError(`${failed.length}件のマイリストを取得できませんでした (${failed.join('、')}): ${lastError}`);
+  };
+
+  /** 今開いているマイリスト・フォルダを取得し直す */
+  const refetchSelected = async (): Promise<void> => {
+    const cur = selectedRef.current;
+    if (cur?.kind === 'mylist') await fetchItems(cur.mylist);
+    else if (cur?.kind === 'folder') await fetchFolder(cur.mylist);
+  };
+
+  /** 右クリックメニューの「更新」。フォルダなら、中のすべてのマイリストを更新する */
+  const handleRenewOne = async (ml: MyList): Promise<void> => {
+    const cur = selectedRef.current;
+    const isOpen = (cur?.kind === 'mylist' || cur?.kind === 'folder') && cur.mylist.myListUrl === ml.myListUrl;
+    // 開いているフォルダは、取得し直すだけで中のマイリストも更新される
+    if (isOpen && ml.isDir) {
+      await fetchFolder(ml);
+      return;
+    }
+    const lists = ml.isDir ? mylistsIn(ml.myListUrl) : [ml];
+    if (lists.length === 0) {
+      showToast('フォルダの中にマイリストがありません');
+      return;
+    }
+    showToast(`「${ml.myListName}」を更新しています…`);
+    let count = 0;
+    let failed = 0;
+    let lastError = '';
+    for (const target of lists) {
+      try {
+        count += (await renewMylist(target)).length;
+      } catch (e) {
+        failed++;
+        lastError = toUserFriendlyErrorMessage(e);
+      }
+    }
+    if (failed === lists.length) showToast(`「${ml.myListName}」を更新できませんでした: ${lastError}`);
+    else if (failed > 0) showToast(`「${ml.myListName}」を更新しました (${failed}件のマイリストは取得できませんでした: ${lastError})`);
+    else showToast(`「${ml.myListName}」を更新しました (動画 ${count.toLocaleString()} 件)`);
+    const now = selectedRef.current;
+    if (now?.kind === 'mylist' && now.mylist.myListUrl === ml.myListUrl) await fetchItems(now.mylist);
+  };
+
   /**
    * プレイリストを開く。ニコニコと同期中なら、ローカルの中身を先に出してから裏で同期し、変わった分を反映する
    * (同期を待つと、通信が遅いときやオフラインのときに、いつまでも一覧が出ない)
@@ -354,6 +452,7 @@ export function MyListView(): JSX.Element {
     setError(null);
     setSelected({ kind: 'playlist', playlist: pl });
     setDescription(undefined);
+    setFolderLoad(null);
     setSelectedIds(new Set());
     setLastClickedId(null);
     resetSearch();
@@ -414,6 +513,7 @@ export function MyListView(): JSX.Element {
       };
       setSelected({ kind: 'mylist', mylist: tempMl });
       setDescription(result?.description);
+      setFolderLoad(null);
       setSelectedIds(new Set());
       setLastClickedId(null);
       // 前のリストの検索語・全件キャッシュが残ると、シリーズの一覧ではなく前のリストの絞り込み結果が表示されるため消す
@@ -468,7 +568,9 @@ export function MyListView(): JSX.Element {
 
   const afterMylistRemoved = (ml: MyList): void => {
     const cur = selectedRef.current;
-    if (cur?.kind === 'mylist' && cur.mylist.myListUrl === ml.myListUrl) {
+    if ((cur?.kind === 'mylist' || cur?.kind === 'folder') && cur.mylist.myListUrl === ml.myListUrl) {
+      ++itemsSeqRef.current; // 読み込みの途中なら止める
+      setLoading(false);
       setSelected(null);
       setItems([]);
     }
@@ -522,7 +624,7 @@ export function MyListView(): JSX.Element {
           ? `${total - errors}件のマイリストを更新 (${errors}件で取得失敗)`
           : `${total}件のマイリストを更新しました`
       );
-      if (selected?.kind === 'mylist' && seqAtStart === itemsSeqRef.current) await fetchItems(selected.mylist);
+      if (seqAtStart === itemsSeqRef.current) await refetchSelected();
       reloadMylists();
     } catch (e) {
       setAutoDlResult(toUserFriendlyErrorMessage(e));
@@ -604,8 +706,8 @@ export function MyListView(): JSX.Element {
   // 変更を待つ間に別のリストを開いていたら、選択を元のリストに戻さない
   const patchSelectedMylist = (ml: MyList, patch: Partial<MyList>): void =>
     setSelected((cur) =>
-      cur?.kind === 'mylist' && cur.mylist.myListUrl === ml.myListUrl
-        ? { kind: 'mylist', mylist: { ...cur.mylist, ...patch } }
+      (cur?.kind === 'mylist' || cur?.kind === 'folder') && cur.mylist.myListUrl === ml.myListUrl
+        ? { ...cur, mylist: { ...cur.mylist, ...patch } }
         : cur
     );
   const patchSelectedPlaylist = (pl: Playlist, patch: Partial<Playlist>): void =>
@@ -796,6 +898,7 @@ export function MyListView(): JSX.Element {
     setError(null);
     setSelected({ kind: 'watchLater' });
     setDescription(undefined);
+    setFolderLoad(null);
     setSelectedIds(new Set());
     setLastClickedId(null);
     resetSearch();
@@ -1051,11 +1154,18 @@ export function MyListView(): JSX.Element {
             onDragEnd: () => setDragUrl(null),
             onDrop: ml.isDir && dragUrl ? () => handleMove(dragUrl, ml.myListUrl) : undefined
           }}
-          isSelected={selected?.kind === 'mylist' && selected.mylist.myListUrl === ml.myListUrl}
+          isSelected={(selected?.kind === 'mylist' || selected?.kind === 'folder') && selected.mylist.myListUrl === ml.myListUrl}
           isEditing={editingUrl === ml.myListUrl}
           editingName={editingName}
           iconPickerOpen={iconPickerUrl === ml.myListUrl}
-          onSelect={() => fetchItems(ml)}
+          onSelect={() => {
+            if (!ml.isDir) {
+              void fetchItems(ml);
+              return;
+            }
+            setExpandedFolders((prev) => new Set(prev).add(ml.myListUrl));
+            void fetchFolder(ml);
+          }}
           onStartEdit={() => {
             setEditingUrl(ml.myListUrl);
             setEditingName(ml.myListName);
@@ -1067,6 +1177,7 @@ export function MyListView(): JSX.Element {
           onCloseIconPicker={() => setIconPickerUrl(null)}
           onIconChange={(icon) => handleIconChange(ml, icon)}
           onRemove={() => handleRemove(ml)}
+          onContextMenu={(e) => setMylistCtx({ x: e.clientX, y: e.clientY, ml })}
         />
       );
       return ml.isDir && expanded ? [row, ...renderMylistRows(ml.myListUrl, depth + 1)] : [row];
@@ -1077,6 +1188,12 @@ export function MyListView(): JSX.Element {
       ? `一括DL (全${totalItems}件)`
       : `一括DL (${filteredItems.length}件)`;
   const isPlaylistSelected = selected?.kind === 'playlist';
+  const folderLoading = !!folderLoad && folderLoad.done < folderLoad.total;
+  const folderStatus =
+    folderLoad &&
+    (folderLoading
+      ? `マイリストを読み込み中… (${folderLoad.done}/${folderLoad.total})`
+      : `${folderLoad.total}件のマイリストの動画をまとめて表示`);
 
   return (
     <div className="h-full flex">
@@ -1200,6 +1317,7 @@ export function MyListView(): JSX.Element {
             <MyListHeader
               selected={selected}
               description={description}
+              folderStatus={folderStatus ?? undefined}
               selectedCount={selectedIds.size}
               onClearSelection={() => setSelectedIds(new Set())}
               showAddCurrent={selected.kind === 'mylist' && !mylists.some((m) => m.myListUrl === selected.mylist.myListUrl)}
@@ -1208,7 +1326,7 @@ export function MyListView(): JSX.Element {
               bulkMenuOpen={bulkMenuOpen}
               setBulkMenuOpen={setBulkMenuOpen}
               bulkDling={bulkDling}
-              bulkDisabled={items.length === 0}
+              bulkDisabled={items.length === 0 || folderLoading}
               bulkLabel={bulkLabel}
               onBulkDownload={handleBulkDownload}
               displayMode={displayMode}
@@ -1268,7 +1386,9 @@ export function MyListView(): JSX.Element {
                       ? '動画がありません。動画の右クリックメニューから「プレイリストに追加」してください。'
                       : selected.kind === 'watchLater'
                         ? 'あとで見るに動画がありません。動画の右クリックメニューから「あとで見るに追加」できます。'
-                        : '動画なし'}
+                        : selected.kind === 'folder' && folderLoad?.total === 0
+                          ? 'フォルダの中にマイリストがありません。左の一覧で、マイリストをこのフォルダへドラッグすると入れられます。'
+                          : '動画なし'}
                 </div>
               ) : (
                 <VirtualizedItemList
@@ -1336,6 +1456,27 @@ export function MyListView(): JSX.Element {
           onRemoveLocal={() => void handleRemovePlaylistLocal(deletePlaylistTarget)}
           onDeleteServer={() => void handleRemovePlaylistWithServer(deletePlaylistTarget)}
         />
+      )}
+      {mylistCtx && (
+        <ContextMenuPopup x={mylistCtx.x} y={mylistCtx.y} onClose={() => setMylistCtx(null)}>
+          <MenuItem
+            onClick={() => {
+              setMylistCtx(null);
+              void handleRenewOne(mylistCtx.ml);
+            }}
+          >
+            🔄 更新
+          </MenuItem>
+          <MenuItem
+            onClick={() => {
+              setEditingUrl(mylistCtx.ml.myListUrl);
+              setEditingName(mylistCtx.ml.myListName);
+              setMylistCtx(null);
+            }}
+          >
+            ✏ 名前を変更
+          </MenuItem>
+        </ContextMenuPopup>
       )}
       {playlistCtx && (
         <ContextMenuPopup x={playlistCtx.x} y={playlistCtx.y} onClose={() => setPlaylistCtx(null)}>

@@ -108,6 +108,7 @@ export const IpcChannel = {
   MYLIST_GET: 'nndd:mylist:get',
   MYLIST_ADD: 'nndd:mylist:add',
   MYLIST_REMOVE: 'nndd:mylist:remove',
+  /** 動画一覧を全ページ取得し直し、中の動画の記録 (未再生の件数の元) を更新 ({url, type}) → MyListItem[] */
   MYLIST_RENEW: 'nndd:mylist:renew',
   /** ログイン済みアカウントのマイリスト一覧を取得 */
   MYLIST_FETCH_ACCOUNT: 'nndd:mylist:fetchAccount',

@@ -4,7 +4,7 @@ import { selectedName, type Selected } from './mylistUtils';
 
 /** リストが変わったら変わるキー (説明文の開閉を、次のリストへ持ち越さないため) */
 function selectedKey(selected: Selected): string {
-  return selected.kind === 'mylist' ? selected.mylist.myListUrl : selected.kind;
+  return selected.kind === 'mylist' || selected.kind === 'folder' ? selected.mylist.myListUrl : selected.kind;
 }
 
 /** リストの説明文。長いときは2行に縮め、クリックで全文を出す */
@@ -32,6 +32,7 @@ function ListDescription({ text }: { text: string }): JSX.Element {
 export function MyListHeader({
   selected,
   description,
+  folderStatus,
   selectedCount,
   onClearSelection,
   showAddCurrent,
@@ -50,6 +51,8 @@ export function MyListHeader({
   selected: Selected;
   /** マイリスト・シリーズの説明文 */
   description?: string;
+  /** フォルダを開いたときの、中のマイリストの読み込みの状況 */
+  folderStatus?: string;
   selectedCount: number;
   onClearSelection: () => void;
   showAddCurrent: boolean;
@@ -83,6 +86,7 @@ export function MyListHeader({
             {selected.mylist.myListUrl}
           </div>
         )}
+        {folderStatus && <div className="text-xs text-nndd-subtext">{folderStatus}</div>}
         {description?.trim() && <ListDescription key={selectedKey(selected)} text={description.trim()} />}
       </div>
       {selectedCount > 0 && (

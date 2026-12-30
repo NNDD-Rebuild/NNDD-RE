@@ -5,9 +5,11 @@ import type { VideoCardData } from '../common/VideoCard';
 import { compareText } from '../../util/compareText';
 import { lengthToSec } from '../../util/videoLength';
 
-/** 右ペインに表示中のリスト (リモートマイリスト / ローカルプレイリスト / サーバー側のあとで見る) */
+/** 右ペインに表示中のリスト (リモートマイリスト / そのフォルダ / ローカルプレイリスト / サーバー側のあとで見る) */
 export type Selected =
   | { kind: 'mylist'; mylist: MyList }
+  /** フォルダの中 (下の階層も含む) の、すべてのマイリストの動画 */
+  | { kind: 'folder'; mylist: MyList }
   | { kind: 'playlist'; playlist: Playlist }
   | { kind: 'watchLater' };
 
@@ -18,6 +20,7 @@ export const WATCH_LATER_NAME = 'あとで見る';
 export function selectedName(selected: Selected): string {
   switch (selected.kind) {
     case 'mylist':
+    case 'folder':
       return selected.mylist.myListName;
     case 'playlist':
       return selected.playlist.name;
