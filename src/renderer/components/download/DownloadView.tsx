@@ -4,7 +4,13 @@ import { DownloadStatusType, IpcChannel, RssType } from '@shared/types';
 import { extractLiveIdFromInput } from '@shared/utils/liveId';
 import { extractVideoIdFromInput } from '@shared/utils/videoId';
 import { useAppStore } from '@renderer/store/useAppStore';
-import { enqueueLiveDownload, enqueueMany } from '@renderer/util/enqueueDownload';
+import type { EnqueueResponse } from '@shared/types/download';
+import {
+  ALREADY_QUEUED_MESSAGE,
+  describeEnqueueMany,
+  enqueueLiveDownload,
+  enqueueMany
+} from '@renderer/util/enqueueDownload';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useFreeSpace } from '@renderer/hooks/useFreeSpace';
 import { isPlainKey } from '@renderer/util/keyboard';
@@ -72,8 +78,8 @@ export function DownloadView(): JSX.Element {
     };
   }, []);
 
-  /** URL・ID 1件分の追加。マイリスト・シリーズ・投稿者のURLなら、その中の動画をすべて追加する */
-  const addOne = async (id: string): Promise<'added' | 'declined'> => {
+  /** URL・ID 1件分の追加。結果の件数は counts に足す。マイリスト・シリーズ・投稿者のURLなら、その中の動画をすべて追加する */
+  const addOne = async (id: string, counts: { added: number; already: number }): Promise<'added' | 'declined'> => {
     let videoIds: string[];
     let subDir: string | undefined;
     const mylistMatch = id.match(/nicovideo\.jp(?:\/user\/\d+)?\/mylist\/(\d+)/);
@@ -99,11 +105,21 @@ export function DownloadView(): JSX.Element {
     } else {
       // 生放送 (lv12345 / 生放送のURL) はタイムシフトのダウンロード
       const liveId = extractLiveIdFromInput(id);
-      if (liveId) return (await enqueueLiveDownload(liveId, liveId)) === null ? 'declined' : 'added';
-      await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId: id });
+      if (liveId) {
+        const message = await enqueueLiveDownload(liveId, liveId);
+        if (message === null) return 'declined';
+        if (message === ALREADY_QUEUED_MESSAGE) counts.already++;
+        else counts.added++;
+        return 'added';
+      }
+      const res = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId: id });
+      if (res.alreadyQueued) counts.already++;
+      else counts.added++;
       return 'added';
     }
     const r = await enqueueMany(videoIds, subDir);
+    counts.added += r.added;
+    counts.already += r.already;
     if (r.failed > 0) throw new Error(`${videoIds.length}件中${r.failed}件を追加できませんでした (${r.error})`);
     return 'added';
   };
@@ -114,9 +130,10 @@ export function DownloadView(): JSX.Element {
     setMylistError(null);
     const errors: string[] = [];
     let declined = false;
+    const counts = { added: 0, already: 0 };
     for (const line of lines) {
       try {
-        if ((await addOne(line)) === 'declined') declined = true;
+        if ((await addOne(line, counts)) === 'declined') declined = true;
       } catch (e) {
         const message = toUserFriendlyErrorMessage(e);
         errors.push(lines.length > 1 ? `${line}: ${message}` : message);
@@ -125,6 +142,10 @@ export function DownloadView(): JSX.Element {
     }
     setMylistAdding(false);
     if (errors.length > 0) setMylistError(errors.join(' / '));
+    // 追加できた分は一覧に出るので、登録済みで増えなかったものがあるときだけ知らせる
+    if (counts.already > 0) {
+      showToast(counts.added === 0 && counts.already === 1 ? ALREADY_QUEUED_MESSAGE : describeEnqueueMany(counts));
+    }
     return errors.length === 0 && !declined;
   };
 

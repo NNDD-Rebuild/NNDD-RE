@@ -1,5 +1,8 @@
-import type { DownloadKind, DownloadQueueItem } from '@shared/types/download';
+import type { DownloadKind, EnqueueResponse } from '@shared/types/download';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+
+/** 同じ内容が登録済みだったときの通知 */
+export const ALREADY_QUEUED_MESSAGE = 'すでにDLリストにあります';
 
 /**
  * 動画カードの DL ボタンからダウンロードをキューに積む。
@@ -12,7 +15,14 @@ export async function enqueueDownload(videoId: string, isDownloaded: boolean, ki
   const videoOnly = kind === 'video';
   const commentOnly = kind === 'comment' || commentDiff || (!kind && isDownloaded);
   try {
-    await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId, commentOnly, commentDiff, audioOnly, videoOnly });
+    const r = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, {
+      videoId,
+      commentOnly,
+      commentDiff,
+      audioOnly,
+      videoOnly
+    });
+    if (r.alreadyQueued) return ALREADY_QUEUED_MESSAGE;
   } catch (e) {
     return `DLリストに追加できませんでした: ${toUserFriendlyErrorMessage(e)}`;
   }
@@ -25,6 +35,8 @@ export async function enqueueDownload(videoId: string, isDownloaded: boolean, ki
 
 export interface EnqueueManyResult {
   added: number;
+  /** すでに登録済みで、追加しなかった件数 */
+  already: number;
   failed: number;
   /** 最初の失敗の理由。失敗が無ければ null */
   error: string | null;
@@ -32,17 +44,31 @@ export interface EnqueueManyResult {
 
 /** 複数の動画をまとめてキューに積む。途中で追加できない動画があっても、残りの追加を続ける */
 export async function enqueueMany(videoIds: string[], subDir?: string): Promise<EnqueueManyResult> {
-  const result: EnqueueManyResult = { added: 0, failed: 0, error: null };
+  const result: EnqueueManyResult = { added: 0, already: 0, failed: 0, error: null };
   for (const videoId of videoIds) {
     try {
-      await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId, subDir });
-      result.added++;
+      const r = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId, subDir });
+      if (r.alreadyQueued) result.already++;
+      else result.added++;
     } catch (e) {
       result.failed++;
       result.error ??= toUserFriendlyErrorMessage(e);
     }
   }
   return result;
+}
+
+/**
+ * まとめて追加した結果の通知文。例: 「12件をDLリストに追加しました (3件はすでにDLリストにあります)」
+ * @param notes 括弧の中に続けて書く、ほかの補足
+ */
+export function describeEnqueueMany(r: Pick<EnqueueManyResult, 'added' | 'already'>, notes: string[] = []): string {
+  if (r.added === 0 && r.already > 0) {
+    const rest = notes.length > 0 ? ` (${notes.join('、')})` : '';
+    return `${r.already}件はすでにDLリストにあります${rest}`;
+  }
+  const all = [...(r.already > 0 ? [`${r.already}件はすでにDLリストにあります`] : []), ...notes];
+  return `${r.added}件をDLリストに追加しました${all.length > 0 ? ` (${all.join('、')})` : ''}`;
 }
 
 /**
@@ -62,12 +88,12 @@ export async function enqueueLiveDownload(
       'よろしいですか？'
   );
   if (!ok) return null;
-  await window.nndd.invoke(window.nndd.channels.DOWNLOAD_ENQUEUE, {
+  const r = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, {
     videoId: programId,
     activateTimeshift: true,
     thumbnailUrl: thumbnailUrl || undefined
   });
-  return 'DLリストに追加しました';
+  return r.alreadyQueued ? ALREADY_QUEUED_MESSAGE : 'DLリストに追加しました';
 }
 
 /**
@@ -79,7 +105,7 @@ export async function enqueueLiveDownload(
 export async function enqueueLiveRecord(programId: string, thumbnailUrl?: string): Promise<string | null> {
   const choice = await window.nndd.invoke<'fromStart' | 'now' | 'cancel'>(window.nndd.channels.LIVE_RECORD_ASK, programId);
   if (choice === 'cancel') return null;
-  const item = await window.nndd.invoke<DownloadQueueItem>(window.nndd.channels.DOWNLOAD_ENQUEUE, {
+  const item = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, {
     videoId: programId,
     record: true,
     fromStart: choice === 'fromStart',
@@ -89,6 +115,7 @@ export async function enqueueLiveRecord(programId: string, thumbnailUrl?: string
   if (choice === 'fromStart' && !item.recordFromStart) {
     throw new Error('すでに録画中のため、最初からの録画を始められません。DLリストで今の録画を停止してから、もう一度お試しください');
   }
+  if (item.alreadyQueued) return 'すでに録画中です (DLリストで停止できます)';
   return choice === 'fromStart'
     ? '放送開始からの録画を開始しました (DLリストで停止できます)'
     : '録画を開始しました (DLリストで停止できます)';

@@ -39,7 +39,7 @@ import { MyListFilterBar } from './MyListFilterBar';
 import { MyListPagination } from './MyListPagination';
 import { MyListItemCell } from './MyListItemCell';
 import type { DownloadKind } from '@shared/types/download';
-import { enqueueDownload, enqueueMany } from '../../util/enqueueDownload';
+import { describeEnqueueMany, enqueueDownload, enqueueMany } from '../../util/enqueueDownload';
 import { openVideo, showFailure } from '@renderer/util/openPlayer';
 
 /**
@@ -948,11 +948,11 @@ export function MyListView(): JSX.Element {
         return;
       }
       const r = await enqueueMany(targets.map((it) => it.videoId), subDir);
-      const skippedNote = skipped > 0 ? `(DL済み${skipped}件はスキップ)` : '';
+      const message = describeEnqueueMany(r, skipped > 0 ? [`DL済み${skipped}件はスキップ`] : []);
       if (r.failed > 0) {
-        showToast(`${r.added}件をDLリストに追加しました${skippedNote}。${r.failed}件は追加できませんでした: ${r.error}`, 6000);
+        showToast(`${message}。${r.failed}件は追加できませんでした: ${r.error}`, 6000);
       } else {
-        showToast(`${r.added}件をDLリストに追加しました${skippedNote}`);
+        showToast(message);
       }
     } finally {
       setBulkDling(false);

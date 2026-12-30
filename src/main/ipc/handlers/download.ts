@@ -2,6 +2,7 @@ import { ipcMain, webContents } from 'electron';
 import { normalizeSchedule, validateSchedule } from '@shared/utils/schedule';
 import { IpcChannel, DownloadStatusType, ScheduleTargetType } from '@shared/types';
 import type { Schedule } from '@shared/types';
+import type { EnqueueResponse } from '@shared/types/download';
 import type { EnqueueOptions } from '../../downloader/DownloadManager';
 import { getConfigStore } from '../../config/ConfigStore';
 import { AccountManager } from '../../nicovideo/auth/AccountManager';
@@ -64,9 +65,12 @@ export function registerDownloadHandlers(ctx: IpcHandlerContext): void {
   });
 
   ipcMain.handle(IpcChannel.DOWNLOAD_LIST, () => dlManager.list());
-  ipcMain.handle(IpcChannel.DOWNLOAD_ENQUEUE, (_e, opts: EnqueueOptions) =>
-    dlManager.enqueue({ ...opts, source: 'manual' })
-  );
+  ipcMain.handle(IpcChannel.DOWNLOAD_ENQUEUE, (_e, opts: EnqueueOptions): EnqueueResponse => {
+    // 同じ内容が登録済みなら、新しい項目ではなく既にある項目が返る
+    const before = new Set(dlManager.list().map((it) => it.id));
+    const item = dlManager.enqueue({ ...opts, source: 'manual' });
+    return { ...item, alreadyQueued: before.has(item.id) };
+  });
   ipcMain.handle(IpcChannel.DOWNLOAD_CANCEL, (_e, id: string) =>
     dlManager.cancel(id)
   );

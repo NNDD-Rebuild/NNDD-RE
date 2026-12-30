@@ -87,6 +87,12 @@ export interface DownloadQueueItem {
   errorMessage: string | null;
 }
 
+/** DOWNLOAD_ENQUEUE の戻り値 */
+export interface EnqueueResponse extends DownloadQueueItem {
+  /** 同じ内容が DL リストに登録済みで、新しく追加しなかった */
+  alreadyQueued: boolean;
+}
+
 /**
  * スケジュールの対象種別
  */
