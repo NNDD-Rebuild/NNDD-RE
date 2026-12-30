@@ -30,6 +30,7 @@ import { AccountManager } from '../nicovideo/auth/AccountManager';
 import { CookieStore } from '../nicovideo/auth/CookieStore';
 import { accountCookiePath } from '../nicovideo/auth/accountPaths';
 import { NicoContext } from '../nicovideo/NicoContext';
+import { findThumbImage } from '../library/thumbImage';
 import { NicoAuthCookieName } from '@shared/constants';
 
 const log = createLogger('HTTPServer');
@@ -613,21 +614,14 @@ export class NnddHttpServer {
       res.status(404).end();
       return;
     }
-    const base = v.uri.replace(/\.[^.]+$/, '');
-    const candidates = [
-      base + VideoFileSuffix.THUMB_IMAGE,
-      base + VideoFileSuffix.THUMB_IMAGE_LEGACY
-    ];
-    for (const p of candidates) {
-      if (fs.existsSync(p)) {
-        const ct = p.endsWith('.png') ? 'image/png' : 'image/jpeg';
-        res.setHeader('Content-Type', ct);
-        res.setHeader('Cache-Control', 'public, max-age=86400');
-        this.pipeFile(res, p);
-        return;
-      }
+    const p = findThumbImage(v.uri.replace(/\.[^.]+$/, ''));
+    if (!p) {
+      res.status(404).end();
+      return;
     }
-    res.status(404).end();
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    this.pipeFile(res, p);
   }
 
   private handleComments(req: Request, res: Response): void {

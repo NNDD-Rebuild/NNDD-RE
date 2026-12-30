@@ -52,15 +52,31 @@ export function isSameOrSubFolder(path: string, folder: string): boolean {
   return path === folder || path.startsWith(folder + sep);
 }
 
-export function thumbPrimaryUrl(v: NNDDREVideo): string {
+/** 差し替えた画像はパスが変わらないことがあるので、URL に番号を付けて読み直させる */
+const thumbRevisions = new Map<string, number>();
+
+/** 動画のサムネイルを差し替えたあとに呼ぶ */
+export function bumpThumbRevision(uri: string): void {
+  thumbRevisions.set(uri, (thumbRevisions.get(uri) ?? 0) + 1);
+}
+
+/** サムネイルの候補。`.jpg` は「動画を編集」で差し替えた画像で、使っているときは thumbUrl に入っている */
+function thumbUrls(v: NNDDREVideo): string[] {
   const base = v.uri.replace(/\.[^.]+$/, '');
-  return buildLocalUrl(base + '[ThumbImg].jpeg');
+  const paths = [`${base}[ThumbImg].jpeg`, `${base}.jpg`];
+  if (v.thumbUrl === paths[1]) paths.reverse();
+  const rev = thumbRevisions.get(v.uri);
+  return paths.map((p) => buildLocalUrl(p) + (rev ? `&rev=${rev}` : ''));
+}
+
+export function thumbPrimaryUrl(v: NNDDREVideo): string {
+  return thumbUrls(v)[0];
 }
 
 /** サムネイルを読み込めなかったとき、別の形式の画像を1回だけ試し、それも無ければ枠を残して隠す (行の高さを揃えるため) */
 export function handleThumbError(e: React.SyntheticEvent<HTMLImageElement>, v: NNDDREVideo): void {
   const img = e.currentTarget;
-  const fallback = buildLocalUrl(v.uri.replace(/\.[^.]+$/, '') + '.jpg');
+  const fallback = thumbUrls(v)[1];
   // img.src はブラウザが書き方を直した URL を返し、指定した文字列と一致しないことがある。比べ方を誤ると読み込みを繰り返し続ける
   if (img.getAttribute('src') !== fallback) img.src = fallback;
   else img.style.visibility = 'hidden';

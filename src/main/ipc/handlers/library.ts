@@ -10,7 +10,8 @@ import type {
   LibraryScanOptions,
   LibraryScanProgress,
   LibraryScanResult,
-  Mp4RepairResult
+  Mp4RepairResult,
+  VideoEditRequest
 } from '@shared/types';
 import { getConfigStore } from '../../config/ConfigStore';
 import { MyListClient, NicoContext, NicoHistoryClient } from '../../nicovideo';
@@ -32,6 +33,7 @@ import {
 } from '../../nicovideo/mylist/PlaylistServerSync';
 import { LibraryScanner } from '../../library/LibraryScanner';
 import { buildPlaylistM3u, readPlaylistM3u, toM3uFileName, toPlaylistVideo } from '../../library/PlaylistM3u';
+import { editVideo } from '../../library/VideoEditor';
 import { NICOWARI_MARK, readNicowariSwf } from '../../library/NicowariSwf';
 import { repairLibraryMp4 } from '../../library/Mp4Repair';
 import { createLogger } from '../../util/Logger';
@@ -40,6 +42,7 @@ import { ImageCache } from '../../util/ImageCache';
 import { isInsideDir, isSameOrInsideDir } from '../../util/pathInside';
 import type { IpcHandlerContext } from './context';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { extractVideoIdFromPath } from '@shared/utils/videoId';
 
 const log = createLogger('IPC');
 
@@ -138,6 +141,17 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       await new Promise((resolve) => setImmediate(resolve));
     }
     return result;
+  });
+
+  ipcMain.handle(IpcChannel.LIBRARY_VIDEO_EDIT, async (_e, req: VideoEditRequest) => {
+    const uri = library.videoDao.getById(req.id)?.uri;
+    const videoId = uri ? extractVideoIdFromPath(uri) : null;
+    // 取得中のファイルは、始めたときの名前で保存される
+    if (videoId && ctx.dlManager.isRunning(videoId)) {
+      throw new Error('この動画はダウンロード中です。終わってから、もう一度試してください');
+    }
+    await editVideo(library, req);
+    return true;
   });
 
   // スキャンは同時に1本だけ。実行中に呼ばれたら実行中のものの結果を返す

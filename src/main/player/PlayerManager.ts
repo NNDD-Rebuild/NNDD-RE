@@ -13,6 +13,7 @@ import { forwardRendererConsole } from '../util/RendererConsole';
 import { setupHlsSessionInterceptor } from './HlsSessionInterceptor';
 import { registerProtocolHandlerForSession } from './LocalVideoProtocol';
 import { findNicowariFiles, NICOWARI_MARK } from '../library/NicowariSwf';
+import { findThumbImage } from '../library/thumbImage';
 import { getDiscordRpcManager } from '../discord/DiscordRpcManager';
 
 const log = createLogger('PlayerManager');
@@ -295,9 +296,7 @@ export class PlayerManager {
     const ownerCommentXml =
       pick(VideoFileSuffix.OWNER_COMMENT_XML) ??
       pick(VideoFileSuffix.OWNER_COMMENT_XML_LEGACY);
-    const thumbImage =
-      pick(VideoFileSuffix.THUMB_IMAGE) ??
-      pick(VideoFileSuffix.THUMB_IMAGE_LEGACY);
+    const thumbImage = findThumbImage(path.join(dir, base)) ?? undefined;
     let nicowari: string[] = [];
     try {
       const entries = fs.readdirSync(dir).filter((name) => name.includes(NICOWARI_MARK));

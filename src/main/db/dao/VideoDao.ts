@@ -204,6 +204,16 @@ export class VideoDao {
       .run(newUri, thumbUrl, this.ensureFileDir(newUri.replace(/[\\/][^\\/]+$/, '')), id);
   }
 
+  /** 動画ファイルの名前や場所が変わったときに、一覧の名前とサムネイルのパスも合わせて更新する */
+  updateLocation(id: number, newUri: string, thumbUrl: string): void {
+    this.db.transaction(() => {
+      this.relocateVideo(id, newUri, thumbUrl);
+      this.db
+        .prepare('UPDATE NNDDREVideo SET key = ?, videoName = ? WHERE id = ?')
+        .run(this.extractKey(newUri), newUri.replace(/^.*[\\/]/, ''), id);
+    });
+  }
+
   /**
    * フォルダの移動・名前変更に合わせて、配下の動画の uri / thumbUrl の先頭部分を付け替える。
    * @returns 付け替えた動画の数

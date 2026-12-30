@@ -394,6 +394,8 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 - **`Logger`**: ログファイル出力 (`userData/log/nndd.log`)。ファイルには生のまま書く (マスクしない)。起動ごとに `[INFO][Session] ===== session start =====` の目印行を `markSessionStart()` で書く (single instance lock 取得後。ログクリア時にも書き直す)
 - **開発者へのログ送信** (設定 > ログ > 「開発者に送信」): `LogExtract.ts` (起動単位・日時での切り出し、electron 非依存) → `LogMask.ts` (送信時だけ Cookie・トークン・ユーザーID・メールなどを `***` に、ファイル/フォルダのパス (Windows・UNC・主要な POSIX ルート) を拡張子だけ残して `<path>` に) → `maskOptional` (UI のチェックで選ぶ追加マスク: 動画ID・タイトル・サムネ / チャンネルID・名前 / マイリスト・シリーズ・予約の名前。ログの定型書式のみ対象。会員種別 `premium=` はデバッグに必須なのでマスクしない。マスクは**エントリ単位**に掛ける: 「エントリ末尾まで伏せる」規則があるため) → `LogExport.ts` (プレビューを main が保持し、`LOG_EXPORT_SEND` は previewId だけ受けて gzip 送信)。送信先 `LOG_UPLOAD_URL` は `LogExport.ts` の定数で、受け口は別リポジトリ `NNDD-RE_cfworker` (Cloudflare Workers + R2)。URL が空だと送信はエラーになる。IPC は `LOG_EXPORT_PREVIEW` / `LOG_EXPORT_SEND` / `LOG_EXPORT_HISTORY` / `LOG_EXPORT_DELETE`。送信すると Worker が削除トークンを返し、`LogExportHistory.ts` が `userData/log-uploads.json` (ConfigStore には入れない: GitHub 同期で流れるため) に保存する。renderer にはトークンを渡さず、削除は id だけを受けて main がトークンを引く。30日超の履歴は読み込み時に間引く。`LOG_EXPORT_SYNC` (`syncLogExportHistory`) が `POST /upload/check` に履歴のトークンを送り、web 側で消された分・期限切れの分を履歴から外す (通信できないときは何もしない)
 - **`LibraryScanner`**: ライブラリディレクトリをスキャン・DB 同期。`folder` を渡すと、そのフォルダの中だけを調べ、DB から外す行もその中に限る
+- **`VideoEditor`** (`src/main/library/`): 「動画を編集」の本体 (改名・動画ファイルの差し替え・サムネイルの差し替え)。先に全部を確かめてからファイルを変え、改名は途中で失敗したら元に戻す。取得中の動画は `LIBRARY_VIDEO_EDIT` で断る
+- **サムネイルの優先順** (`src/main/library/thumbImage.ts`): `タイトル - [sm…].jpg` (差し替えた画像) → `[ThumbImg].jpeg` (取得した画像)。取り直しで上書きされるのは後者だけなので、差し替えが残る。画面側は `libraryUtils.ts` の `thumbUrls` が `thumbUrl` を見て決める
 - **`DiscordRpcManager`** (`src/main/discord/`): Discord Rich Presence。再生中の情報をウィンドウごとに持ち、最後に更新されたものを表示する
 - **`WebhookNotifier`** (`src/main/notification/`): Webhook 通知
 - **`HonkeImporter`** (`src/main/import/`): 本家 NNDD のデータ取り込み
@@ -435,6 +437,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 | `LIBRARY_LIST` | 全動画一覧 |
 | `LIBRARY_GET` | 個別動画取得 |
 | `LIBRARY_DELETE` / `LIBRARY_DELETE_MANY` | 削除 / 複数の削除 |
+| `LIBRARY_VIDEO_EDIT` | ファイル名・動画ファイル・サムネイルの変更 |
 | `LIBRARY_SCAN` | スキャン (`folder` でフォルダを限定) |
 | `LIBRARY_CHECK_BATCH` | DL済み一括確認 (VideoCardの緑ボタン表示に使用) |
 

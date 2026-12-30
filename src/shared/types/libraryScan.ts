@@ -45,6 +45,17 @@ export interface LibraryDeleteResult {
   notFound: number;
 }
 
+/** 動画の編集 (LIBRARY_VIDEO_EDIT)。省略した項目は変えない */
+export interface VideoEditRequest {
+  id: number;
+  /** ファイル名のうち、「 - [動画ID].拡張子」を除いた部分 */
+  title?: string;
+  /** 差し替える動画ファイルのパス */
+  videoPath?: string;
+  /** サムネイルにする画像のパス */
+  thumbPath?: string;
+}
+
 /** ライブラリ内 mp4 の本家 NNDD 互換修復 (LIBRARY_REPAIR_MP4) の結果 */
 export interface Mp4RepairResult {
   dryRun: boolean;

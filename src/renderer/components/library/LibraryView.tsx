@@ -17,6 +17,7 @@ import { useNgTags } from '@renderer/hooks/library/useNgTags';
 import { useFreeSpace } from '@renderer/hooks/useFreeSpace';
 import {
   LAN_FOLDER,
+  bumpThumbRevision,
   dirOf,
   extractVideoId,
   isAudioOnlyVideo,
@@ -33,6 +34,7 @@ import { LanLibraryPane } from './LanLibraryPane';
 import { LibraryToolbar } from './LibraryToolbar';
 import { LibraryGridView } from './LibraryGridView';
 import { LibraryTableView } from './LibraryTableView';
+import { VideoEditDialog } from './VideoEditDialog';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { canPlayStreaming, openVideo, openVideoStreaming } from '@renderer/util/openPlayer';
 
@@ -85,6 +87,7 @@ function LibraryPane(): JSX.Element {
   const showToast = useAppStore((s) => s.showToast);
   const ctxVideoId = ctxMenu ? extractVideoId(ctxMenu.video.videoName) : null;
   const [folderCtxMenu, setFolderCtxMenu] = useState<{ x: number; y: number; path: string } | null>(null);
+  const [editing, setEditing] = useState<NNDDREVideo | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [includeSubfolders, setIncludeSubfolders] = useConfig('ui.libraryIncludeSubfolders');
 
@@ -414,7 +417,7 @@ function LibraryPane(): JSX.Element {
 
   useSelectionKeys(
     activeTab === 'library' && !(selectedFolder === LAN_FOLDER && mode === 'folder') &&
-      ctxMenu === null && folderCtxMenu === null && tagCtxMenu === null,
+      editing === null && ctxMenu === null && folderCtxMenu === null && tagCtxMenu === null,
     {
       selectAll: () => setSelectedVideoIds(new Set(sorted.map((v) => v.id))),
       clear: () => setSelectedVideoIds(new Set()),
@@ -777,6 +780,7 @@ function LibraryPane(): JSX.Element {
             </MenuItem>
           )}
           {renewMenuItems(ctxTargets, ctxTargets.length > 1, () => setCtxMenu(null))}
+          <MenuItem onClick={() => { setEditing(ctxMenu.video); setCtxMenu(null); }}>✎ 動画を編集</MenuItem>
           <MenuItem onClick={() => { void handleDeleteMany(ctxTargets); setCtxMenu(null); }}>
             🗑 削除{ctxTargets.length > 1 ? ` (${ctxTargets.length}件)` : ''}
           </MenuItem>
@@ -792,6 +796,19 @@ function LibraryPane(): JSX.Element {
           </MenuItem>
           {renewMenuItems(videos.filter((v) => isInFolder(v, folderCtxMenu.path)), true, () => setFolderCtxMenu(null))}
         </ContextMenuPopup>
+      )}
+      {editing && (
+        <VideoEditDialog
+          video={editing}
+          onCancel={() => setEditing(null)}
+          onSaved={(complete) => {
+            bumpThumbRevision(editing.uri);
+            reload();
+            if (!complete) return;
+            setEditing(null);
+            showToast('動画の情報を変更しました');
+          }}
+        />
       )}
     </div>
   );

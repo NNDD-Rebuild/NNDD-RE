@@ -5,6 +5,7 @@ import { buildLocalUrl } from '@shared/constants';
 import { extractBracketedVideoId } from '@shared/utils/videoId';
 import { isCommentOnlyUri } from '@shared/utils/commentOnly';
 import type { LibraryManager } from '../db/LibraryManager';
+import { thumbImageCandidates } from './thumbImage';
 import { parseM3u, type HonkeM3uEntry } from '../import/honkeParsers';
 
 /** 文字列に含まれる動画ID (前後が英数字のものは除く) */
@@ -39,11 +40,11 @@ export function m3uToPlaylistEntries(text: string): { entries: PlaylistEntry[]; 
   return { entries, noId };
 }
 
-/** ライブラリ動画のサムネを renderer で表示できる URL にする (ライブラリ画面と同じ [ThumbImg].jpeg / .jpg を優先) */
+/** ライブラリ動画のサムネを renderer で表示できる URL にする (ライブラリ画面と同じ画像を優先) */
 export function localThumbUrl(videoUri: string, thumbUrl: string): string {
   if (/^https?:/.test(thumbUrl)) return thumbUrl;
   const base = videoUri.replace(/\.[^.]+$/, '');
-  for (const p of [`${base}[ThumbImg].jpeg`, `${base}.jpg`, thumbUrl]) {
+  for (const p of [...thumbImageCandidates(base), thumbUrl]) {
     if (p && fs.existsSync(p)) return buildLocalUrl(p);
   }
   return '';

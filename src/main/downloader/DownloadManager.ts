@@ -35,6 +35,7 @@ import {
   LocalFileNaming
 } from '../nicovideo/video/LocalFileHandler';
 import { LibraryManager } from '../db/LibraryManager';
+import { findThumbImage } from '../library/thumbImage';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
 import { setSleepBlocked } from '../util/SleepBlocker';
@@ -304,6 +305,11 @@ export class DownloadManager extends EventEmitter {
 
   list(): DownloadQueueItem[] {
     return [...this.queue];
+  }
+
+  /** その動画の取得を実行しているか (待機中・一時停止中は含まない) */
+  isRunning(videoId: string): boolean {
+    return this.queue.some((q) => q.videoId === videoId && this.running.has(q.id));
   }
 
   enqueue(opts: EnqueueOptions): DownloadQueueItem {
@@ -775,7 +781,7 @@ export class DownloadManager extends EventEmitter {
       tagStrings: watch.tags,
       modificationDate: now,
       creationDate: existing?.creationDate ?? now,
-      thumbUrl: thumbImagePath,
+      thumbUrl: findThumbImage(path.join(baseDir, baseName)) ?? thumbImagePath,
       playCount: existing?.playCount ?? 0,
       time: watch.duration,
       lastPlayDate: existing?.lastPlayDate ?? null,
@@ -979,7 +985,7 @@ export class DownloadManager extends EventEmitter {
             tagStrings: watch.tags,
             modificationDate: now,
             creationDate: existing?.creationDate ?? now,
-            thumbUrl: thumbImagePath,
+            thumbUrl: findThumbImage(path.join(baseDir, baseName)) ?? thumbImagePath,
             playCount: existing?.playCount ?? 0,
             time: watch.duration,
             lastPlayDate: existing?.lastPlayDate ?? null,

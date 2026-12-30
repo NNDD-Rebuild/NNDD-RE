@@ -11,6 +11,7 @@ import { extractBracketedVideoId } from '@shared/utils/videoId';
 import { isCommentOnlyUri } from '@shared/utils/commentOnly';
 import { mediaFilePriority } from '@shared/utils/mediaPriority';
 import { ThumbInfoXmlReader } from '../nicovideo/video/ThumbInfoXmlReader';
+import { thumbImageCandidates } from './thumbImage';
 import { InfoTxtReader } from '../nicovideo/video/InfoTxtReader';
 
 const log = createLogger('LibraryScanner');
@@ -404,13 +405,7 @@ export class LibraryScanner {
 
     // 付帯ファイル (新形式優先、旧形式フォールバック)
     const dir = path.dirname(filePath);
-    const thumbImagePathNew = path.join(dir, `${baseName}${VideoFileSuffix.THUMB_IMAGE}`);
-    const thumbImagePathLegacy = path.join(dir, `${baseName}${VideoFileSuffix.THUMB_IMAGE_LEGACY}`);
-    const thumbUrl = (await fileExists(thumbImagePathNew))
-      ? thumbImagePathNew
-      : (await fileExists(thumbImagePathLegacy))
-        ? thumbImagePathLegacy
-        : '';
+    const thumbUrl = await this.findThumb(dir, baseName);
     const meta = await this.readThumbMeta(path.join(dir, `${baseName}${VideoFileSuffix.THUMB_INFO_XML}`));
     return { kind: 'register', entry: { ...entry, videoId }, stat, thumbUrl, meta };
   }
@@ -508,9 +503,7 @@ export class LibraryScanner {
     const { dir, baseName } = entry;
     const meta = await this.readThumbMeta(path.join(dir, `${baseName}${VideoFileSuffix.THUMB_INFO_XML}`));
     if (!meta) return { kind: 'skip' };
-    const thumbNew = path.join(dir, `${baseName}${VideoFileSuffix.THUMB_IMAGE}`);
-    const thumbLegacy = path.join(dir, `${baseName}${VideoFileSuffix.THUMB_IMAGE_LEGACY}`);
-    const thumbUrl = (await fileExists(thumbNew)) ? thumbNew : (await fileExists(thumbLegacy)) ? thumbLegacy : '';
+    const thumbUrl = await this.findThumb(dir, baseName);
     return { kind: 'register', entry, stat, thumbUrl, meta };
   }
 
@@ -542,6 +535,13 @@ export class LibraryScanner {
     };
     library.videoDao.insertOrUpdate(video, ensureDirId(entry.dir));
     return existing ? 'updated' : 'added';
+  }
+
+  private static async findThumb(dir: string, baseName: string): Promise<string> {
+    for (const p of thumbImageCandidates(path.join(dir, baseName))) {
+      if (await fileExists(p)) return p;
+    }
+    return '';
   }
 
   static extractVideoId(baseName: string): string | null {
