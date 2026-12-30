@@ -58,7 +58,7 @@ import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const log = createLogger('HonkeImport');
 
-const VIDEO_ID_IN_TEXT = /((?:sm|nm|so|ax|sd|ca|cd|cw|zb|ze|yo)\d+)/;
+const VIDEO_ID_IN_TEXT = /(?<![A-Za-z0-9])((?:sm|nm|so|ss|ax|sd|ca|cd|cw|zb|ze|yo)\d+)(?![A-Za-z0-9])/;
 
 interface Collected<T> {
   total: number;

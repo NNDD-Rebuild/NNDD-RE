@@ -103,7 +103,7 @@ function esc(s){
 }
 function cleanTitle(name){
   var t = name.replace(/\\.[^\\.]+$/, '');
-  t = t.replace(/\\s*-?\\s*\\[(?:sm|nm|so|ax|sd|ca|cd|cw|zb|ze|yo)\\d+\\]/,'').trim();
+  t = t.replace(/\\s*-?\\s*\\[(?:sm|nm|so|ss|ax|sd|ca|cd|cw|zb|ze|yo)\\d+\\]/,'').trim();
   return t || name;
 }
 function fmtDur(sec){

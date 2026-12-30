@@ -222,8 +222,8 @@ export function maskOptional(
       // ChannelWatcher: "new video detected: <名前> → sm123 <タイトル>"
       .replace(/(new video detected: .*? → \S+) .*/g, `$1 ${MASK}`)
       // LiveDownloader: "start <mode> lv123: <タイトル>"
-      .replace(/(\bstart \S+ (?:lv|so|sm|nm|nl)\d+: ).*/g, `$1${MASK}`)
-      .replace(/\b(sm|so|nm|lv|nl)\d+\b/g, `$1${MASK}`)
+      .replace(/(\bstart \S+ (?:lv|so|sm|nm|ss|nl)\d+: ).*/g, `$1${MASK}`)
+      .replace(/\b(sm|so|nm|ss|lv|nl)\d+\b/g, `$1${MASK}`)
       .replace(/(\/watch\/)\d+/g, `$1${MASK}`)
       // サムネイル URL (.../thumbnails/<数字の動画ID>/<数字の動画ID>.<サフィックス>)
       .replace(/(thumbnails\/)\d+\/\d+(?:\.\d+)?/g, `$1${MASK}/${MASK}`)

@@ -127,17 +127,20 @@ export class NnddDatabase {
     }
     // v20 → v21: フォルダ名の [sm9] などを動画のキーにしていた行を直す
     if (Number(from) <= 20) this.fixVideoKeys();
+    // v21 → v22: ショート動画 (ss) を動画IDとして扱う前に、パスをキーにして登録していた行を直す
+    if (Number(from) <= 21) this.fixVideoKeys((key) => /^ss\d+$/.test(key));
   }
 
   /**
    * 動画のキーを、ファイル名の ID から付け直す。正しいキーの行が既にあれば、誤っている方を消す。
    * 同じフォルダの動画が 1 件にまとめられて消えた分は、次のスキャンで登録される
+   * @param only 付け直した後のキーで対象を絞る (省略時はすべて)
    */
-  private fixVideoKeys(): void {
+  private fixVideoKeys(only: (newKey: string) => boolean = () => true): void {
     const rows = this.db.prepare(`SELECT id, key, uri FROM NNDDREVideo;`).all() as { id: number; key: string; uri: string }[];
     const wrong = rows
       .map((r) => ({ ...r, newKey: extractVideoIdFromPath(r.uri) ?? r.uri }))
-      .filter((r) => r.newKey !== r.key);
+      .filter((r) => r.newKey !== r.key && only(r.newKey));
     // 直す行どうしでキーが重ならないよう、先に一時的なキーへ移す
     for (const r of wrong) this.db.prepare(`UPDATE NNDDREVideo SET key = ? WHERE id = ?;`).run(`fix:${r.id}`, r.id);
     for (const r of wrong) {

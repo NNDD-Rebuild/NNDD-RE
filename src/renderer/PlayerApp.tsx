@@ -673,7 +673,7 @@ export default function PlayerApp(): JSX.Element {
     consecutiveSkipRef.current = 0;
     resumeFinishedRef.current = false;
     pendingSeekRef.current = 0;
-    const m = url.match(/\/((?:sm|nm|so|ax|sd|ca|cd|cw|zb|ze|yo)\d+)\/?$/);
+    const m = url.match(/\/((?:sm|nm|so|ss|ax|sd|ca|cd|cw|zb|ze|yo)\d+)\/?$/);
     playInfoRef.current = {
       videoId: m ? m[1] : '',
       title: m ? m[1] : 'LANライブラリ',

@@ -2,7 +2,7 @@
  * ライブラリのファイル名 (`タイトル - [sm12345].mp4`) に埋め込まれる動画ID。
  * 接頭辞を限定しているのは、`[Owner]` `[ThumbInfo]` 等のサフィックスと区別するため。
  */
-const VIDEO_ID_BODY = '(?:sm|nm|so|ax|sd|ca|cd|cw|zb|ze|yo)\\d+';
+const VIDEO_ID_BODY = '(?:sm|nm|so|ss|ax|sd|ca|cd|cw|zb|ze|yo)\\d+';
 /** ファイル名に埋め込まれるID。動画IDに加えて、保存した生放送 (lv12345、同じ番組の2本目以降は lv12345-2) も含む */
 const FILE_ID_BODY = `(?:${VIDEO_ID_BODY}|lv\\d+(?:-\\d+)?)`;
 const BRACKETED_VIDEO_ID_RE = new RegExp(`\\[(${FILE_ID_BODY})\\]`);

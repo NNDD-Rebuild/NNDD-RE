@@ -22,13 +22,14 @@ export interface NNDDREVideo {
 }
 
 /**
- * 動画種別 (sm/nm/so/ax 等)
+ * 動画種別 (sm/nm/so/ss/ax 等)
  * 元: src/org/mineap/nndd/model/VideoType.as
  */
 export const VideoType = {
   SM: 'sm',
   NM: 'nm',
   SO: 'so',
+  SS: 'ss',
   AX: 'ax',
   SD: 'sd',
   CA: 'ca',

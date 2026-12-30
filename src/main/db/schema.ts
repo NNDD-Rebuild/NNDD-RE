@@ -6,7 +6,7 @@
  * 既存のオフライン NNDD ライブラリ DB をそのまま読み込めるようにする。
  */
 
-export const DB_SCHEMA_VERSION = '21';
+export const DB_SCHEMA_VERSION = '22';
 
 export const CREATE_TABLES = [
   /* NNDDREVideo - 動画本体 */
