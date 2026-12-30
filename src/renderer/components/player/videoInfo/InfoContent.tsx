@@ -13,11 +13,27 @@ interface CopyMenu {
 }
 
 /** 動画情報タブ: タイトル・投稿者・チャンネル・タグ・説明文 */
-export function InfoContent({ watch, ichibaHtmlPath }: { watch: WatchPageInfo | null; ichibaHtmlPath?: string }): JSX.Element {
+export function InfoContent({
+  watch: localWatch,
+  onlineWatch = null,
+  ichibaHtmlPath
+}: {
+  watch: WatchPageInfo | null;
+  /** DL 済み動画を開いているときの、ニコニコ側の今の動画情報。タグと説明文を保存時のものと切り替えられる */
+  onlineWatch?: WatchPageInfo | null;
+  ichibaHtmlPath?: string;
+}): JSX.Element {
   const [openVideoLinkInPlayer] = useConfig('player.openVideoLinkInPlayer');
   const [ctxMenu, setCtxMenu] = useState<CopyMenu | null>(null);
 
-  const description = watch?.description ?? '';
+  const [plainDescription, setPlainDescription] = useConfig('player.plainDescription');
+  const [showOnline, setShowOnline] = useState(false);
+  const watch = localWatch ?? onlineWatch;
+  // 保存時の情報が無いと、ニコニコ側の情報がそのまま watch に入る。そのときは見比べるものが無い
+  const canCompare = !!localWatch && !!onlineWatch && localWatch !== onlineWatch;
+  const shown = canCompare && showOnline ? onlineWatch : watch;
+  const tags = shown?.tags ?? [];
+  const description = shown?.description ?? '';
   const descriptionHtml = useMemo(() => sanitizeDescription(description), [description]);
 
   if (!watch) {
@@ -130,11 +146,30 @@ export function InfoContent({ watch, ichibaHtmlPath }: { watch: WatchPageInfo | 
         </div>
       )}
 
-      {watch.tags.length > 0 && (
+      {canCompare && (
+        <div className="mb-2 flex items-center gap-2 text-xs">
+          <span className="text-nndd-subtext">タグ・説明文</span>
+          <div className="flex border border-nndd-border rounded overflow-hidden">
+            {[false, true].map((online) => (
+              <button
+                key={String(online)}
+                onClick={() => setShowOnline(online)}
+                aria-pressed={showOnline === online}
+                title={online ? 'ニコニコに今登録されている内容' : 'ダウンロードしたときに保存した内容'}
+                className={`px-2 py-0.5 ${showOnline === online ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}
+              >
+                {online ? 'ニコニコ' : 'ローカル'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tags.length > 0 && (
         <div className="mb-3">
           <div className="text-xs text-nndd-subtext mb-1">タグ (ダブルクリックで検索 / 右クリックで大百科)</div>
           <div className="flex flex-wrap gap-1">
-            {watch.tags.map((t) => (
+            {tags.map((t) => (
               // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- ダブルクリック専用の補助操作で、キーボード操作の追加は挙動変更になるため
               <span
                 key={t}
@@ -158,19 +193,39 @@ export function InfoContent({ watch, ichibaHtmlPath }: { watch: WatchPageInfo | 
       )}
 
       <div className="mt-2">
-        <div className="text-xs text-nndd-subtext mb-1">説明</div>
-        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- 説明文内リンクのクリックを委譲で拾うためのハンドラで、リンク自体はキーボード操作可能 */}
-        <div
-          className="text-sm leading-relaxed break-words whitespace-pre-wrap"
-          dangerouslySetInnerHTML={{
-            __html: descriptionHtml
-          }}
-          onClick={handleDescClick}
-          onContextMenu={(e) => {
-            const text = e.currentTarget.innerText;
-            openCopyMenu(e, [{ label: '📋 説明文をコピー', text }]);
-          }}
-        />
+        <div className="text-xs text-nndd-subtext mb-1 flex items-center gap-2">
+          説明
+          {description && (
+            <button
+              onClick={() => { void setPlainDescription(!plainDescription); }}
+              className="px-1.5 py-0.5 rounded border border-nndd-border hover:bg-nndd-border"
+              title={plainDescription ? 'リンクや文字の装飾を反映して表示する' : 'HTML のタグを反映せず、元の文字のまま表示する'}
+            >
+              {plainDescription ? 'HTMLで表示' : 'プレーンで表示'}
+            </button>
+          )}
+        </div>
+        {plainDescription ? (
+          <div
+            className="text-sm leading-relaxed break-words whitespace-pre-wrap select-text"
+            onContextMenu={(e) => openCopyMenu(e, [{ label: '📋 説明文をコピー', text: description }])}
+          >
+            {description}
+          </div>
+        ) : (
+          // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- 説明文内リンクのクリックを委譲で拾うためのハンドラで、リンク自体はキーボード操作可能
+          <div
+            className="text-sm leading-relaxed break-words whitespace-pre-wrap"
+            dangerouslySetInnerHTML={{
+              __html: descriptionHtml
+            }}
+            onClick={handleDescClick}
+            onContextMenu={(e) => {
+              const text = e.currentTarget.innerText;
+              openCopyMenu(e, [{ label: '📋 説明文をコピー', text }]);
+            }}
+          />
+        )}
       </div>
       {ctxMenu && (
         <ContextMenuPopup x={ctxMenu.x} y={ctxMenu.y} onClose={() => setCtxMenu(null)}>

@@ -279,6 +279,8 @@ export default function PlayerApp(): JSX.Element {
   const [showPostBar, setShowPostBar] = useConfig('player.showCommentPostBar', { initialOnly: true });
   /** ライブラリ以外 (ランキング等) から開いた DL 済み動画で、投稿に使うオンライン側の動画情報 */
   const [localPostWatch, setLocalPostWatch] = useState<WatchPageInfo | null>(null);
+  /** DL 済み動画を開いているときの、ニコニコ側の今の動画情報 (保存時の情報と見比べるため) */
+  const [onlineWatch, setOnlineWatch] = useState<WatchPageInfo | null>(null);
   /** DL 済み動画を開いているときの、ログイン中の自分のユーザーID */
   const [localViewerId, setLocalViewerId] = useState<string | undefined>(undefined);
   const defaultQualityRef = useRef(defaultQuality);
@@ -353,6 +355,7 @@ export default function PlayerApp(): JSX.Element {
     setWatch(null);
     watchRef.current = null;
     setLocalPostWatch(null);
+    setOnlineWatch(null);
     setLocalViewerId(undefined);
     setComments((prev) => (prev.length === 0 ? prev : []));
     setPastComments((prev) => (prev.length === 0 ? prev : []));
@@ -874,6 +877,7 @@ export default function PlayerApp(): JSX.Element {
         .then((online) => {
           if (seq !== initSeqRef.current) return;
           setLocalViewerId((prev) => prev ?? online?.viewerId);
+          setOnlineWatch(online);
           // ライブラリ以外から開いたときは、オンラインの動画情報でコメントを投稿できるようにする
           if (noFolderPlaylist && online) setLocalPostWatch(online);
           if (online?.series) {
@@ -1517,6 +1521,7 @@ export default function PlayerApp(): JSX.Element {
             onRelatedLoaded={onRelatedLoaded}
             playQueue={playQueue}
             playbackSource={playbackSource}
+            onlineWatch={onlineWatch}
           />
         </aside>
       </div>

@@ -297,6 +297,8 @@ export interface NnddConfig {
     wheelAction: 'volume' | 'seek' | 'off';
     /** プレイヤーを、ほかのウィンドウより常に手前に表示する (プレイヤーの 📌 ボタンでも切り替え) */
     alwaysOnTop: boolean;
+    /** 動画情報タブの説明文を、HTML のタグを反映せずそのままの文字で表示する */
+    plainDescription: boolean;
     /** 許可IDのみ表示: 許可IDのユーザーと投稿者のコメントだけを表示する (元: 本家の「許可IDのみ表示」) */
     permitOnly: boolean;
   };
@@ -598,6 +600,7 @@ export const DEFAULT_CONFIG: NnddConfig = {
     permitOnly: false,
     wheelAction: 'volume',
     alwaysOnTop: false,
+    plainDescription: false
   },
   ui: {
     theme: 'dark',

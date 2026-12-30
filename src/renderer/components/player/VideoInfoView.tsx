@@ -59,6 +59,8 @@ interface Props {
   playQueue?: PlayQueueControls;
   /** 動画の読み込み元。指定したときだけ「接続情報」タブを出す (ブラウザ版では渡さない) */
   playbackSource?: PlaybackSource;
+  /** DL 済み動画を開いているときの、ニコニコ側の今の動画情報 */
+  onlineWatch?: WatchPageInfo | null;
   /** コメントNGリスト (動画上のコメント描画と共有するため親が保持) */
   ngList: NgListItem[];
   onAddNg: (item: NgListItem) => Promise<void>;
@@ -98,6 +100,7 @@ export function VideoInfoView({
   onRelatedLoaded,
   playQueue,
   playbackSource,
+  onlineWatch,
   ngList,
   onAddNg,
   onRemoveNg
@@ -404,7 +407,7 @@ export function VideoInfoView({
       {/* コンテンツ */}
       <div className="flex-1 min-h-0 overflow-hidden">
         {tab === 'info' ? (
-          <InfoContent watch={watch} ichibaHtmlPath={ichibaHtmlPath} />
+          <InfoContent watch={watch} onlineWatch={onlineWatch} ichibaHtmlPath={ichibaHtmlPath} />
         ) : tab === 'series' && watch?.series ? (
           <SeriesTabContent
             seriesId={watch.series.id}
