@@ -72,6 +72,7 @@ export function ListSidebarRow({
   onRemove,
   onContextMenu,
   syncBadge,
+  unplayed = 0,
   depth = 0,
   folder,
   drag
@@ -97,6 +98,8 @@ export function ListSidebarRow({
   onContextMenu?: (e: React.MouseEvent) => void;
   /** ニコニコ同期ONのとき表示するバッジの説明 */
   syncBadge?: string;
+  /** 未再生の件数。0 なら出さない */
+  unplayed?: number;
   /** フォルダ内の階層の深さ (インデント用) */
   depth?: number;
   /** フォルダ行のとき指定。展開状態と開閉コールバック */
@@ -167,6 +170,9 @@ export function ListSidebarRow({
         />
       ) : (
         <span className="flex-1 truncate" title={title}>{name}</span>
+      )}
+      {unplayed > 0 && !isEditing && (
+        <span className="shrink-0 text-[10px] text-nndd-accent" title={`未再生 ${unplayed} 件`}>({unplayed})</span>
       )}
       {syncBadge && !isEditing && (
         <span className="shrink-0 text-[10px] text-nndd-accent" title={syncBadge}>🔄</span>

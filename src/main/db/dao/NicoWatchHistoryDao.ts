@@ -26,7 +26,11 @@ interface KeyRow {
  * アプリ内の視聴履歴 (HistoryDao) とは出所が異なるため別テーブル・別DAOで管理する。
  */
 export class NicoWatchHistoryDao {
-  constructor(private readonly db: NnddDatabase) {}
+  /** @param onChange 履歴が変わったときに呼ぶ */
+  constructor(
+    private readonly db: NnddDatabase,
+    private readonly onChange: () => void = () => {}
+  ) {}
 
   list(account: string, limit = 1000): NicoWatchHistoryItem[] {
     const rows = this.db.prepare(Q.SELECT_NICO_WATCH_HISTORY).all(account, limit) as NicoWatchHistoryRow[];
@@ -53,6 +57,7 @@ export class NicoWatchHistoryDao {
         );
       }
     });
+    this.onChange();
   }
 
   /** VideoCard等でのバッジ表示用バッチ判定 */
@@ -68,6 +73,7 @@ export class NicoWatchHistoryDao {
   /** 1件削除 (ローカルキャッシュのみ) */
   remove(account: string, videoId: string): void {
     this.db.prepare(Q.DELETE_NICO_WATCH_HISTORY_BY_VIDEO_ID).run(account, videoId);
+    this.onChange();
   }
 
   /**
@@ -88,11 +94,13 @@ export class NicoWatchHistoryDao {
         }
       }
     });
+    if (removed > 0) this.onChange();
     return removed;
   }
 
   clear(account: string): void {
     this.db.prepare(Q.DELETE_NICO_WATCH_HISTORY).run(account);
+    this.onChange();
   }
 
   private rowToItem(r: NicoWatchHistoryRow): NicoWatchHistoryItem {

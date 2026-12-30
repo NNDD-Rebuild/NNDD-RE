@@ -18,7 +18,11 @@ interface HistoryRow {
  * 元: src/org/mineap/nndd/history/HistoryManager.as
  */
 export class HistoryDao {
-  constructor(private readonly db: NnddDatabase) {}
+  /** @param onChange 履歴が変わったときに呼ぶ */
+  constructor(
+    private readonly db: NnddDatabase,
+    private readonly onChange: () => void = () => {}
+  ) {}
 
   list(limit = 1000): HistoryItem[] {
     const rows = this.db.prepare(Q.SELECT_HISTORY).all(limit) as HistoryRow[];
@@ -57,6 +61,7 @@ export class HistoryDao {
         item.isLocal ? 1 : 0,
         item.watchSeconds ?? 0
       );
+    this.onChange();
   }
 
   /** 無いものだけ追加する (動画と視聴日時が同じなら同じ履歴とみなす)。追加した件数を返す */
@@ -78,10 +83,12 @@ export class HistoryDao {
   /** 1件削除 (history.id 指定) */
   remove(id: number): void {
     this.db.prepare(Q.DELETE_HISTORY_BY_ID).run(id);
+    this.onChange();
   }
 
   clear(): void {
     this.db.prepare(Q.DELETE_HISTORY).run();
+    this.onChange();
   }
 
   /** 再生済みバッジ表示用バッチ判定 */

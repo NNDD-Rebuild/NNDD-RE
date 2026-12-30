@@ -8,7 +8,6 @@ interface MyListRow {
   name: string;
   type: string;
   isDir: number;
-  unPlayCount: number;
   lastRenewed: number | null;
   icon: string | null;
   parentUrl: string | null;
@@ -22,23 +21,28 @@ interface MyListRow {
  * 非同期の処理 (スケジュール実行など) は、開始時点の account を控えて渡すこと。
  */
 export class MyListDao {
-  constructor(private readonly db: NnddDatabase) {}
+  /** @param onUnplayedChange 未再生の件数が変わりうる変更をしたときに呼ぶ */
+  constructor(
+    private readonly db: NnddDatabase,
+    private readonly onUnplayedChange: () => void = () => {}
+  ) {}
 
   list(account: string): MyList[] {
     const rows = this.db.prepare(Q.SELECT_MYLISTS).all(account) as MyListRow[];
+    const unplayed = this.unplayedCounts(account);
     return rows.map((r) => ({
       myListUrl: r.url,
       myListName: r.name,
       type: r.type as RssTypeValue,
       isDir: r.isDir === 1,
-      unPlayVideoCount: r.unPlayCount,
+      unPlayVideoCount: unplayed[r.url] ?? 0,
       myListVideoIds: {},
       icon: r.icon,
       parentUrl: r.parentUrl
     }));
   }
 
-  /** parentUrl が undefined なら既存の所属フォルダを維持する */
+  /** parentUrl が undefined なら既存の所属フォルダを維持する。登録済みなら、中の動画の記録 (videoIds) も維持する */
   upsert(account: string, myList: MyList): void {
     const parentUrl =
       myList.parentUrl !== undefined
@@ -59,6 +63,7 @@ export class MyListDao {
         myList.icon ?? null,
         parentUrl
       );
+    this.onUnplayedChange();
   }
 
   updateName(account: string, url: string, name: string): void {
@@ -66,8 +71,40 @@ export class MyListDao {
   }
 
   /** 更新の結果だけを記録する。更新中に削除・改名・移動されていても、元に戻さない */
-  updateRenewed(account: string, url: string, unPlayVideoCount: number): void {
-    this.db.prepare(Q.UPDATE_MYLIST_RENEWED).run(unPlayVideoCount, Date.now() / 1000, account, url);
+  updateRenewed(account: string, url: string, videoIds: string[]): void {
+    this.db.prepare(Q.UPDATE_MYLIST_RENEWED).run(Date.now() / 1000, account, url);
+    this.setVideoIds(account, url, videoIds);
+  }
+
+  /** 中の動画を全件で置き換える。登録していないマイリストなら何もしない */
+  setVideoIds(account: string, url: string, videoIds: string[]): void {
+    this.db.prepare(Q.UPDATE_MYLIST_VIDEO_IDS).run(JSON.stringify([...new Set(videoIds)]), account, url);
+    this.onUnplayedChange();
+  }
+
+  /** 一部のページだけ取得したとき、知らない動画を足す。全件をまだ取得していないマイリストなら何もしない */
+  addVideoIds(account: string, url: string, videoIds: string[]): void {
+    const known = this.videoIds(account, url);
+    if (!known) return;
+    const merged = new Set([...known, ...videoIds]);
+    if (merged.size > known.length) this.setVideoIds(account, url, [...merged]);
+  }
+
+  /** マイリストから外した動画を、中の動画の記録からも外す */
+  removeVideoIds(account: string, url: string, videoIds: string[]): void {
+    const known = this.videoIds(account, url);
+    if (known) this.setVideoIds(account, url, known.filter((id) => !videoIds.includes(id)));
+  }
+
+  private videoIds(account: string, url: string): string[] | null {
+    const row = this.db.prepare(Q.SELECT_MYLIST_VIDEO_IDS).get(account, url) as { videoIds: string | null } | undefined;
+    return row?.videoIds ? (JSON.parse(row.videoIds) as string[]) : null;
+  }
+
+  /** 未再生の動画の数 (url → 件数)。0 件のものと、中の動画をまだ取得していないものは含まない */
+  unplayedCounts(account: string): Record<string, number> {
+    const rows = this.db.prepare(Q.SELECT_MYLIST_UNPLAYED).all(account) as { url: string; count: number }[];
+    return Object.fromEntries(rows.map((r) => [r.url, r.count]));
   }
 
   updateIcon(account: string, url: string, icon: string | null): void {
@@ -80,6 +117,7 @@ export class MyListDao {
       this.db.prepare(Q.RELEASE_MYLIST_CHILDREN).run(account, url);
       this.db.prepare(Q.DELETE_MYLIST).run(account, url);
     });
+    this.onUnplayedChange();
   }
 
   /** 所属フォルダを変更 (null でルート) */
@@ -90,5 +128,6 @@ export class MyListDao {
   /** そのアカウントの全マイリスト登録を削除 */
   clearAll(account: string): void {
     this.db.prepare(Q.DELETE_ALL_MYLIST).run(account);
+    this.onUnplayedChange();
   }
 }

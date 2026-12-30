@@ -50,6 +50,10 @@ interface AppState {
   importRevision: number;
   bumpImportRevision: () => void;
 
+  /** マイリストの未再生の件数 (myListUrl → 件数)。0 件・未取得のものは含まない */
+  mylistUnplayed: Record<string, number>;
+  setMylistUnplayed: (counts: Record<string, number>) => void;
+
   /** 検索からシリーズを開く際のID。MyListViewが処理後 null にクリア */
   pendingSeriesId: string | null;
   setPendingSeriesId: (id: string | null) => void;
@@ -110,6 +114,8 @@ export const useAppStore = create<AppState>((set) => ({
   setPendingMylistId: (id) => set({ pendingMylistId: id }),
   importRevision: 0,
   bumpImportRevision: () => set((s) => ({ importRevision: s.importRevision + 1 })),
+  mylistUnplayed: {},
+  setMylistUnplayed: (counts) => set({ mylistUnplayed: counts }),
   pendingSeriesId: null,
   setPendingSeriesId: (id) => set({ pendingSeriesId: id }),
   pendingSearchTag: null,

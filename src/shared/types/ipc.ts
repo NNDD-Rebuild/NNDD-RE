@@ -101,6 +101,10 @@ export const IpcChannel = {
 
   // マイリスト
   MYLIST_LIST: 'nndd:mylist:list',
+  /** 登録中のマイリストの未再生の件数 → Record<myListUrl, number> (0 件・未取得のものは含まない) */
+  MYLIST_UNPLAYED: 'nndd:mylist:unplayed',
+  /** [event] 未再生の件数が変わった可能性がある (MYLIST_UNPLAYED で取り直す) */
+  MYLIST_UNPLAYED_CHANGED: 'nndd:mylist:unplayedChanged',
   MYLIST_GET: 'nndd:mylist:get',
   MYLIST_ADD: 'nndd:mylist:add',
   MYLIST_REMOVE: 'nndd:mylist:remove',
@@ -128,7 +132,7 @@ export const IpcChannel = {
   MYLIST_OWN_IDS: 'nndd:mylist:ownIds',
   /** 自分のマイリストへ動画を追加 ({url, videoId}) → true。他人のマイリストはエラー */
   MYLIST_SERVER_ADD_ITEM: 'nndd:mylist:serverAddItem',
-  /** 自分のマイリストから項目を削除 ({url, itemIds}) → true。他人のマイリストはエラー。itemId は MYLIST_FETCH_PAGE の項目の itemId (動画IDではない) */
+  /** 自分のマイリストから項目を削除 ({url, itemIds, videoIds?}) → true。他人のマイリストはエラー。itemId は MYLIST_FETCH_PAGE の項目の itemId (動画IDではない)。videoIds は未再生の件数から外す動画 */
   MYLIST_SERVER_REMOVE_ITEM: 'nndd:mylist:serverRemoveItem',
   /** ローカルとニコニコのサーバー側コメントNGを、前回同期時点との3者比較でマージ (削除も伝える)。引数 {force?: boolean} → NgSyncResult */
   NG_SERVER_SYNC: 'nndd:ng:serverSync',

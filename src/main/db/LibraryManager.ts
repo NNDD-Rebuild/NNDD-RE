@@ -64,15 +64,29 @@ export class LibraryManager {
     this.db = new NnddDatabase(dbPath);
 
     this.videoDao = new VideoDao(this.db);
-    this.myListDao = new MyListDao(this.db);
-    this.historyDao = new HistoryDao(this.db);
+    const unplayedChanged = (): void => this.scheduleUnplayedChanged();
+    this.myListDao = new MyListDao(this.db, unplayedChanged);
+    this.historyDao = new HistoryDao(this.db, unplayedChanged);
     this.scheduleDao = new ScheduleDao(this.db);
     this.searchDao = new SearchDao(this.db);
     this.inputHistoryDao = new InputHistoryDao(this.db);
     this.ngListDao = new NgListDao(this.db);
     this.playlistDao = new PlaylistDao(this.db);
     this.resumeDao = new ResumeDao(this.db);
-    this.nicoWatchHistoryDao = new NicoWatchHistoryDao(this.db);
+    this.nicoWatchHistoryDao = new NicoWatchHistoryDao(this.db, unplayedChanged);
+  }
+
+  /** マイリストの未再生の件数が変わりうるときに呼ばれる (続けて起きた変更は 1 回にまとめる) */
+  onUnplayedChanged: (() => void) | null = null;
+  private unplayedTimer: NodeJS.Timeout | null = null;
+
+  private scheduleUnplayedChanged(): void {
+    if (this.unplayedTimer) return;
+    this.unplayedTimer = setTimeout(() => {
+      this.unplayedTimer = null;
+      this.onUnplayedChanged?.();
+    }, 200);
+    this.unplayedTimer.unref();
   }
 
   /**
@@ -128,7 +142,7 @@ export class LibraryManager {
     const before = this.countAccountData(from);
     this.db.transaction(() => {
       if (kinds.mylist) {
-        const cols = 'url, name, type, isDir, unPlayCount, lastRenewed, icon, parentUrl';
+        const cols = 'url, name, type, isDir, unPlayCount, lastRenewed, icon, parentUrl, videoIds';
         if (mode === 'copy') {
           this.db
             .prepare(`INSERT OR IGNORE INTO mylist (account, ${cols}) SELECT ?, ${cols} FROM mylist WHERE account = ?;`)
@@ -190,6 +204,7 @@ export class LibraryManager {
         }
       }
     });
+    this.scheduleUnplayedChanged();
     return done;
   }
 
@@ -210,9 +225,12 @@ export class LibraryManager {
         this.db.prepare(`UPDATE OR IGNORE ${table} SET account = ? WHERE account = '';`).run(account);
       }
     });
+    this.scheduleUnplayedChanged();
   }
 
   close(): void {
+    if (this.unplayedTimer) clearTimeout(this.unplayedTimer);
+    this.unplayedTimer = null;
     this.db.close();
   }
 }

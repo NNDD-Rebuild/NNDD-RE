@@ -128,12 +128,12 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 
 #### スキーマ・クエリ
 
-- **`schema.ts`**: SQL DDL (`CREATE_TABLES`) + `Q` オブジェクト (共通クエリ) + `DB_SCHEMA_VERSION` (現在 `'22'`)
+- **`schema.ts`**: SQL DDL (`CREATE_TABLES`) + `Q` オブジェクト (共通クエリ) + `DB_SCHEMA_VERSION` (現在 `'23'`)
 - **`Database.ts`**: better-sqlite3 ラッパー。`migrate(from, to)` が `version` テーブルの値と `DB_SCHEMA_VERSION` を比べて段階的に ALTER / 表の作り直しを行う。列の追加は `addColumn` を使い、失敗は握り潰さない (全体が 1 トランザクションなので巻き戻る)。移行の前に DB の控えを `<DB>.before-migration.bak` に取る (1 世代)
 
 #### アカウント別のデータ
 
-マイリスト (`mylist`)・マイリスト入力履歴 (`mylist_history`)・自作プレイリスト (`playlist` / `playlist_sync_dismissed`)・スケジュール (`schedule`)・コメントNG (`ng_list` / `ng_sync_base`)・ニコ動視聴履歴 (`nico_watch_history`) は `account` 列 (ニコニコのユーザーID。未ログインは空文字) を持ち、アカウントごとに分かれる。スキーマ版 18 で `mylist` / `mylist_history` / `playlist` / `playlist_sync_dismissed` / `schedule` に、版 19 で `ng_list` / `nico_watch_history` に追加した (`playlist` 以外は一意制約を `account` 付きに変えるため `Database.rebuildWithAccount` で表を作り直す。`playlist` は `ALTER TABLE` で列だけ足す)。版 20 で `schedule` に `activeSince` (追加・日時変更・再有効化した時刻) を足した。`ScheduleManager` は、これより前の予定時刻を実行し忘れとみなさない。版 21 で、フォルダ名の ID を動画のキーにしていた行を直した (`fixVideoKeys`。パスから ID を取るときは `extractVideoIdFromPath` を使う)。版 22 で、ショート動画 (`ss`) のうちパスをキーにしていた行を直した。
+マイリスト (`mylist`)・マイリスト入力履歴 (`mylist_history`)・自作プレイリスト (`playlist` / `playlist_sync_dismissed`)・スケジュール (`schedule`)・コメントNG (`ng_list` / `ng_sync_base`)・ニコ動視聴履歴 (`nico_watch_history`) は `account` 列 (ニコニコのユーザーID。未ログインは空文字) を持ち、アカウントごとに分かれる。スキーマ版 18 で `mylist` / `mylist_history` / `playlist` / `playlist_sync_dismissed` / `schedule` に、版 19 で `ng_list` / `nico_watch_history` に追加した (`playlist` 以外は一意制約を `account` 付きに変えるため `Database.rebuildWithAccount` で表を作り直す。`playlist` は `ALTER TABLE` で列だけ足す)。版 20 で `schedule` に `activeSince` (追加・日時変更・再有効化した時刻) を足した。`ScheduleManager` は、これより前の予定時刻を実行し忘れとみなさない。版 21 で、フォルダ名の ID を動画のキーにしていた行を直した (`fixVideoKeys`。パスから ID を取るときは `extractVideoIdFromPath` を使う)。版 22 で、ショート動画 (`ss`) のうちパスをキーにしていた行を直した。版 23 で `mylist` に `videoIds` (中の動画IDの JSON 配列。全件を取得するまで NULL) を足した。未再生の件数は保存せず、`MyListDao.unplayedCounts` が `videoIds` と視聴履歴 (`history` / `nico_watch_history`) から毎回数える (`unPlayCount` 列は使っていない)。件数が変わりうるときは `LibraryManager.onUnplayedChanged` から `MYLIST_UNPLAYED_CHANGED` を送る。
 
 - DAO の一覧・追加・削除は第1引数に `account` を取る。IPC ハンドラは `AccountManager.key` を渡す。非同期の長い処理 (スケジュール実行、マイリスト一括更新、プレイリストの取り込み) は、開始時点の `account` を控えて渡す。途中で切り替わっても、始めたアカウントの行を更新するため
 - `playlist_item` / `playlist_sync_base` は `playlist_id` で結びつくので `account` を持たない。ニコニコ側に触れるプレイリスト操作は、`library.ts` の `assertOwnPlaylist` で今のアカウントのものか確かめる

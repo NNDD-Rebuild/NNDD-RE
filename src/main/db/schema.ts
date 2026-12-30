@@ -6,7 +6,7 @@
  * 既存のオフライン NNDD ライブラリ DB をそのまま読み込めるようにする。
  */
 
-export const DB_SCHEMA_VERSION = '22';
+export const DB_SCHEMA_VERSION = '23';
 
 export const CREATE_TABLES = [
   /* NNDDREVideo - 動画本体 */
@@ -68,6 +68,7 @@ export const CREATE_TABLES = [
     lastRenewed REAL,
     icon TEXT,
     parentUrl TEXT,
+    videoIds TEXT, -- 中の動画IDの JSON 配列。まだ全件を取得していなければ NULL
     UNIQUE(account, url)
   );`,
 
@@ -299,10 +300,23 @@ export const Q = {
   SELECT_MYLISTS: `SELECT * FROM mylist WHERE account = ? ORDER BY isDir DESC, name;`,
   SELECT_MYLIST_PARENT: `SELECT parentUrl FROM mylist WHERE account = ? AND url = ?;`,
   INSERT_MYLIST: `
-    INSERT OR REPLACE INTO mylist (account, url, name, type, isDir, unPlayCount, lastRenewed, icon, parentUrl)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+    INSERT INTO mylist (account, url, name, type, isDir, unPlayCount, lastRenewed, icon, parentUrl)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(account, url) DO UPDATE SET
+      name = excluded.name, type = excluded.type, isDir = excluded.isDir,
+      lastRenewed = excluded.lastRenewed, icon = excluded.icon, parentUrl = excluded.parentUrl;`,
   UPDATE_MYLIST_NAME: `UPDATE mylist SET name = ? WHERE account = ? AND url = ?;`,
-  UPDATE_MYLIST_RENEWED: `UPDATE mylist SET unPlayCount = ?, lastRenewed = ? WHERE account = ? AND url = ?;`,
+  UPDATE_MYLIST_RENEWED: `UPDATE mylist SET lastRenewed = ? WHERE account = ? AND url = ?;`,
+  SELECT_MYLIST_VIDEO_IDS: `SELECT videoIds FROM mylist WHERE account = ? AND url = ?;`,
+  UPDATE_MYLIST_VIDEO_IDS: `UPDATE mylist SET videoIds = ? WHERE account = ? AND url = ?;`,
+  // 視聴履歴 (アプリ内・ニコニコ側) のどちらにも無い動画の数。中の動画が分からないマイリストは出てこない
+  SELECT_MYLIST_UNPLAYED: `
+    SELECT m.url AS url, COUNT(*) AS count
+    FROM mylist m, json_each(m.videoIds) v
+    WHERE m.account = ? AND m.isDir = 0
+      AND NOT EXISTS (SELECT 1 FROM history h WHERE h.videoId = v.value)
+      AND NOT EXISTS (SELECT 1 FROM nico_watch_history n WHERE n.account = m.account AND n.videoId = v.value)
+    GROUP BY m.url;`,
   UPDATE_MYLIST_PARENT: `UPDATE mylist SET parentUrl = ? WHERE account = ? AND url = ?;`,
   RELEASE_MYLIST_CHILDREN: `UPDATE mylist SET parentUrl = NULL WHERE account = ? AND parentUrl = ?;`,
   UPDATE_MYLIST_ICON: `UPDATE mylist SET icon = ? WHERE account = ? AND url = ?;`,

@@ -29,7 +29,7 @@ export class MyListAutoDownloader {
 
   /**
    * 1つのマイリストを更新し、新規動画があれば DL キューに追加する。
-   * @param enqueue false なら一覧の再取得と未再生数の更新だけ行い、DL キューには追加しない
+   * @param enqueue false なら一覧の再取得と、中の動画の記録 (未再生数の元) の更新だけ行い、DL キューには追加しない
    * @param makeSubfolder true ならマイリスト名のサブフォルダに保存する
    * @param account マイリストの持ち主のアカウント (長い処理の途中で切り替わっても、始めたアカウントの行を更新する)
    * @returns { fetched: 取得した動画数, queued: DLキューに追加した数 }
@@ -56,9 +56,7 @@ export class MyListAutoDownloader {
       queued++;
     }
 
-    // 実際の再生状況は分からないため、ライブラリ未登録のものを未再生とみなす
-    const unplayed = items.filter((it) => !knownKeys.has(it.videoId)).length;
-    this.library.myListDao.updateRenewed(account, myList.myListUrl, unplayed);
+    this.library.myListDao.updateRenewed(account, myList.myListUrl, items.map((it) => it.videoId));
 
     log.info(
       `mylist renew: ${myList.myListName} fetched=${items.length} queued=${queued}`

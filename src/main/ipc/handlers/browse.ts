@@ -1,7 +1,7 @@
-import { ipcMain } from 'electron';
+import { BrowserWindow, ipcMain } from 'electron';
 import { IpcChannel, RssType } from '@shared/types';
 import { extractMylistLikeId } from '@shared/utils/parseMylistUrl';
-import { mylistUrl } from '@shared/utils/nicoUrl';
+import { mylistUrl, seriesUrl } from '@shared/utils/nicoUrl';
 import type { RssTypeValue } from '@shared/types';
 import { NicoApi, NicoEndpoint, NicoHeaders } from '@shared/constants';
 import { getConfigStore } from '../../config/ConfigStore';
@@ -35,6 +35,16 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
   ipcMain.handle(IpcChannel.MYLIST_LIST, () => {
     return library.myListDao.list(AccountManager.key);
   });
+
+  ipcMain.handle(IpcChannel.MYLIST_UNPLAYED, () => {
+    return library.myListDao.unplayedCounts(AccountManager.key);
+  });
+
+  library.onUnplayedChanged = () => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(IpcChannel.MYLIST_UNPLAYED_CHANGED);
+    }
+  };
 
   // --- マイリスト (リモート取得) ---
   ipcMain.handle(IpcChannel.MYLIST_GET, async (_e, mylistId: string) => {
@@ -102,14 +112,18 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
   ipcMain.handle(IpcChannel.MYLIST_SERVER_ADD_ITEM, async (_e, args: { url: string; videoId: string }) => {
     const id = await ownMylistId(args.url);
     if (!id) throw new Error('自分のマイリストではないため、動画を追加できません');
+    const account = AccountManager.key;
     await MyListClient.addItem(id, args.videoId);
+    library.myListDao.addVideoIds(account, args.url, [args.videoId]);
     return true;
   });
 
-  ipcMain.handle(IpcChannel.MYLIST_SERVER_REMOVE_ITEM, async (_e, args: { url: string; itemIds: number[] }) => {
+  ipcMain.handle(IpcChannel.MYLIST_SERVER_REMOVE_ITEM, async (_e, args: { url: string; itemIds: number[]; videoIds?: string[] }) => {
     const id = await ownMylistId(args.url);
     if (!id) throw new Error('自分のマイリストではないため、動画を削除できません');
+    const account = AccountManager.key;
     await MyListClient.removeItems(id, args.itemIds);
+    if (args.videoIds) library.myListDao.removeVideoIds(account, args.url, args.videoIds);
     return true;
   });
 
@@ -134,14 +148,27 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
     async (_e, args: string | { url: string; type?: RssTypeValue }) => {
       const mylistUrl = typeof args === 'string' ? args : args.url;
       const type = typeof args === 'string' ? undefined : args.type;
-      return fetchAllMylistLikeItems(mylistUrl, type ?? 'mylist');
+      const account = AccountManager.key;
+      const items = await fetchAllMylistLikeItems(mylistUrl, type ?? 'mylist');
+      library.myListDao.setVideoIds(account, mylistUrl, items.map((it) => it.videoId));
+      return items;
     }
   );
 
   ipcMain.handle(
     IpcChannel.MYLIST_FETCH_PAGE,
     async (_e, args: { url: string; type?: RssTypeValue; page: number; pageSize?: number; cacheImages?: boolean }) => {
-      return fetchMylistLikeItems(args.url, args.type ?? 'mylist', args.page, args.pageSize ?? 100, args.cacheImages ?? true);
+      const account = AccountManager.key;
+      const res = await fetchMylistLikeItems(args.url, args.type ?? 'mylist', args.page, args.pageSize ?? 100, args.cacheImages ?? true);
+      const ids = res.items.map((it) => it.videoId);
+      // 1 ページに収まったと分かるときだけ全件とみなす。視聴できない動画は items に入らないため、
+      // ids の数は total より少ないことがある。チャンネルは 1 ページの件数が決まっていて、total を読み取れない (0) こともある
+      const fitsInPage =
+        res.total === ids.length ||
+        (args.type !== RssType.CHANNEL && res.total > 0 && res.total <= (args.pageSize ?? 100));
+      if (args.page === 1 && fitsInPage) library.myListDao.setVideoIds(account, args.url, ids);
+      else library.myListDao.addVideoIds(account, args.url, ids);
+      return res;
     }
   );
 
@@ -163,7 +190,15 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
   );
 
   ipcMain.handle(IpcChannel.SERIES_FETCH, async (_e, seriesId: string, currentVideoId?: string, requestedPage?: number) => {
-    return SeriesClient.fetchPage(seriesId, requestedPage, currentVideoId);
+    const account = AccountManager.key;
+    const res = await SeriesClient.fetchPage(seriesId, requestedPage, currentVideoId);
+    const id = SeriesClient.extractSeriesId(seriesId);
+    if (id) {
+      const ids = res.items.map((it) => it.videoId);
+      if (res.totalPages === 1) library.myListDao.setVideoIds(account, seriesUrl(id), ids);
+      else library.myListDao.addVideoIds(account, seriesUrl(id), ids);
+    }
+    return res;
   });
 
   ipcMain.handle(IpcChannel.VIDEO_GET_RELATED, async (_e, videoId: string) => {

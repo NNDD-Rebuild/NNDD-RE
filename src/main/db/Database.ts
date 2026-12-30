@@ -129,6 +129,8 @@ export class NnddDatabase {
     if (Number(from) <= 20) this.fixVideoKeys();
     // v21 → v22: ショート動画 (ss) を動画IDとして扱う前に、パスをキーにして登録していた行を直す
     if (Number(from) <= 21) this.fixVideoKeys((key) => /^ss\d+$/.test(key));
+    // v22 → v23: mylist に videoIds カラム追加 (未再生の件数を数えるため、中の動画を覚えておく)
+    if (Number(from) <= 22) this.addColumn('mylist', 'videoIds', 'TEXT');
   }
 
   /**

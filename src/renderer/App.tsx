@@ -18,6 +18,7 @@ import { HonkeMigrationPromptDialog } from './components/import/HonkeMigrationPr
 import { TelemetryConsentDialog } from './components/telemetry/TelemetryConsentDialog';
 import { trackRenderer } from './util/telemetry';
 import { useApplyTheme } from './hooks/useApplyTheme';
+import { useMylistUnplayed } from './hooks/mylist/useMylistUnplayed';
 import { Toast } from './components/common/Toast';
 
 /** 設定 > 起動時のタブ (ui.initialTab) の値 → タブID */
@@ -34,6 +35,7 @@ export default function App(): JSX.Element {
   const setLibraryViewMode = useAppStore((s) => s.setLibraryViewMode);
 
   useApplyTheme();
+  const mylistUnplayed = useMylistUnplayed();
 
   // 起動時に設定値をZustandストアに読み込む (設定変更の即時反映用)
   useEffect(() => {
@@ -205,7 +207,7 @@ export default function App(): JSX.Element {
                 : 'text-nndd-subtext hover:bg-nndd-border hover:text-nndd-text'
             ].join(' ')}
           >
-            {tab.label}
+            {tab.id === 'mylist' && mylistUnplayed > 0 ? `${tab.label} (${mylistUnplayed})` : tab.label}
           </button>
         ))}
         <LoginArea />

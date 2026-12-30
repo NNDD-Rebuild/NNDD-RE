@@ -157,6 +157,7 @@ export function MyListView(): JSX.Element {
 
   const showToast = useAppStore((s) => s.showToast);
   const isLoggedIn = useAppStore((s) => s.isLoggedIn);
+  const mylistUnplayed = useAppStore((s) => s.mylistUnplayed);
   // マイリスト・プレイリストはアカウントごと。切り替えたら読み込み直す
   const activeAccountId = useAppStore((s) => s.accounts.activeId);
   // mylists が更新された後に処理するために ref で保持
@@ -817,7 +818,8 @@ export function MyListView(): JSX.Element {
     try {
       await window.nndd.invoke(IpcChannel.MYLIST_SERVER_REMOVE_ITEM, {
         url: selected.mylist.myListUrl,
-        itemIds: [itemId]
+        itemIds: [itemId],
+        videoIds: [videoId]
       });
       mylistItemIdsRef.current.delete(videoId);
       setItems((prev) => prev.filter((it) => it.videoId !== videoId));
@@ -966,6 +968,12 @@ export function MyListView(): JSX.Element {
     else mylistChildren.set(key, [m]);
   }
 
+  /** 未再生の件数。フォルダは中のマイリストの合計 */
+  const unplayedOf = (ml: MyList): number =>
+    ml.isDir
+      ? (mylistChildren.get(ml.myListUrl) ?? []).reduce((sum, child) => sum + unplayedOf(child), 0)
+      : (mylistUnplayed[ml.myListUrl] ?? 0);
+
   const renderMylistRows = (parentUrl: string | null, depth: number): JSX.Element[] =>
     (mylistChildren.get(parentUrl) ?? []).flatMap((ml) => {
       const expanded = expandedFolders.has(ml.myListUrl);
@@ -977,6 +985,7 @@ export function MyListView(): JSX.Element {
           title={ml.isDir ? ml.myListName : ml.myListUrl}
           iconResetLabel={ml.isDir ? '既定に戻す' : '種別デフォルトに戻す'}
           depth={depth}
+          unplayed={unplayedOf(ml)}
           folder={ml.isDir ? { expanded, onToggle: () => toggleFolder(ml.myListUrl) } : undefined}
           drag={{
             onDragStart: () => setDragUrl(ml.myListUrl),

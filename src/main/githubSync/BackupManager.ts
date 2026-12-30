@@ -312,7 +312,11 @@ export class BackupManager {
       applied.ngList = true;
     }
     if (scope.myList && data.myList) {
-      this.library.myListDao.clearAll(account);
+      // 残るものは消さずに上書きする (消すと、中の動画の記録がなくなり未再生の件数が出なくなる)
+      const urls = new Set(data.myList.map((m) => m.url));
+      for (const m of this.library.myListDao.list(account)) {
+        if (!urls.has(m.myListUrl)) this.library.myListDao.remove(account, m.myListUrl);
+      }
       for (const m of data.myList) {
         this.library.myListDao.upsert(account, {
           myListUrl: m.url,
