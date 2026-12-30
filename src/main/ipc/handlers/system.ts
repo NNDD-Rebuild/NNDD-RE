@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
-import { ipcMain, dialog, shell, app, screen, BrowserWindow } from 'electron';
+import { ipcMain, dialog, shell, app, screen, clipboard, BrowserWindow } from 'electron';
 import { IpcChannel, type LogExportOptions, type LogExportRange } from '@shared/types';
 import {
   buildLogExportPreview,
@@ -10,6 +10,7 @@ import {
   syncLogExportHistory
 } from '../../util/LogExport';
 import { listLogUploads } from '../../util/LogExportHistory';
+import { isNicoVideoUrl } from '@shared/utils/videoId';
 import { ConnectionDiag } from '../../nicovideo';
 import { NicoContext } from '../../nicovideo/NicoContext';
 import { openLink, openInAppBrowser } from '../../util/ExternalLinkOpener';
@@ -65,6 +66,12 @@ export function registerSystemHandlers(ctx: IpcHandlerContext): void {
     logPath: getLogFilePath(),
     cacheDir: MovieCache.cacheDir(),
   }));
+
+  // クリップボードの動画URL (DLリストの入力欄に入れるため。元: 本家の copyFromClipboradToDlUrl)
+  ipcMain.handle(IpcChannel.SYS_CLIPBOARD_VIDEO_URL, () => {
+    const text = clipboard.readText().trim();
+    return isNicoVideoUrl(text) ? text : null;
+  });
 
   // 動画保存先ドライブの空き容量 (DLリスト・ライブラリ画面の下部表示用。元: 本家の updateDownloadStatusBar)
   ipcMain.handle(IpcChannel.SYS_GET_FREE_SPACE, async () => {

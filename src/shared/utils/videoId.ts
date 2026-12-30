@@ -31,6 +31,21 @@ const NICO_HOST_RE = /(?:^|\.)(?:nicovideo\.jp|nico\.ms)$/i;
 const VIDEO_ID_IN_URL_RE = new RegExp(`(?<![A-Za-z0-9])(${VIDEO_ID_BODY})(?![A-Za-z0-9])`, 'i');
 const NUMERIC_WATCH_RE = /\/watch\/(\d+)(?!\d)/;
 
+/** ニコニコの動画ページのURL (nicovideo.jp の /watch/ か、短縮URLの nico.ms) か。生放送のURLは含まない */
+export function isNicoVideoUrl(text: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+  if (!NICO_HOST_RE.test(url.hostname)) return false;
+  const m = url.pathname.match(/^(?:\/watch)?\/([a-z]{0,2}\d+)\/?$/i);
+  if (!m || (!isVideoId(m[1].toLowerCase()) && !NUMERIC_WATCH_RE.test(url.pathname))) return false;
+  return true;
+}
+
 /**
  * 入力から動画IDを取り出す。ID単体、または空白を含まない URL (ドメイン問わず) のパス・クエリ・ハッシュに
  * 動画IDを含むもの (watch / 大百科 / まとめサイト 等) が対象。該当しなければ null。

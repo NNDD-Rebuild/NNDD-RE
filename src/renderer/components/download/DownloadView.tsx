@@ -33,6 +33,8 @@ export function DownloadView(): JSX.Element {
   const [mylistAdding, setMylistAdding] = useState(false);
   const [mylistError, setMylistError] = useState<string | null>(null);
   const [makeSubfolder, setMakeSubfolder] = useState(false);
+  /** クリップボードから入力欄に入れた最後のURL */
+  const lastClipboardUrlRef = useRef<string | null>(null);
 
   // 入力欄の値からマイリスト/シリーズ/投稿者URLかを判定 (サブフォルダ作成チェックボックスの表示制御用)
   const bulkAddKind = useMemo((): 'mylist' | 'series' | 'user' | null => {
@@ -149,7 +151,10 @@ export function DownloadView(): JSX.Element {
     if (counts.already > 0) {
       showToast(counts.added === 0 && counts.already === 1 ? ALREADY_QUEUED_MESSAGE : describeEnqueueMany(counts));
     }
-    return errors.length === 0 && !declined;
+    const ok = errors.length === 0 && !declined;
+    // 自動で入力欄に入ったURLを、貼り付けなどで追加したときは、入力欄に残さない
+    if (ok) setVideoId((cur) => (cur === lastClipboardUrlRef.current && lines.includes(cur) ? '' : cur));
+    return ok;
   };
 
   /** 入力欄の内容を追加する。追加できなかったときは、やり直せるよう入力を残す */
@@ -193,6 +198,38 @@ export function DownloadView(): JSX.Element {
     };
     document.addEventListener('paste', onPaste);
     return () => document.removeEventListener('paste', onPaste);
+  }, [activeTab]);
+
+  // タブを開いたときと、他のアプリから戻ったときに、クリップボードの動画URLを入力欄に入れる (元: 本家の copyFromClipboradToDlUrl)。
+  // 入力中の文字は消さない。一度入れたURLは、消したり追加したりしたあとに入れ直さない
+  useEffect(() => {
+    if (activeTab !== 'download') return;
+    let alive = true;
+    const fill = (): void => {
+      Promise.all([
+        window.nndd.invoke<string | null>(IpcChannel.SYS_CLIPBOARD_VIDEO_URL),
+        window.nndd.invoke<DownloadQueueItem[]>(IpcChannel.DOWNLOAD_LIST)
+      ])
+        .then(([url, list]) => {
+          if (!alive || !url || url === lastClipboardUrlRef.current) return;
+          const id = extractVideoIdFromInput(url);
+          if (list.some((it) => it.videoId === id)) return;
+          setVideoId((cur) => {
+            if (cur.trim()) return cur;
+            lastClipboardUrlRef.current = url;
+            return url;
+          });
+        })
+        .catch(() => {
+          // 読めなくても、手で入力できる
+        });
+    };
+    fill();
+    window.addEventListener('focus', fill);
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', fill);
+    };
   }, [activeTab]);
 
   const handleCancel = (id: string): void => {

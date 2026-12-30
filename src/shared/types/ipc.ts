@@ -438,6 +438,8 @@ export const IpcChannel = {
   // システム
   /** 内蔵ブラウザウィンドウで URL/ファイルを開く */
   SYS_OPEN_IN_BROWSER: 'nndd:sys:openInBrowser',
+  /** クリップボードにあるニコニコ動画の動画URL → string | null (それ以外の内容は渡さない) */
+  SYS_CLIPBOARD_VIDEO_URL: 'nndd:sys:clipboardVideoUrl',
   /** 動画保存先ドライブの空き容量 → { freeBytes: number; totalBytes: number } | null */
   SYS_GET_FREE_SPACE: 'nndd:sys:getFreeSpace',
 
