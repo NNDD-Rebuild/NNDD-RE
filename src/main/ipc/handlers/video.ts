@@ -139,6 +139,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
             originalPath: video.uri,
             videoId: params.videoId,
             searchPlaylist: params.searchPlaylist,
+            searchPlaylistTitles: params.searchPlaylistTitles,
             disableFolderAutoNext: true,
             autoNext: params.autoNext,
             audioOnly: params.audioOnly,

@@ -31,6 +31,8 @@ export interface OpenPlayerParams {
   folderPlaylist?: string[];
   /** 検索結果連続再生用: videoId の配列 */
   searchPlaylist?: string[];
+  /** searchPlaylist の動画の題名 (videoId → 題名)。プレイヤーの「プレイリスト」タブに出す */
+  searchPlaylistTitles?: Record<string, string>;
   /** LANライブラリのHTTPストリーミングURL (例: http://192.168.x.x:12345/NNDDServer/sm123) */
   streamUrl?: string;
   localFiles?: PlayerLocalFiles;

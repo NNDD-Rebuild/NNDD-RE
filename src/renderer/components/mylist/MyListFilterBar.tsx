@@ -49,6 +49,7 @@ export function MyListFilterBar({
           openVideo({
             videoId: videoIds[startIdx >= 0 ? startIdx : 0],
             searchPlaylist: videoIds,
+            searchPlaylistTitles: Object.fromEntries(filteredItems.map((it) => [it.videoId, it.title])),
             audioOnly: audioOnly || undefined,
           });
         }}

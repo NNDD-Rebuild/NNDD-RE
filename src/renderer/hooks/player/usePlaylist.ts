@@ -11,6 +11,14 @@ type ActivePlaylist =
   | { type: 'folder'; list: string[]; idx: number }
   | { type: 'series'; list: MyListItem[]; idx: number };
 
+/** 件数 length の一覧で、idx から step (1 か -1) だけ動いた位置。無ければ -1。loop なら端で反対側へ回る (1 件だけのときは回らない) */
+function stepIndex(length: number, idx: number, step: 1 | -1, loop: boolean): number {
+  if (idx < 0) return -1;
+  const next = idx + step;
+  if (next >= 0 && next < length) return next;
+  return loop && length > 1 ? (next + length) % length : -1;
+}
+
 /**
  * 連続再生 (シリーズ / 関連動画 / フォルダ / 検索結果プレイリスト) と前後スキップ。
  *
@@ -25,7 +33,8 @@ export function usePlaylist({
   watchRef,
   playInfoRef,
   audioOnlyRef,
-  initSeqRef
+  initSeqRef,
+  repeatAll,
 }: {
   /** watch?.videoId (関連動画の取得トリガ) */
   watchVideoId: string | undefined;
@@ -38,6 +47,8 @@ export function usePlaylist({
   audioOnlyRef: MutableRefObject<boolean>;
   /** 動画を開くたびに増える番号 */
   initSeqRef: MutableRefObject<number>;
+  /** 検索結果・フォルダの一覧の最後まで進んだら、先頭に戻るか */
+  repeatAll: boolean;
 }) {
   const [autoNextSeries, setAutoNextSeries] = useState(false);
   const autoNextSeriesRef = useRef(false);
@@ -60,6 +71,10 @@ export function usePlaylist({
   const currentLocalPathRef = useRef<string>('');
   const [searchPlaylist, setSearchPlaylist] = useState<string[]>([]);
   const searchPlaylistRef = useRef<string[]>([]);
+  /** 検索結果プレイリストの題名 (videoId → 題名)。一覧を開いた画面から 1 度だけ渡されるので、次の動画へ進んでも残す */
+  const [searchTitles, setSearchTitles] = useState<Record<string, string>>({});
+  const repeatAllRef = useRef(repeatAll);
+  repeatAllRef.current = repeatAll;
 
   useEffect(() => { searchPlaylistRef.current = searchPlaylist; }, [searchPlaylist]);
 
@@ -101,6 +116,18 @@ export function usePlaylist({
   const getSearchPlaylist = (): string[] => searchPlaylistRef.current;
   const getFolderVideos = (): string[] => folderVideosRef.current;
 
+  /** 一覧の中で idx の次 (前) にあたる位置。無ければ -1。全体リピート中は端で反対側へ回る */
+  const nextIndex = (list: readonly unknown[], idx: number): number => stepIndex(list.length, idx, 1, repeatAllRef.current);
+  const prevIndex = (list: readonly unknown[], idx: number): number => stepIndex(list.length, idx, -1, repeatAllRef.current);
+
+  /** 全体リピート中で、一覧が再生中の 1 本だけか (同じ動画を最初から再生し直す) */
+  const isRepeatingSingle = (): boolean => {
+    if (!repeatAllRef.current) return false;
+    const active = getActivePlaylist();
+    if (active?.list.length !== 1) return false;
+    return active.type === 'search' || (active.type === 'folder' && autoNextFolderRef.current);
+  };
+
   /** フォルダ内動画リストを ref → state の順で更新 */
   const updateFolderVideos = (list: string[]): void => {
     folderVideosRef.current = list;
@@ -136,8 +163,8 @@ export function usePlaylist({
     }
     const pl = searchPlaylistRef.current;
     if (pl.length > 0) {
-      const idx = pl.indexOf(currentId ?? '');
-      if (idx >= 0 && idx < pl.length - 1) return pl[idx + 1];
+      const next = nextIndex(pl, pl.indexOf(currentId ?? ''));
+      if (next >= 0) return pl[next];
     }
     return null;
   };
@@ -191,10 +218,10 @@ export function usePlaylist({
 
     if (autoNextFolderRef.current && isLocalRef.current) {
       const vids = folderVideosRef.current;
-      const idx = vids.indexOf(currentLocalPathRef.current);
-      if (idx >= 0 && idx < vids.length - 1) {
+      const next = nextIndex(vids, vids.indexOf(currentLocalPathRef.current));
+      if (next >= 0) {
         openVideo({
-          localPath: vids[idx + 1], folderPlaylist: vids, autoNext: true, audioOnly: isAudio,
+          localPath: vids[next], folderPlaylist: vids, autoNext: true, audioOnly: isAudio,
         });
         return true;
       }
@@ -203,10 +230,10 @@ export function usePlaylist({
     const pl = searchPlaylistRef.current;
     if (pl.length > 0) {
       const currentId = watchRef.current?.videoId ?? playInfoRef.current?.videoId;
-      const idx = pl.indexOf(currentId ?? '');
-      if (idx >= 0 && idx < pl.length - 1) {
+      const next = nextIndex(pl, pl.indexOf(currentId ?? ''));
+      if (next >= 0) {
         openVideo({
-          videoId: pl[idx + 1], searchPlaylist: pl, autoNext: true, audioOnly: isAudio,
+          videoId: pl[next], searchPlaylist: pl, autoNext: true, audioOnly: isAudio,
         });
         return true;
       }
@@ -245,18 +272,20 @@ export function usePlaylist({
     if (!active) return;
 
     if (active.type === 'search') {
-      if (active.idx < active.list.length - 1) {
+      const next = nextIndex(active.list, active.idx);
+      if (next >= 0) {
         openVideo({
-          videoId: active.list[active.idx + 1], searchPlaylist: active.list, audioOnly: isAudio,
+          videoId: active.list[next], searchPlaylist: active.list, audioOnly: isAudio,
         });
       }
       return;
     }
 
     if (active.type === 'folder') {
-      if (active.idx < active.list.length - 1) {
+      const next = nextIndex(active.list, active.idx);
+      if (next >= 0) {
         openVideo({
-          localPath: active.list[active.idx + 1], folderPlaylist: active.list, audioOnly: isAudio,
+          localPath: active.list[next], folderPlaylist: active.list, audioOnly: isAudio,
           keepFolderAutoNext: true,
         });
       }
@@ -297,18 +326,20 @@ export function usePlaylist({
     if (!active) return;
 
     if (active.type === 'search') {
-      if (active.idx > 0) {
+      const prev = prevIndex(active.list, active.idx);
+      if (prev >= 0) {
         openVideo({
-          videoId: active.list[active.idx - 1], searchPlaylist: active.list, audioOnly: isAudio,
+          videoId: active.list[prev], searchPlaylist: active.list, audioOnly: isAudio,
         });
       }
       return;
     }
 
     if (active.type === 'folder') {
-      if (active.idx > 0) {
+      const prev = prevIndex(active.list, active.idx);
+      if (prev >= 0) {
         openVideo({
-          localPath: active.list[active.idx - 1], folderPlaylist: active.list, audioOnly: isAudio,
+          localPath: active.list[prev], folderPlaylist: active.list, audioOnly: isAudio,
           keepFolderAutoNext: true,
         });
       }
@@ -345,12 +376,10 @@ export function usePlaylist({
 
   const canSkipNext = useMemo(() => {
     if (searchPlaylist.length > 0 && currentVideoId) {
-      const idx = searchPlaylist.indexOf(currentVideoId);
-      return idx >= 0 && idx < searchPlaylist.length - 1;
+      return stepIndex(searchPlaylist.length, searchPlaylist.indexOf(currentVideoId), 1, repeatAll) >= 0;
     }
     if (folderVideos.length > 0 && isLocal) {
-      const idx = folderVideos.indexOf(currentLocalPathRef.current);
-      return idx >= 0 && idx < folderVideos.length - 1;
+      return stepIndex(folderVideos.length, folderVideos.indexOf(currentLocalPathRef.current), 1, repeatAll) >= 0;
     }
     if (seriesItems.length > 0 && currentVideoId) {
       const idx = seriesItems.findIndex((i) => i.videoId === currentVideoId);
@@ -358,16 +387,14 @@ export function usePlaylist({
       return seriesPageRef.current < seriesTotalPagesRef.current;
     }
     return undefined;
-  }, [searchPlaylist, folderVideos, seriesItems, currentVideoId, isLocal]);
+  }, [searchPlaylist, folderVideos, seriesItems, currentVideoId, isLocal, repeatAll]);
 
   const canSkipPrev = useMemo(() => {
     if (searchPlaylist.length > 0 && currentVideoId) {
-      const idx = searchPlaylist.indexOf(currentVideoId);
-      return idx > 0;
+      return stepIndex(searchPlaylist.length, searchPlaylist.indexOf(currentVideoId), -1, repeatAll) >= 0;
     }
     if (folderVideos.length > 0 && isLocal) {
-      const idx = folderVideos.indexOf(currentLocalPathRef.current);
-      return idx > 0;
+      return stepIndex(folderVideos.length, folderVideos.indexOf(currentLocalPathRef.current), -1, repeatAll) >= 0;
     }
     if (seriesItems.length > 0 && currentVideoId) {
       const idx = seriesItems.findIndex((i) => i.videoId === currentVideoId);
@@ -375,7 +402,7 @@ export function usePlaylist({
       return seriesPageRef.current > 1;
     }
     return undefined;
-  }, [searchPlaylist, folderVideos, seriesItems, currentVideoId, isLocal]);
+  }, [searchPlaylist, folderVideos, seriesItems, currentVideoId, isLocal, repeatAll]);
 
   // ── UI (チェックボックス / VideoInfoView) からの変更 ──────────
   /** 設定は保存せず、このプレイヤーでだけフォルダ内連続再生を有効にする */
@@ -440,6 +467,9 @@ export function usePlaylist({
     autoNextFolder,
     autoNextFolderRef,
     folderVideos,
+    searchPlaylist,
+    searchTitles,
+    setSearchTitles,
     currentLocalPathRef,
     canSkipNext,
     canSkipPrev,
@@ -447,6 +477,7 @@ export function usePlaylist({
     getSearchPlaylist,
     getFolderVideos,
     updateFolderVideos,
+    isRepeatingSingle,
     isAutoPlayActive,
     resetPlayedRelated,
     getNextVideoId,

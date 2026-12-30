@@ -10,6 +10,7 @@ import { InfoContent } from './videoInfo/InfoContent';
 import { SeriesTabContent } from './videoInfo/SeriesTabContent';
 import { RelatedTabContent } from './videoInfo/RelatedTabContent';
 import { isSavedLiveId } from '@shared/utils/liveId';
+import { PlaylistTabContent, type PlayQueueControls } from './videoInfo/PlaylistTabContent';
 import { PastCommentsPanel } from './videoInfo/PastCommentsPanel';
 
 // 説明文ヘルパーは LiveProgramInfo などが従来どおりこのファイルから import できるよう再 export する
@@ -53,15 +54,15 @@ interface Props {
   onAutoNextRelatedChange?: (v: boolean) => void;
   /** 関連動画一覧読み込み完了 */
   onRelatedLoaded?: (items: MyListItem[]) => void;
-  /** タブバーがペイン幅に収まらない時、必要な幅(px)を通知 (スクロールでなくペイン幅拡大で対応するため) */
-  onTabsOverflow?: (neededWidth: number) => void;
+  /** 連続再生中の一覧。指定したときだけ「プレイリスト」タブを出す (ブラウザ版では渡さない) */
+  playQueue?: PlayQueueControls;
   /** コメントNGリスト (動画上のコメント描画と共有するため親が保持) */
   ngList: NgListItem[];
   onAddNg: (item: NgListItem) => Promise<void>;
   onRemoveNg: (item: NgListItem) => Promise<void>;
 }
 
-type Tab = 'info' | 'comments' | 'pastComments' | 'series' | 'related';
+type Tab = 'info' | 'comments' | 'pastComments' | 'series' | 'related' | 'playlist';
 
 /** 分割チャンクサイズ (過去コメント非同期ロード用) */
 const CHUNK_SIZE = 2000;
@@ -92,7 +93,7 @@ export function VideoInfoView({
   autoNextRelated = false,
   onAutoNextRelatedChange,
   onRelatedLoaded,
-  onTabsOverflow,
+  playQueue,
   ngList,
   onAddNg,
   onRemoveNg
@@ -166,33 +167,6 @@ export function VideoInfoView({
     if ((!watch?.videoId || (isLocal && !autoNextRelated)) && tab === 'related') setTab('info');
   // eslint-disable-next-line react-hooks/exhaustive-deps -- タブ切替では発火させず、動画・再生元・連続再生設定が変わった時だけ判定する
   }, [watch?.videoId, isLocal, autoNextRelated]);
-
-  // タブバーがペイン幅に収まらない時、必要な幅を親に通知 (スクロールでなくペイン幅拡大で対応)
-  // outer: overflow-x-auto なスクロールコンテナ。CSSの zoom は「zoom適用要素自身の
-  // scrollWidth」には反映されず zoom未適用の内部座標系の値を返す一方、
-  // 「zoom非適用の親から見た占有幅」には反映される (実測: zoom=1.5 で inner.scrollWidth=304,
-  // outer.scrollWidth=456=304*1.5)。そのため判定・必要幅の計算は必ず outer 側の値を使う。
-  // inner(zoom適用+w-max)は、タブ増減による中身のサイズ変化を ResizeObserver に伝える
-  // トリガーとしてのみ用いる。
-  const tabBarOuterRef = useRef<HTMLDivElement>(null);
-  const tabBarInnerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const outer = tabBarOuterRef.current;
-    const inner = tabBarInnerRef.current;
-    if (!outer || !inner || !onTabsOverflow) return;
-
-    const checkOverflow = (): void => {
-      if (outer.scrollWidth > outer.clientWidth) {
-        onTabsOverflow(outer.scrollWidth);
-      }
-    };
-
-    const ro = new ResizeObserver(checkOverflow);
-    ro.observe(outer);
-    ro.observe(inner);
-    checkOverflow();
-    return () => ro.disconnect();
-  }, [onTabsOverflow]);
 
   // タブ変更時に過去コメントタブのアクティブ状態を親に通知
   const prevTabRef = useRef<Tab>(tab);
@@ -369,9 +343,9 @@ export function VideoInfoView({
 
   return (
     <div className="flex flex-col h-full">
-      {/* タブバー: outer=生px幅のスクロールコンテナ, inner=zoom適用+content-fit幅 */}
-      <div ref={tabBarOuterRef} className="shrink-0 border-b border-nndd-border overflow-x-auto">
-        <div ref={tabBarInnerRef} className="flex w-max" style={{ zoom: tabZoom }}>
+      {/* タブバー: ペインの幅に収まらないタブは次の段へ折り返す */}
+      <div className="shrink-0 border-b border-nndd-border">
+        <div className="flex flex-wrap" style={{ zoom: tabZoom }}>
           <TabButton
             label="動画情報"
             active={tab === 'info'}
@@ -406,6 +380,13 @@ export function VideoInfoView({
               onClick={() => setTab('related')}
             />
           )}
+          {playQueue && (
+            <TabButton
+              label="プレイリスト"
+              active={tab === 'playlist'}
+              onClick={() => setTab('playlist')}
+            />
+          )}
         </div>
       </div>
 
@@ -429,6 +410,8 @@ export function VideoInfoView({
             onAutoNextChange={onAutoNextRelatedChange}
             onLoaded={onRelatedLoaded}
           />
+        ) : tab === 'playlist' && playQueue ? (
+          <PlaylistTabContent {...playQueue} />
         ) : tab === 'comments' ? (
           <CommentList
             comments={comments}

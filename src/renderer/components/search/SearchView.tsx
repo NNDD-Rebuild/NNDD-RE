@@ -487,6 +487,7 @@ export function SearchView(): JSX.Element {
                 openVideo({
                   videoId: videoIds[0],
                   searchPlaylist: videoIds,
+                  searchPlaylistTitles: Object.fromEntries(results.map((r) => [r.videoId, r.title])),
                   audioOnly: audioOnly || undefined,
                 });
               }}

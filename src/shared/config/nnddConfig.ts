@@ -206,6 +206,8 @@ export interface NnddConfig {
     volumeNormalize: boolean;
     /** リピート再生 */
     repeat: boolean;
+    /** 連続再生の一覧 (検索結果・プレイリスト・フォルダ) の最後まで進んだら、先頭に戻って続ける。repeat とは同時に使わない */
+    repeatAll: boolean;
     /**
      * niconicoモード: NNDD-REのニコニコログイン情報を WebContentsView に引き継ぐ
      * ON にすると `persist:niconico` パーティションに NNDD-RE 側 Cookie を注入する
@@ -570,6 +572,7 @@ export const DEFAULT_CONFIG: NnddConfig = {
     keepPlaybackRate: false,
     volumeNormalize: false,
     repeat: false,
+    repeatAll: false,
     niconicoInheritLogin: true,
     commentListDisplay: 'tab',
     sidebarWidth: 320,

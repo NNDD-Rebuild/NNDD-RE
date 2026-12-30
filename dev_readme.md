@@ -609,6 +609,7 @@ const off = window.nndd.on(
 
 - **`useConfig.ts`**: 設定値の読み書き。型と既定値は `src/shared/config/nnddConfig.ts` の `NnddConfig` / `DEFAULT_CONFIG` から決まる (画面側に既定値を書かない)。`CONFIG_CHANGED` を受けて、他の画面・ウィンドウでの変更を反映する。「開いたときの初期値」として使い、ウィンドウごとに切り替えられる設定には `{ initialOnly: true }` を指定する
 - **`useKeyboardShortcuts.ts`**: プレイヤーのキーバインド管理
+- **`player/usePlaylist.ts`**: 連続再生 (シリーズ / 関連動画 / フォルダ / 検索結果・プレイリスト) と前後スキップ。「プレイリスト」タブの並べ替えは、この中の一覧だけを変える (保存済みのプレイリストは変えない)。再生できない動画を飛ばした回数は、`playing` イベントで実際に再生が始まるまで戻さない (全体リピートで、壊れたファイルを飛ばし続けないため)
 - `hooks/library/` / `hooks/live/` / `hooks/mylist/` / `hooks/player/`: 画面ごとの個別フック (例: `useLanLibrary.ts`、`useLiveHls.ts`)
 
 ### Store（Zustand）

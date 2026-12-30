@@ -561,16 +561,21 @@ export function MyListView(): JSX.Element {
 
   // プレイリストを開いているときは、リストの並び順で次の動画へ自動再生する
   // (検索結果の連続再生と同じ searchPlaylist で渡す。絞り込み中は絞り込んだ一覧が対象)
-  const playlistQueue = (): string[] | undefined =>
-    selected?.kind === 'playlist' ? filteredItems.map((it) => it.videoId) : undefined;
+  const playlistQueue = (): { searchPlaylist: string[]; searchPlaylistTitles: Record<string, string> } | undefined =>
+    selected?.kind === 'playlist'
+      ? {
+          searchPlaylist: filteredItems.map((it) => it.videoId),
+          searchPlaylistTitles: Object.fromEntries(filteredItems.map((it) => [it.videoId, it.title]))
+        }
+      : undefined;
   const handlePlay = (videoId: string): void => {
-    openVideo({ videoId, searchPlaylist: playlistQueue() });
+    openVideo({ videoId, ...playlistQueue() });
   };
   const handlePlayAudioOnly = (videoId: string): void => {
     openVideo({
       videoId,
       audioOnly: true,
-      searchPlaylist: playlistQueue()
+      ...playlistQueue()
     });
   };
   const handleDownload = (videoId: string, kind?: DownloadKind): void => {

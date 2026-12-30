@@ -17,6 +17,7 @@ import { ensureCommandResolved } from './util/commentCommands';
 import { CommentPostBar } from './components/player/CommentPostBar';
 import { holdCommentResize } from './components/player/CommentOverlay';
 import { useWheelControl } from './hooks/player/useWheelControl';
+import type { PlayQueueControls } from './components/player/videoInfo/PlaylistTabContent';
 import { overlayRoot } from './util/overlayRoot';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useConfig } from './hooks/useConfig';
@@ -199,12 +200,34 @@ export default function PlayerApp(): JSX.Element {
   useEffect(() => { isLocalRef.current = isLocal; }, [isLocal]);
   useEffect(() => { watchRef.current = watch; }, [watch]);
 
+  /** ブラウザ版は別ウィンドウを開けないため、window設定でも常にタブ表示にフォールバックする */
+  const isWebPlayer = (globalThis as { __NNDD_WEB__?: boolean }).__NNDD_WEB__ === true;
+
+  const [repeat, setRepeat] = useConfig('player.repeat', { initialOnly: true });
+  const repeatRef = useRef(repeat);
+  repeatRef.current = repeat;
+  const [repeatAllConfig, setRepeatAll] = useConfig('player.repeatAll');
+  // ブラウザ版には「プレイリスト」タブが無く、OFF にできない
+  const repeatAll = repeatAllConfig && !isWebPlayer;
+  // 1 本だけのリピートと全体リピートは、後から ON にした方だけを有効にする
+  const toggleRepeat = (): void => {
+    void setRepeat(!repeat);
+    if (!repeat && repeatAll) void setRepeatAll(false);
+  };
+  // メインウィンドウのプレイリスト画面で ON にされたときも、1 本だけのリピートを外す
+  useEffect(() => {
+    if (repeatAll && repeatRef.current) void setRepeat(false);
+  }, [repeatAll, setRepeat]);
+
   const {
     autoNextSeries,
     autoNextRelated,
     autoNextFolder,
     autoNextFolderRef,
     folderVideos,
+    searchPlaylist,
+    searchTitles,
+    setSearchTitles,
     currentLocalPathRef,
     canSkipNext,
     canSkipPrev,
@@ -212,6 +235,7 @@ export default function PlayerApp(): JSX.Element {
     getSearchPlaylist,
     getFolderVideos,
     updateFolderVideos,
+    isRepeatingSingle,
     isAutoPlayActive,
     resetPlayedRelated,
     getNextVideoId,
@@ -234,13 +258,13 @@ export default function PlayerApp(): JSX.Element {
     watchRef,
     playInfoRef,
     audioOnlyRef: inheritAudioOnlyRef,
-    initSeqRef
+    initSeqRef,
+    repeatAll,
   });
 
   useApplyTheme();
 
-  const { sidebarWidth, isSidebarDragging, handleTabsOverflow, onSidebarDividerMouseDown } =
-    useSidebarResize();
+  const { sidebarWidth, isSidebarDragging, onSidebarDividerMouseDown } = useSidebarResize();
 
   const [defaultQuality] = useConfig('player.defaultQuality');
   const [controlsAlwaysVisible] = useConfig('player.controlsAlwaysVisible');
@@ -249,9 +273,6 @@ export default function PlayerApp(): JSX.Element {
   const [localPostWatch, setLocalPostWatch] = useState<WatchPageInfo | null>(null);
   /** DL 済み動画を開いているときの、ログイン中の自分のユーザーID */
   const [localViewerId, setLocalViewerId] = useState<string | undefined>(undefined);
-  const [repeat, setRepeat] = useConfig('player.repeat', { initialOnly: true });
-  const repeatRef = useRef(repeat);
-  repeatRef.current = repeat;
   const defaultQualityRef = useRef(defaultQuality);
   defaultQualityRef.current = defaultQuality;
   const { ngList, addNg, removeNg } = useNgList();
@@ -270,8 +291,6 @@ export default function PlayerApp(): JSX.Element {
     showPastComments
   });
   const [commentListDisplay] = useConfig('player.commentListDisplay', { initialOnly: true });
-  /** ブラウザ版は別ウィンドウを開けないため、window設定でも常にタブ表示にフォールバックする */
-  const isWebPlayer = (globalThis as { __NNDD_WEB__?: boolean }).__NNDD_WEB__ === true;
   /** スマホ (タッチデバイス) のブラウザ版: 操作バーは常時表示せず一定時間で消す */
   const isMobileTouch = isWebPlayer && typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
   const [controlUiSize] = useConfig('player.controlUiSize');
@@ -300,6 +319,17 @@ export default function PlayerApp(): JSX.Element {
     setIsHls(hls);
     setSrcSeq((n) => n + 1);
   };
+
+  // 続けて飛ばした回数は、実際に再生が始まってから数え直す。開けた時点で戻すと、
+  // 壊れたファイルばかりの一覧を全体リピートしたときに、いつまでも飛ばし続ける
+  useEffect(() => {
+    if (!video) return;
+    const onPlaying = (): void => {
+      if (srcInitSeqRef.current === initSeqRef.current) consecutiveSkipRef.current = 0;
+    };
+    video.addEventListener('playing', onPlaying);
+    return () => video.removeEventListener('playing', onPlaying);
+  }, [video]);
 
   /** 今 video 要素に載っている動画の ID (切り替えの途中なら前の動画。載っていなければ null) */
   const getLoadedVideoId = (): string | null => {
@@ -375,6 +405,7 @@ export default function PlayerApp(): JSX.Element {
       cancelHistoryBlocked();
       if (!params.autoNext) {
         resetPlayedRelated();
+        consecutiveSkipRef.current = 0;
       }
       setNicowariFiles([]);
       setActiveNicowari(null);
@@ -394,6 +425,7 @@ export default function PlayerApp(): JSX.Element {
       } else {
         updateSearchPlaylist([]);
       }
+      if (params.searchPlaylistTitles) setSearchTitles(params.searchPlaylistTitles);
       if (params.localPath) {
         await initLocal(
           params.localPath,
@@ -477,7 +509,7 @@ export default function PlayerApp(): JSX.Element {
     if (srcInitSeqRef.current !== initSeqRef.current) return;
     consecutiveSkipRef.current = 0;
     const v = videoElementRef.current;
-    if (repeatRef.current && v) {
+    if (v && (repeatRef.current || isRepeatingSingle())) {
       v.currentTime = 0;
       v.play().catch(() => {});
       return;
@@ -614,10 +646,10 @@ export default function PlayerApp(): JSX.Element {
       throw new Error(stream.error);
     }
 
-    consecutiveSkipRef.current = 0;
     resumeFinishedRef.current = false;
     pendingSeekRef.current = resumeSec && resumeSec > 0 ? resumeSec : 0;
     if (stream.niconico) {
+      consecutiveSkipRef.current = 0; // 埋め込みでは再生の開始を受け取れない
       setNiconicoVideoId(videoId);
       setSrc('');
       setIsHls(false);
@@ -713,7 +745,6 @@ export default function PlayerApp(): JSX.Element {
   const initStreamUrl = (url: string, resumeSec?: number): void => {
     setNiconicoVideoId(null);
     resetVideoState(false);
-    consecutiveSkipRef.current = 0;
     resumeFinishedRef.current = false;
     pendingSeekRef.current = resumeSec ?? 0;
     const m = url.match(/\/((?:sm|nm|so|ss|ax|sd|ca|cd|cw|zb|ze|yo)\d+)\/?$/);
@@ -756,7 +787,6 @@ export default function PlayerApp(): JSX.Element {
         .then((vids) => { if (seq === initSeqRef.current) updateFolderVideos(vids); })
         .catch(() => { if (seq === initSeqRef.current) updateFolderVideos([]); });
     }
-    consecutiveSkipRef.current = 0;
     pendingSeekRef.current = resumeSec && resumeSec > 0 ? resumeSec : 0;
     // 動画はループバック HTTP 経由で配信する (custom protocol はシークで壊れる)。
     // ポートとトークンは main プロセスにしかないため IPC で URL を組み立てる。
@@ -1104,6 +1134,31 @@ export default function PlayerApp(): JSX.Element {
     };
   };
 
+  /** 「プレイリスト」タブに出す、連続再生中の一覧 */
+  const isFolderQueue = searchPlaylist.length === 0 && isLocal && folderVideos.length > 0;
+  const queueEntries = isFolderQueue ? folderVideos : searchPlaylist;
+  const playQueue: PlayQueueControls | undefined = isWebPlayer ? undefined : {
+    queue: {
+      kind: isFolderQueue ? 'folder' : 'list',
+      entries: queueEntries,
+      currentIndex: queueEntries.indexOf(isFolderQueue ? currentLocalPathRef.current : currentVideoId ?? ''),
+      labelOf: isFolderQueue
+        ? (p) => (p.split(/[\\/]/).pop() ?? p).replace(/\.[^.]+$/, '')
+        : (id) => searchTitles[id] ?? (id === currentVideoId ? watch?.title : undefined) ?? id
+    },
+    onPlay: (index) => openVideo(isFolderQueue
+      ? {
+          localPath: folderVideos[index], folderPlaylist: folderVideos, keepFolderAutoNext: true,
+          audioOnly: inheritAudioOnlyRef.current || undefined
+        }
+      : { videoId: searchPlaylist[index], searchPlaylist, audioOnly: inheritAudioOnlyRef.current || undefined }),
+    onChange: isFolderQueue ? updateFolderVideos : updateSearchPlaylist,
+    repeatAll,
+    onRepeatAllChange: (v) => { void setRepeatAll(v); },
+    autoNextFolder,
+    onAutoNextFolderChange
+  };
+
   /** ウィンドウの表示に関するボタン。操作バーに並べるとシークバーが短くなるため、映像の画面ではその上に出す */
   const windowButtonClass = 'text-xs px-2 py-0.5 rounded border hover:text-nndd-text';
   const windowButtons = (
@@ -1206,7 +1261,7 @@ export default function PlayerApp(): JSX.Element {
               audioOnly={audioOnly}
               extraButtons={windowButtons}
               repeat={repeat}
-              onToggleRepeat={() => { void setRepeat(!repeat); }}
+              onToggleRepeat={toggleRepeat}
             />
           </div>
           {notice && !loading && !error && (
@@ -1396,7 +1451,7 @@ export default function PlayerApp(): JSX.Element {
                 onQualityChange={(id) => { handleQualityChange(id).catch(console.error); }}
                 audioOnly={audioOnly}
                 repeat={repeat}
-                onToggleRepeat={() => { void setRepeat(!repeat); }}
+                onToggleRepeat={toggleRepeat}
               />
             </div>
           </>
@@ -1440,7 +1495,7 @@ export default function PlayerApp(): JSX.Element {
             autoNextRelated={autoNextRelated}
             onAutoNextRelatedChange={onAutoNextRelatedChange}
             onRelatedLoaded={onRelatedLoaded}
-            onTabsOverflow={handleTabsOverflow}
+            playQueue={playQueue}
           />
         </aside>
       </div>
