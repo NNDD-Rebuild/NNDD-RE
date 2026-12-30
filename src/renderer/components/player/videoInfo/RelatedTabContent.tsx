@@ -1,23 +1,31 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import type { MyListItem } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
+import type { RelatedSort } from '@shared/config/nnddConfig';
+import { RELATED_SORT_OPTIONS, sortRelated } from '@renderer/util/relatedSort';
 import { LazyThumbnail } from './LazyThumbnail';
 import { openVideo } from '@renderer/util/openPlayer';
 
-/** 関連動画タブ: 関連動画一覧と連続再生トグル */
+/** 関連動画タブ: 関連動画一覧・並び順・連続再生トグル */
 export function RelatedTabContent({
   videoId,
   autoNext = false,
   onAutoNextChange,
-  onLoaded
+  onLoaded,
+  sort,
+  onSortChange
 }: {
   videoId: string;
   autoNext?: boolean;
   onAutoNextChange?: (v: boolean) => void;
+  /** 並べ替える前の一覧を渡す */
   onLoaded?: (items: MyListItem[]) => void;
+  sort: RelatedSort;
+  onSortChange: (sort: RelatedSort) => void;
 }): JSX.Element {
   const [items, setItems] = useState<MyListItem[]>([]);
+  const sorted = useMemo(() => sortRelated(items, sort), [items, sort]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // 取得中に次の動画へ切り替わった場合、前の動画の関連動画で一覧と連続再生の候補 (onLoaded) を上書きしない。
@@ -47,7 +55,7 @@ export function RelatedTabContent({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="shrink-0 px-3 py-2 border-b border-nndd-border">
+      <div className="shrink-0 px-3 py-2 border-b border-nndd-border flex flex-wrap items-center gap-2 text-xs">
         <label className="flex items-center gap-1 cursor-pointer select-none">
           <input
             type="checkbox"
@@ -57,6 +65,23 @@ export function RelatedTabContent({
           />
           <span className="text-xs text-nndd-subtext">連続再生</span>
         </label>
+        <select
+          value={sort.key}
+          onChange={(e) => onSortChange({ ...sort, key: e.target.value as RelatedSort['key'] })}
+          title="関連動画の並び順 (連続再生もこの順に進みます)"
+          className="ml-auto bg-nndd-bg border border-nndd-border px-1 py-0.5"
+        >
+          {RELATED_SORT_OPTIONS.map((o) => (
+            <option key={o.key} value={o.key}>{o.label}</option>
+          ))}
+        </select>
+        <button
+          onClick={() => onSortChange({ ...sort, desc: !sort.desc })}
+          title={sort.desc ? '降順 (クリックで昇順)' : '昇順 (クリックで降順)'}
+          className="px-2 py-0.5 bg-nndd-border rounded hover:bg-nndd-accent hover:text-white"
+        >
+          {sort.desc ? '▼' : '▲'}
+        </button>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">
         {loading && (
@@ -68,7 +93,7 @@ export function RelatedTabContent({
         {!loading && !error && items.length === 0 && (
           <div className="p-3 text-xs text-nndd-subtext">関連動画がありません</div>
         )}
-        {items.map((item) => (
+        {sorted.map((item) => (
           <div key={item.videoId} className="flex items-center gap-2 px-2 py-1.5">
             <button
               onClick={() =>

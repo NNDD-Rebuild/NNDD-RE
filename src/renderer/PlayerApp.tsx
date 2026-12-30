@@ -217,6 +217,7 @@ export default function PlayerApp(): JSX.Element {
   const [repeatAllConfig, setRepeatAll] = useConfig('player.repeatAll');
   // ブラウザ版には「プレイリスト」タブが無く、OFF にできない
   const repeatAll = repeatAllConfig && !isWebPlayer;
+  const [relatedSort, setRelatedSort] = useConfig('player.relatedSort');
   // 1 本だけのリピートと全体リピートは、後から ON にした方だけを有効にする
   const toggleRepeat = (): void => {
     void setRepeat(!repeat);
@@ -268,6 +269,7 @@ export default function PlayerApp(): JSX.Element {
     audioOnlyRef: inheritAudioOnlyRef,
     initSeqRef,
     repeatAll,
+    relatedSort
   });
 
   useApplyTheme();
@@ -1522,6 +1524,8 @@ export default function PlayerApp(): JSX.Element {
             playQueue={playQueue}
             playbackSource={playbackSource}
             onlineWatch={onlineWatch}
+            relatedSort={relatedSort}
+            onRelatedSortChange={(v) => { void setRelatedSort(v); }}
           />
         </aside>
       </div>

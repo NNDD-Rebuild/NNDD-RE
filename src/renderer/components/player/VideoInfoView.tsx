@@ -1,6 +1,7 @@
 ﻿import { useState, useEffect, useCallback, useRef } from 'react';
 import { useConfig } from '@renderer/hooks/useConfig';
 import type { WatchPageInfo, NNDDREComment, NgListItem, MyListItem, PlayerLocalFiles } from '@shared/types';
+import type { RelatedSort } from '@shared/config/nnddConfig';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
 import { CommentList } from './CommentList';
@@ -61,6 +62,8 @@ interface Props {
   playbackSource?: PlaybackSource;
   /** DL 済み動画を開いているときの、ニコニコ側の今の動画情報 */
   onlineWatch?: WatchPageInfo | null;
+  relatedSort: RelatedSort;
+  onRelatedSortChange: (v: RelatedSort) => void;
   /** コメントNGリスト (動画上のコメント描画と共有するため親が保持) */
   ngList: NgListItem[];
   onAddNg: (item: NgListItem) => Promise<void>;
@@ -101,6 +104,8 @@ export function VideoInfoView({
   playQueue,
   playbackSource,
   onlineWatch,
+  relatedSort,
+  onRelatedSortChange,
   ngList,
   onAddNg,
   onRemoveNg
@@ -423,6 +428,8 @@ export function VideoInfoView({
             autoNext={autoNextRelated}
             onAutoNextChange={onAutoNextRelatedChange}
             onLoaded={onRelatedLoaded}
+            sort={relatedSort}
+            onSortChange={onRelatedSortChange}
           />
         ) : tab === 'playlist' && playQueue ? (
           <PlaylistTabContent {...playQueue} />

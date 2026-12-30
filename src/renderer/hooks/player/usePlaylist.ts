@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'rea
 import type { MyListItem, WatchPageInfo } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import type { PlayInfo } from './playerUtils';
+import type { RelatedSort } from '@shared/config/nnddConfig';
+import { sortRelated } from '@renderer/util/relatedSort';
 import { openVideo, showFailure } from '@renderer/util/openPlayer';
 
 type SeriesPage = { items: { videoId: string }[]; page: number; totalPages: number };
@@ -35,6 +37,7 @@ export function usePlaylist({
   audioOnlyRef,
   initSeqRef,
   repeatAll,
+  relatedSort
 }: {
   /** watch?.videoId (関連動画の取得トリガ) */
   watchVideoId: string | undefined;
@@ -49,6 +52,8 @@ export function usePlaylist({
   initSeqRef: MutableRefObject<number>;
   /** 検索結果・フォルダの一覧の最後まで進んだら、先頭に戻るか */
   repeatAll: boolean;
+  /** 関連動画の並び順。連続再生もこの順に進む */
+  relatedSort: RelatedSort;
 }) {
   const [autoNextSeries, setAutoNextSeries] = useState(false);
   const autoNextSeriesRef = useRef(false);
@@ -75,6 +80,8 @@ export function usePlaylist({
   const [searchTitles, setSearchTitles] = useState<Record<string, string>>({});
   const repeatAllRef = useRef(repeatAll);
   repeatAllRef.current = repeatAll;
+  const relatedSortRef = useRef(relatedSort);
+  relatedSortRef.current = relatedSort;
 
   useEffect(() => { searchPlaylistRef.current = searchPlaylist; }, [searchPlaylist]);
 
@@ -143,7 +150,7 @@ export function usePlaylist({
 
   /** 関連動画のうち、まだ開いていない最初のもの */
   const nextRelatedId = (currentId: string | undefined): string | null =>
-    relatedItemsRef.current.find((i) => i.videoId !== currentId && !playedRelatedRef.current.has(i.videoId))?.videoId ?? null;
+    sortRelated(relatedItemsRef.current, relatedSortRef.current).find((i) => i.videoId !== currentId && !playedRelatedRef.current.has(i.videoId))?.videoId ?? null;
 
   /** 自動で進んだのではなく、手動で動画を開いたときに呼ぶ */
   const resetPlayedRelated = (): void => playedRelatedRef.current.clear();
