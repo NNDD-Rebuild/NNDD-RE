@@ -6,7 +6,7 @@ import {
   extractVideoId,
   formatDuration,
   isAudioOnlyVideo,
-  thumbFallbackUrl,
+  handleThumbError,
   thumbPrimaryUrl,
   type LibraryItemHandlers,
   type SortCol
@@ -98,15 +98,12 @@ export function LibraryTableView({
               </td>
               <td className="p-0.5">
                 <img
+                  key={thumbPrimaryUrl(v)}
                   src={thumbPrimaryUrl(v)}
                   alt=""
                   loading="lazy"
                   className="w-9 aspect-video object-cover rounded-sm"
-                  onError={(e) => {
-                    const fb = thumbFallbackUrl(v);
-                    if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
-                    else e.currentTarget.style.display = 'none';
-                  }}
+                  onError={(e) => handleThumbError(e, v)}
                 />
               </td>
               <td

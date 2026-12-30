@@ -5,7 +5,7 @@ import {
   extractVideoId,
   formatDuration,
   isAudioOnlyVideo,
-  thumbFallbackUrl,
+  handleThumbError,
   thumbPrimaryUrl,
   type LibraryItemHandlers
 } from './libraryUtils';
@@ -63,15 +63,12 @@ export function LibraryGridView({
     >
       <div className="relative bg-black aspect-video overflow-hidden w-full">
         <img
+          key={thumbPrimaryUrl(v)}
           src={thumbPrimaryUrl(v)}
           alt=""
           loading="lazy"
           className="absolute inset-0 w-full h-full object-cover"
-          onError={(e) => {
-            const fb = thumbFallbackUrl(v);
-            if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
-            else e.currentTarget.style.display = 'none';
-          }}
+          onError={(e) => handleThumbError(e, v)}
         />
         {v.time > 0 && (
           <span className="absolute bottom-1 right-1 bg-black/70 text-white text-[10px] px-1 rounded">

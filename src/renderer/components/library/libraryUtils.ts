@@ -39,9 +39,13 @@ export function thumbPrimaryUrl(v: NNDDREVideo): string {
   return buildLocalUrl(base + '[ThumbImg].jpeg');
 }
 
-export function thumbFallbackUrl(v: NNDDREVideo): string {
-  const base = v.uri.replace(/\.[^.]+$/, '');
-  return buildLocalUrl(base + '.jpg');
+/** サムネイルを読み込めなかったとき、別の形式の画像を1回だけ試し、それも無ければ枠を残して隠す (行の高さを揃えるため) */
+export function handleThumbError(e: React.SyntheticEvent<HTMLImageElement>, v: NNDDREVideo): void {
+  const img = e.currentTarget;
+  const fallback = buildLocalUrl(v.uri.replace(/\.[^.]+$/, '') + '.jpg');
+  // img.src はブラウザが書き方を直した URL を返し、指定した文字列と一致しないことがある。比べ方を誤ると読み込みを繰り返し続ける
+  if (img.getAttribute('src') !== fallback) img.src = fallback;
+  else img.style.visibility = 'hidden';
 }
 
 export function isAudioOnlyVideo(v: NNDDREVideo): boolean {
