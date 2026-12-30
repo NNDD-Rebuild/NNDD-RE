@@ -5,10 +5,10 @@ import { IpcChannel, type AccountsState, type WatchAccessRestriction } from '@sh
 import { buildLocalUrl, isLocalMediaUrl } from '@shared/constants';
 import { VideoPlayer, type PlaybackState, type VideoPlayerHandle } from './components/player/VideoPlayer';
 import { ContextMenuPopup as CommentNgMenu } from './components/player/CommentList';
-import { VideoController } from './components/player/VideoController';
 import { OpenVideoDialog } from './components/common/OpenVideoDialog';
 import type { VideoCardData } from './components/common/VideoCard';
 import { PlayerContextMenu } from './components/player/PlayerContextMenu';
+import { describeQuality, VideoController } from './components/player/VideoController';
 import { VideoInfoView } from './components/player/VideoInfoView';
 import { HistoryBlockedDialog } from './components/player/HistoryBlockedDialog';
 import { NicowariBanner } from './components/player/NicowariBanner';
@@ -17,6 +17,7 @@ import { ensureCommandResolved } from './util/commentCommands';
 import { CommentPostBar } from './components/player/CommentPostBar';
 import { holdCommentResize } from './components/player/CommentOverlay';
 import { useWheelControl } from './hooks/player/useWheelControl';
+import type { PlaybackSource } from './components/player/videoInfo/ConnectionInfoContent';
 import type { PlayQueueControls } from './components/player/videoInfo/PlaylistTabContent';
 import { overlayRoot } from './util/overlayRoot';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
@@ -76,6 +77,13 @@ const HISTORY_BLOCKED_MESSAGE =
 
 const streamErrorMessage = (detail: string): string =>
   `動画の読み込みを続けられませんでした。通信の状態を確認して、開き直してください。\n原因: ${detail}`;
+
+/** 配信の容量の目安 (バイト)。ストリーミングでは全体の容量が分からないため、ビットレートと長さから計算する */
+const estimateStreamBytes = (w: WatchPageInfo | null, q: DomandStreamCandidate | undefined): number | undefined => {
+  // 音声は、使えるもののうち最も良いものが選ばれる (WatchSession と同じ)
+  const audio = w?.domandAudios.filter((a) => a.isAvailable).sort((a, b) => b.qualityLevel - a.qualityLevel)[0];
+  return w && q?.bitRate && audio?.bitRate ? ((q.bitRate + audio.bitRate) * w.duration) / 8 : undefined;
+};
 
 /** 履歴非表示のためゲスト扱いで取得し、視聴権限が足りなかったときのエラー。履歴を残して取り直せば再生できる可能性がある */
 class GuestRestrictedError extends Error {}
@@ -1159,6 +1167,18 @@ export default function PlayerApp(): JSX.Element {
     onAutoNextFolderChange
   };
 
+  const currentQuality = isLocal ? undefined : availableQualities.find((q) => q.id === selectedQualityId);
+  /** 「接続情報」タブに出す、動画の読み込み元 */
+  const playbackSource: PlaybackSource | undefined = isWebPlayer ? undefined : {
+    kind: niconicoMode ? 'embed' : !src ? null : isLocal ? 'local' : lastInitRef.current?.streamUrl ? 'lan' : 'streaming',
+    src,
+    isHls,
+    localPath: isLocal ? currentLocalPathRef.current : undefined,
+    commentXmlPath: localCommentXmlPath,
+    qualityLabel: currentQuality && describeQuality(currentQuality),
+    estimatedBytes: estimateStreamBytes(watch, currentQuality)
+  };
+
   /** ウィンドウの表示に関するボタン。操作バーに並べるとシークバーが短くなるため、映像の画面ではその上に出す */
   const windowButtonClass = 'text-xs px-2 py-0.5 rounded border hover:text-nndd-text';
   const windowButtons = (
@@ -1496,6 +1516,7 @@ export default function PlayerApp(): JSX.Element {
             onAutoNextRelatedChange={onAutoNextRelatedChange}
             onRelatedLoaded={onRelatedLoaded}
             playQueue={playQueue}
+            playbackSource={playbackSource}
           />
         </aside>
       </div>

@@ -152,6 +152,8 @@ export const IpcChannel = {
   /** 「動画を開く」でユーザーが指定した任意の場所のファイルを再生する */
   VIDEO_OPEN_FILE: 'nndd:video:openFile',
   VIDEO_BUILD_LOCAL_URL: 'nndd:video:buildLocalUrl',
+  /** 再生が許可された動画ファイルの容量 (path) → バイト数。許可されていない・読めないときは null */
+  VIDEO_FILE_SIZE: 'nndd:video:fileSize',
   VIDEO_GET_STREAM_URL: 'nndd:video:getStreamUrl',
   /** サムネイルホバープレビュー用。常に視聴履歴を残さずにストリームURLを取得する */
   VIDEO_GET_PREVIEW_STREAM_URL: 'nndd:video:getPreviewStreamUrl',

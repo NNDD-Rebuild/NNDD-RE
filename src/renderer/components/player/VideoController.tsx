@@ -71,6 +71,10 @@ interface Props {
   formatQualityLabel?: (q: DomandStreamCandidate) => string;
 }
 
+/** 画質の表示名。高さが分からなければ ID から取り、それも無ければ ID をそのまま出す */
+export const describeQuality = (q: DomandStreamCandidate): string =>
+  q.height ? `${q.height}p` : (q.id.match(/(\d+p)$/)?.[1] ?? q.id);
+
 /**
  * 動画再生コントロールバー。
  * 元: VideoController.mxml
@@ -420,7 +424,7 @@ export function VideoController({
   const barLen = live ? Math.max(0, seekEnd - seekStart) : duration;
   const showBar = live ? !live.rewind && live.chasePlay && barLen > 0 : isFinite(duration) && duration > 0;
   const qualityLabel = (q: DomandStreamCandidate): string =>
-    formatQualityLabel ? formatQualityLabel(q) : q.height ? `${q.height}p` : (q.id.match(/(\d+p)$/)?.[1] ?? q.id);
+    formatQualityLabel ? formatQualityLabel(q) : describeQuality(q);
 
   return (
     <div

@@ -10,6 +10,7 @@ import { InfoContent } from './videoInfo/InfoContent';
 import { SeriesTabContent } from './videoInfo/SeriesTabContent';
 import { RelatedTabContent } from './videoInfo/RelatedTabContent';
 import { isSavedLiveId } from '@shared/utils/liveId';
+import { ConnectionInfoContent, type PlaybackSource } from './videoInfo/ConnectionInfoContent';
 import { PlaylistTabContent, type PlayQueueControls } from './videoInfo/PlaylistTabContent';
 import { PastCommentsPanel } from './videoInfo/PastCommentsPanel';
 
@@ -56,13 +57,15 @@ interface Props {
   onRelatedLoaded?: (items: MyListItem[]) => void;
   /** 連続再生中の一覧。指定したときだけ「プレイリスト」タブを出す (ブラウザ版では渡さない) */
   playQueue?: PlayQueueControls;
+  /** 動画の読み込み元。指定したときだけ「接続情報」タブを出す (ブラウザ版では渡さない) */
+  playbackSource?: PlaybackSource;
   /** コメントNGリスト (動画上のコメント描画と共有するため親が保持) */
   ngList: NgListItem[];
   onAddNg: (item: NgListItem) => Promise<void>;
   onRemoveNg: (item: NgListItem) => Promise<void>;
 }
 
-type Tab = 'info' | 'comments' | 'pastComments' | 'series' | 'related' | 'playlist';
+type Tab = 'info' | 'comments' | 'pastComments' | 'series' | 'related' | 'playlist' | 'connection';
 
 /** 分割チャンクサイズ (過去コメント非同期ロード用) */
 const CHUNK_SIZE = 2000;
@@ -94,6 +97,7 @@ export function VideoInfoView({
   onAutoNextRelatedChange,
   onRelatedLoaded,
   playQueue,
+  playbackSource,
   ngList,
   onAddNg,
   onRemoveNg
@@ -387,6 +391,13 @@ export function VideoInfoView({
               onClick={() => setTab('playlist')}
             />
           )}
+          {playbackSource && (
+            <TabButton
+              label="接続情報"
+              active={tab === 'connection'}
+              onClick={() => setTab('connection')}
+            />
+          )}
         </div>
       </div>
 
@@ -412,6 +423,8 @@ export function VideoInfoView({
           />
         ) : tab === 'playlist' && playQueue ? (
           <PlaylistTabContent {...playQueue} />
+        ) : tab === 'connection' && playbackSource ? (
+          <ConnectionInfoContent source={playbackSource} watch={watch} video={video} />
         ) : tab === 'comments' ? (
           <CommentList
             comments={comments}

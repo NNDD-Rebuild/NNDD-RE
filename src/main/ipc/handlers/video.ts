@@ -15,7 +15,7 @@ import {
   PlayerManager,
   type OpenPlayerParams
 } from '../../player/PlayerManager';
-import { allowUserOpenedFile, buildLocalVideoUrl } from '../../player/LocalVideoProtocol';
+import { allowUserOpenedFile, buildLocalVideoUrl, isPlayablePath } from '../../player/LocalVideoProtocol';
 import { isHideHistory, updateHideHistory } from '../../player/HlsSessionInterceptor';
 import { buildHlsProxyBase, buildLocalMediaUrl } from '../../player/StreamServer';
 import { encodeProxyUrl } from '../../player/HlsProxy';
@@ -214,6 +214,11 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
     }
   };
   ipcMain.handle(IpcChannel.VIDEO_BUILD_LOCAL_URL, (_e, absolutePath: string) => localMediaUrl(absolutePath));
+
+  ipcMain.handle(IpcChannel.VIDEO_FILE_SIZE, async (_e, filePath: string): Promise<number | null> => {
+    if (typeof filePath !== 'string' || !isPlayablePath(filePath)) return null;
+    return fs.promises.stat(filePath).then((s) => s.size, () => null);
+  });
 
   // ストリーミング再生。
   // streamingMode:
