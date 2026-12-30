@@ -9,6 +9,8 @@ export const IpcChannel = {
   LIBRARY_LIST_COMMENT_ONLY: 'nndd:library:listCommentOnly',
   LIBRARY_GET: 'nndd:library:get',
   LIBRARY_DELETE: 'nndd:library:delete',
+  /** 複数の動画を、コメントなどの付属ファイルごと削除 (ids: number[]) → LibraryDeleteResult */
+  LIBRARY_DELETE_MANY: 'nndd:library:deleteMany',
   /** ライブラリをスキャン。LibraryScanOptions → LibraryScanResult。実行中に呼ぶと実行中のスキャンの結果を返す */
   LIBRARY_SCAN: 'nndd:library:scan',
   /** 実行中のスキャンを中断 → 中断対象があったか (boolean) */

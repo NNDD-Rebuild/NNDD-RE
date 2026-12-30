@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { LibraryScanProgress, LibraryScanResult, NNDDREVideo } from '@shared/types';
+import type { LibraryDeleteResult, LibraryScanProgress, LibraryScanResult, NNDDREVideo } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { tagDictionaryUrl, watchUrl } from '@shared/utils/nicoUrl';
 import { ContextMenuPopup, MenuItem } from '../common/VideoCard';
@@ -7,6 +7,7 @@ import { useAppStore } from '@renderer/store/useAppStore';
 import { compareText } from '../../util/compareText';
 import { enqueueDownload } from '../../util/enqueueDownload';
 import { useConfig } from '@renderer/hooks/useConfig';
+import { useSelectionKeys } from '@renderer/hooks/useListSelection';
 import { useLibraryVideos } from '@renderer/hooks/library/useLibraryVideos';
 import { useLibraryFolderTree } from '@renderer/hooks/library/useLibraryFolderTree';
 import { useLanLibrary } from '@renderer/hooks/library/useLanLibrary';
@@ -34,6 +35,9 @@ import { canPlayStreaming, openVideo, openVideoStreaming } from '@renderer/util/
 
 /** 「ライブラリが空」の更新確認を、アプリ起動中に一度だけ出すための印 (本家の askAndRenewAtBootTime 相当) */
 let emptyLibraryPrompted = false;
+
+/** 確認画面に並べる動画の名前の数 */
+const CONFIRM_NAMES = 10;
 
 /** 設定で無効にしているときは、一覧の読み込みも行わない (元: 本家の「ライブラリを有効にする」) */
 export function LibraryView(): JSX.Element | null {
@@ -78,6 +82,7 @@ function LibraryPane(): JSX.Element {
   const showToast = useAppStore((s) => s.showToast);
   const ctxVideoId = ctxMenu ? extractVideoId(ctxMenu.video.videoName) : null;
   const [folderCtxMenu, setFolderCtxMenu] = useState<{ x: number; y: number; path: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [includeSubfolders, setIncludeSubfolders] = useConfig('ui.libraryIncludeSubfolders');
 
   // LAN
@@ -325,6 +330,52 @@ function LibraryPane(): JSX.Element {
     setSelected(null);
     reload();
   };
+
+  const handleDeleteMany = async (targets: NNDDREVideo[]): Promise<void> => {
+    if (targets.length === 0 || deleting) return;
+    if (targets.length === 1) return handleDelete(targets[0]);
+    const names = targets.slice(0, CONFIRM_NAMES).map((v) => `・${v.videoName}`).join('\n');
+    const rest = targets.length > CONFIRM_NAMES ? `\nほか ${targets.length - CONFIRM_NAMES} 件` : '';
+    const ok = confirm(
+      `次の ${targets.length} 件を削除します。\n動画本体・サムネ・コメント・ThumbInfo.xml も削除されます。\nよろしいですか？\n\n${names}${rest}`
+    );
+    if (!ok) return;
+    setMoveError(null);
+    setDeleting(true);
+    try {
+      const r = await window.nndd.invoke<LibraryDeleteResult>(IpcChannel.LIBRARY_DELETE_MANY, targets.map((v) => v.id));
+      if (r.failed.length > 0) {
+        setMoveError(`${r.failed.length} 件を削除できませんでした。再生中なら閉じてから、もう一度試してください: ${r.failed.join('、')}`);
+      } else if (r.notFound > 0) {
+        setMoveError(`${r.notFound} 件は、一覧の内容が変わっていたため削除していません。もう一度選んで削除してください`);
+      } else showToast(`${r.deleted}件を削除しました`);
+      setSelected(null);
+    } catch (err) {
+      setMoveError(toUserFriendlyErrorMessage(err));
+    } finally {
+      setDeleting(false);
+      reload();
+    }
+  };
+
+  /** 選択中の動画 (複数選択が無ければ、クリックした1件) */
+  const selectedVideos = (): NNDDREVideo[] =>
+    sorted.filter((v) => (selectedVideoIds.size > 0 ? selectedVideoIds.has(v.id) : v.id === selected));
+
+  /** 選択している動画を右クリックしたときは選択中の全部、そうでなければその1件 */
+  const ctxTargets = ctxMenu
+    ? selectedVideoIds.has(ctxMenu.video.id) ? selectedVideos() : [ctxMenu.video]
+    : [];
+
+  useSelectionKeys(
+    activeTab === 'library' && !(selectedFolder === LAN_FOLDER && mode === 'folder') &&
+      ctxMenu === null && folderCtxMenu === null && tagCtxMenu === null,
+    {
+      selectAll: () => setSelectedVideoIds(new Set(sorted.map((v) => v.id))),
+      clear: () => setSelectedVideoIds(new Set()),
+      remove: () => void handleDeleteMany(selectedVideos())
+    }
+  );
 
   const handleToggleFavorite = async (v: NNDDREVideo): Promise<void> => {
     const next = !v.isFavorite;
@@ -584,6 +635,7 @@ function LibraryPane(): JSX.Element {
               onToggleFavoriteOnly={() => setFavoriteOnly((v) => !v)}
               filteredCount={filtered.length}
               moving={moving}
+              deleting={deleting}
               selectedCount={selectedVideoIds.size}
               moveError={moveError ?? (loadError && `ライブラリを読み込めませんでした: ${loadError}`)}
               displayMode={displayMode}
@@ -689,6 +741,9 @@ function LibraryPane(): JSX.Element {
               </MenuItem>
             </>
           )}
+          <MenuItem onClick={() => { void handleDeleteMany(ctxTargets); setCtxMenu(null); }}>
+            🗑 削除{ctxTargets.length > 1 ? ` (${ctxTargets.length}件)` : ''}
+          </MenuItem>
         </ContextMenuPopup>
       )}
       {folderCtxMenu && (

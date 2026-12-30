@@ -6,6 +6,7 @@ import type {
   AccountDataCounts,
   AccountDataEntry,
   AccountDataTransferRequest,
+  LibraryDeleteResult,
   LibraryScanOptions,
   LibraryScanProgress,
   LibraryScanResult,
@@ -83,7 +84,8 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     return library.videoDao.getById(id);
   });
 
-  ipcMain.handle(IpcChannel.LIBRARY_DELETE, async (_e, id: number) => {
+  /** 動画を付属ファイルごと削除して、一覧から外す。動画ファイルを消せなければ、何も変えずに例外にする */
+  const deleteVideo = async (id: number): Promise<void> => {
     const fsmod = await import('node:fs');
     const pmod = await import('node:path');
     const video = library.videoDao.getById(id);
@@ -111,7 +113,31 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       }
     }
     library.videoDao.delete(id);
+  };
+
+  ipcMain.handle(IpcChannel.LIBRARY_DELETE, async (_e, id: number) => {
+    await deleteVideo(id);
     return true;
+  });
+
+  ipcMain.handle(IpcChannel.LIBRARY_DELETE_MANY, async (_e, ids: number[]): Promise<LibraryDeleteResult> => {
+    const result: LibraryDeleteResult = { deleted: 0, failed: [], notFound: 0 };
+    for (const id of ids) {
+      const name = library.videoDao.getById(id)?.videoName;
+      if (name === undefined) {
+        result.notFound++;
+        continue;
+      }
+      try {
+        await deleteVideo(id);
+        result.deleted++;
+      } catch {
+        result.failed.push(name);
+      }
+      // 件数が多くても、ほかの処理を長く止めない
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return result;
   });
 
   // スキャンは同時に1本だけ。実行中に呼ばれたら実行中のものの結果を返す

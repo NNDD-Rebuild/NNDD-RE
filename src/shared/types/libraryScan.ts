@@ -36,6 +36,15 @@ export interface LibraryScanOptions {
   folder?: string;
 }
 
+/** 動画の削除 (LIBRARY_DELETE_MANY) の結果 */
+export interface LibraryDeleteResult {
+  deleted: number;
+  /** 削除できなかった動画の名前 */
+  failed: string[];
+  /** 一覧を読んだあとに登録が変わっていて、見つからなかった件数 */
+  notFound: number;
+}
+
 /** ライブラリ内 mp4 の本家 NNDD 互換修復 (LIBRARY_REPAIR_MP4) の結果 */
 export interface Mp4RepairResult {
   dryRun: boolean;

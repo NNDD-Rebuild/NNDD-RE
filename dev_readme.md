@@ -434,7 +434,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 |---|---|
 | `LIBRARY_LIST` | 全動画一覧 |
 | `LIBRARY_GET` | 個別動画取得 |
-| `LIBRARY_DELETE` | 削除 |
+| `LIBRARY_DELETE` / `LIBRARY_DELETE_MANY` | 削除 / 複数の削除 |
 | `LIBRARY_SCAN` | スキャン (`folder` でフォルダを限定) |
 | `LIBRARY_CHECK_BATCH` | DL済み一括確認 (VideoCardの緑ボタン表示に使用) |
 

@@ -11,6 +11,7 @@ export function LibraryToolbar({
   onToggleFavoriteOnly,
   filteredCount,
   moving,
+  deleting,
   selectedCount,
   moveError,
   displayMode,
@@ -28,6 +29,7 @@ export function LibraryToolbar({
   onToggleFavoriteOnly: () => void;
   filteredCount: number;
   moving: boolean;
+  deleting: boolean;
   selectedCount: number;
   moveError: string | null;
   displayMode: LibraryDisplayMode;
@@ -62,9 +64,12 @@ export function LibraryToolbar({
       {moving && (
         <span className="text-xs text-nndd-accent animate-pulse">移動中…</span>
       )}
-      {!moving && selectedCount > 0 && (
+      {deleting && (
+        <span className="text-xs text-nndd-accent animate-pulse">削除中…</span>
+      )}
+      {!moving && !deleting && selectedCount > 0 && (
         <span className="text-xs text-nndd-accent font-bold">
-          {selectedCount} 件選択中 (フォルダへドロップで移動)
+          {selectedCount} 件選択中 (フォルダへドロップで移動、Delete で削除)
         </span>
       )}
       {moveError && (
