@@ -428,6 +428,8 @@ export const IpcChannel = {
   FOLLOW_PROBE: 'nndd:follow:probe',
   /** フォロー中ユーザー一覧取得 → { id, nickname, iconUrl }[] */
   FOLLOW_USERS: 'nndd:follow:users',
+  /** フォロー中チャンネル一覧取得 → { id (ch 接頭辞つき), name, iconUrl }[] */
+  FOLLOW_CHANNELS: 'nndd:follow:channels',
 
   // システム
   /** 内蔵ブラウザウィンドウで URL/ファイルを開く */

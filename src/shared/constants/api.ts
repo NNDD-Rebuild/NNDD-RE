@@ -41,6 +41,8 @@ export const NicoApi = {
 
   /** チャンネル動画 (ページHTMLから) */
   CHANNEL_VIDEOS_BASE: 'https://ch.nicovideo.jp/',
+  /** チャンネルの公開 API のオリジン */
+  CHANNEL_API_BASE: 'https://public-api.ch.nicovideo.jp',
   /** チャンネルアイコン CDN のオリジン */
   CHANNEL_ICON_BASE: 'https://secure-dcdn.cdn.nimg.jp',
 
@@ -136,6 +138,9 @@ export const NicoEndpoint = {
   /** フォロー中ユーザー一覧 */
   followingUsers: (userId: string, query: Query) =>
     `${NicoApi.NVAPI_BASE}/v1/users/${enc(userId)}/following/users?${query}`,
+  /** フォロー中チャンネル一覧。ページ送りは offset (nvapi と違い cursor ではない)。limit は 100 まで */
+  followingChannels: (limit: number, offset: number) =>
+    `${NicoApi.CHANNEL_API_BASE}/v1/user/followees/channels?limit=${limit}&offset=${offset}`,
   /** 視聴履歴 */
   watchHistory: (query: Query) => `${NicoApi.NVAPI_BASE}/v2/users/me/watch/history?${query}`,
   /** 視聴履歴の1件削除 (DELETE、ボディなし)。ブラウザ版の「視聴履歴から削除」と同じ */

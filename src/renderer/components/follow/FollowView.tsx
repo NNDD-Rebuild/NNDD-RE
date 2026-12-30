@@ -13,6 +13,7 @@ import { useLibraryCheck } from '@renderer/hooks/useLibraryCheck';
 import type { DownloadKind } from '@shared/types/download';
 import { enqueueDownload } from '../../util/enqueueDownload';
 import { openVideo } from '@renderer/util/openPlayer';
+import { FollowChannelsPane } from './FollowChannelsPane';
 
 interface FeedResult {
   items: SearchResultItem[];
@@ -86,12 +87,62 @@ async function apiFetchAllFeed(limit: number, untilId?: string): Promise<FeedRes
   };
 }
 
+type FollowTab = 'users' | 'channels';
+
+/** フォロー中タブ。左上でユーザーとチャンネルを切り替える */
+export function FollowView(): JSX.Element {
+  const [tab, setTab] = useState<FollowTab>('users');
+  /** チャンネルは初めて開いたときに読み込む。以後は切り替えても選択とページ位置を残す */
+  const [channelsOpened, setChannelsOpened] = useState(false);
+  const showUsers = useCallback((): void => setTab('users'), []);
+
+  const tabs = (
+    <div className="flex border-b border-nndd-border shrink-0" role="tablist" aria-label="フォロー中の種類">
+      {([
+        { id: 'users', label: 'ユーザー' },
+        { id: 'channels', label: 'チャンネル' },
+      ] as const).map((t) => (
+        <button
+          key={t.id}
+          role="tab"
+          aria-selected={tab === t.id}
+          onClick={() => {
+            setTab(t.id);
+            if (t.id === 'channels') setChannelsOpened(true);
+          }}
+          className={[
+            'flex-1 px-2 py-1.5 text-xs font-bold border-b-2',
+            tab === t.id
+              ? 'border-nndd-accent text-nndd-text'
+              : 'border-transparent text-nndd-subtext hover:bg-nndd-border hover:text-nndd-text'
+          ].join(' ')}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <>
+      <div className={tab === 'users' ? 'h-full' : 'hidden'}>
+        <FollowUsersPane tabs={tabs} onShow={showUsers} />
+      </div>
+      {channelsOpened && (
+        <div className={tab === 'channels' ? 'h-full' : 'hidden'}>
+          <FollowChannelsPane tabs={tabs} />
+        </div>
+      )}
+    </>
+  );
+}
+
 /**
- * フォロー中タブ。
+ * フォロー中タブの「ユーザー」。
  * 左ペイン: フォローユーザーリスト (選択で右ペインをそのユーザーの動画に絞り込み)
  * 右ペイン: フォロー中の新着動画 / 選択ユーザーの動画
  */
-export function FollowView(): JSX.Element {
+function FollowUsersPane({ tabs, onShow }: { tabs: React.ReactNode; onShow: () => void }): JSX.Element {
   // --- 全体フィード state (カーソルページ) ---
   const [allItems, setAllItems] = useState<SearchResultItem[]>([]);
   const [allHasNext, setAllHasNext] = useState(false);
@@ -233,7 +284,8 @@ export function FollowView(): JSX.Element {
     setPendingFollowUser(null);
     setExtraUser(user);
     setSelectedUserId(user.id);
-  }, [pendingFollowUser, setPendingFollowUser]);
+    onShow();
+  }, [pendingFollowUser, setPendingFollowUser, onShow]);
 
   // selectedUserId 変化時: ユーザーフィードをリセットして page=1 取得
   useEffect(() => {
@@ -430,9 +482,7 @@ export function FollowView(): JSX.Element {
     <div className="h-full flex">
       {/* 左ペイン: フォローユーザーリスト */}
       <aside className="w-48 border-r border-nndd-border bg-nndd-panel flex flex-col shrink-0">
-        <div className="px-2 py-1.5 border-b border-nndd-border text-xs font-bold text-nndd-subtext shrink-0">
-          フォロー中ユーザー
-        </div>
+        {tabs}
         <div className="flex-1 overflow-auto p-1">
           {/* すべて */}
           <button

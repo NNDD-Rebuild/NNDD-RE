@@ -160,6 +160,18 @@ export interface NicoNvapiFollowingResponse {
   };
 }
 
+/** フォロー中チャンネル一覧 (public-api.ch.nicovideo.jp) */
+export interface NicoFollowingChannelsResponse {
+  meta?: { status?: number; total?: number; count?: number };
+  data?: Array<{
+    /** ch 接頭辞なしの数字 */
+    id?: number;
+    name?: string;
+    thumbnailUrl?: string;
+    thumbnailSmallUrl?: string;
+  }>;
+}
+
 export interface NicoNvapiVideoEssential {
   id?: string;
   title?: string;

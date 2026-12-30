@@ -119,6 +119,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - **`RankingClient`**: ニコニコ動画本体のランキングページの BFF (`/ranking/genre/{featuredKey}?term=…&responseType=json`) を取得。ジャンルは新体系の `featuredKey`、期間は `RankingTerm` (`hour` / `24h` / `week` / `month` / `total`)
 - **`MyListClient`**: nvapi (`/v2/mylists/{id}` 公開マイリスト、`/v1/users/me/mylists` 自分のマイリスト)。取得は `MylistFetcher`、サーバー側プレイリスト同期は `PlaylistServerSync`
 - **`FollowFeedClient`**: フォロー情報・新着動画の取得
+  - フォロー中チャンネルは nvapi ではなく `public-api.ch.nicovideo.jp/v1/user/followees/channels` から取る。Cookie と `X-Frontend-Id` が必須 (無いと 401 / 400)。`limit` は 100 まで、ページ送りは `offset` (`page` は無視される)。`id` は `ch` なしの数字
 - **`ChannelClient`** のサムネイル: 動画一覧ページの HTML には 130x100 の URL しか無いので、末尾に `.M` を付けて 320x180 にする (`src/shared/utils/thumbnailUrl.ts`)。末尾に番号の無い古い動画には中サイズが無い。番号があっても 404 になる動画がまれにあり、`VideoCard` の `onError` で小さい方に戻す
 - **コメントXMLの `NNDDRE-CompleteUntil`**: 途中で切れた取得や直近だけの取得で抜けがありうるとき、抜けなくそろっている最後の時刻を XML コメントとして残す。差分取得はそこまで遡り、最後まで取れたら印を消す (`CommentXmlStore`)
 - **Pマーク (プレミアム会員向けの動画)**: 動画カードの右上に出す。判定元は watch ページの `payment.video.isPremium` と一致することを実測した一覧側の値で、検索 (nvapi) とランキングは各項目の `acf68865` (難読化されたキー名で、仕様ではないため変わる可能性あり)、検索 (スナップショット) はタグ「プレミアム限定動画（プレミアム）」。同じ「…（お試し）」タグは無料動画に付くので対象外。マイリスト・フォローの一覧には判定できる値が無く、Pマークは出ない
@@ -521,7 +522,8 @@ const off = window.nndd.on(
    - 並び替えと絞り込みは全ページを取得して行う (`useMylistSearch`)。取得に失敗したら自動では取り直さず、表示中のページだけを対象にして「再試行」を出す
 
 4. **フォロー** (`components/follow/FollowView.tsx`)
-   - フォローチャンネル・ユーザーの新着
+   - 左上のタブでユーザー (新着動画・投稿動画) とチャンネル (`FollowChannelsPane.tsx`) を切り替える。チャンネル側は初めて開いたときに読み込み、動画は `MYLIST_FETCH_PAGE` (チャンネル種別) で取る
+   - ユーザー側の「すべて」は新着 API (`api.feed`) の結果をそのまま出すので、チャンネルの動画も混ざる
 
 - **生放送** (`components/live/LiveView.tsx`)
    - 番組ID・URL の直接入力、フォロー中 (放送中 / 放送予定)・ランキング・カテゴリ・アニメ・検索・タイムシフト予約・録画予約の一覧

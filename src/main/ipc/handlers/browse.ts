@@ -319,6 +319,11 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
     return FollowFeedClient.fetchUsers();
   });
 
+  ipcMain.handle(IpcChannel.FOLLOW_CHANNELS, async () => {
+    const { FollowFeedClient } = await import('../../nicovideo/follow/FollowFeedClient');
+    return FollowFeedClient.fetchChannels();
+  });
+
   // ユーザー情報取得 (nvapi /v1/users/{userId})。
   // 結果はプロセス内メモリにキャッシュする。退会・削除済みユーザーは何度呼んでも404が返り続けるため、404 も (null として) 残す。
   // 通信エラーなどの一時的な失敗は、しばらくしたら取り直せるよう短い間だけ残す。

@@ -3,13 +3,20 @@ import { NicoApi, NicoEndpoint } from '@shared/constants/api';
 import { NicoContext } from '../NicoContext';
 import { createLogger } from '../../util/Logger';
 import { ImageCache } from '../../util/ImageCache';
-import type { NicoFeedActivitiesResponse, NicoNvapiFollowingResponse, NicoNvapiVideosResponse } from '../apiTypes';
+import type { NicoFeedActivitiesResponse, NicoFollowingChannelsResponse, NicoNvapiFollowingResponse, NicoNvapiVideosResponse } from '../apiTypes';
 
 const log = createLogger('FollowFeedClient');
 
 export interface FollowingUser {
   id: string;
   nickname: string;
+  iconUrl: string;
+}
+
+export interface FollowingChannel {
+  /** ch 接頭辞つき */
+  id: string;
+  name: string;
   iconUrl: string;
 }
 
@@ -79,6 +86,32 @@ async function getFollowingUsers(maxCount: number): Promise<FollowingUser[]> {
     return users.map((u, idx) => ({ ...u, iconUrl: iconUrls[idx] }));
   }
   return users;
+}
+
+/** フォローしているチャンネル一覧を取得。途中で失敗したら、一部だけを返さず例外にする */
+async function getFollowingChannels(): Promise<FollowingChannel[]> {
+  const http = NicoContext.get().http;
+  const limit = 100;
+  const channels: FollowingChannel[] = [];
+  for (let offset = 0; ; offset += limit) {
+    const res = await http.fetch(NicoEndpoint.followingChannels(limit, offset), { timeoutMs: 10000 });
+    if (!res.ok) throw new Error(`フォロー中のチャンネルを取得できませんでした (HTTP ${res.status})`);
+    const json = await res.json() as NicoFollowingChannelsResponse;
+    const data = json.data ?? [];
+    for (const c of data) {
+      if (!c.id) continue;
+      const id = `ch${c.id}`;
+      channels.push({ id, name: c.name ?? id, iconUrl: c.thumbnailSmallUrl ?? c.thumbnailUrl ?? '' });
+    }
+    if (data.length === 0 || offset + data.length >= (json.meta?.total ?? 0)) break;
+  }
+  log.verbose(`following channels: ${channels.length}件取得`);
+
+  if (ImageCache.isEnabled()) {
+    const iconUrls = ImageCache.cacheUrlList(channels.map((c) => c.iconUrl), http);
+    return channels.map((c, idx) => ({ ...c, iconUrl: iconUrls[idx] }));
+  }
+  return channels;
 }
 
 interface UserVideosResult {
@@ -288,6 +321,10 @@ export class FollowFeedClient {
 
   static async fetchUsers(maxCount = MAX_FOLLOWING_USERS): Promise<FollowingUser[]> {
     return getFollowingUsers(maxCount);
+  }
+
+  static async fetchChannels(): Promise<FollowingChannel[]> {
+    return getFollowingChannels();
   }
 
   static async fetchFeed(
