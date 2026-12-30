@@ -1,7 +1,8 @@
 import { useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { NNDDREVideo } from '@shared/types';
-import { measureVisibleElement, observeVisibleElementRect } from '../common/virtualizerOptions';
+import { useAppStore } from '../../store/useAppStore';
+import { measureVisibleElement, observeVisibleElementRect, useRemeasureOnChange } from '../common/virtualizerOptions';
 import {
   extractVideoId,
   formatDuration,
@@ -14,6 +15,9 @@ import {
 
 const COLUMN_COUNT = 7;
 const ROW_HEIGHT_ESTIMATE = 33;
+/** サムネイルの標準の幅と、その列の余白 (px) */
+const THUMB_WIDTH = 36;
+const THUMB_COLUMN_PADDING = 20;
 
 /** ローカルライブラリのテーブル (リスト) 表示。見出しクリックで並び替え。見えている行だけを描画する */
 export function LibraryTableView({
@@ -40,16 +44,18 @@ export function LibraryTableView({
   onSort: (col: SortCol) => void;
   sortIndicator: (col: SortCol) => string;
 } & LibraryItemHandlers): JSX.Element {
+  const thumbWidth = THUMB_WIDTH * useAppStore((s) => s.thumbScale);
   const getItemKey = useCallback((index: number) => videos[index].id, [videos]);
   const virtualizer = useVirtualizer<HTMLDivElement, Element>({
     count: videos.length,
     getScrollElement: () => scrollElement,
-    estimateSize: () => ROW_HEIGHT_ESTIMATE,
+    estimateSize: () => Math.max(ROW_HEIGHT_ESTIMATE, Math.round((thumbWidth * 9) / 16) + 5),
     getItemKey,
     overscan: 10,
     observeElementRect: observeVisibleElementRect,
     measureElement: measureVisibleElement
   });
+  useRemeasureOnChange(virtualizer, thumbWidth);
   const rows = virtualizer.getVirtualItems();
   // 表の行は絶対配置にできないため、見えていない分の高さは前後の空行で確保する
   const paddingTop = rows.length > 0 ? rows[0].start : 0;
@@ -61,7 +67,7 @@ export function LibraryTableView({
       <thead>
         <tr>
           <th className="w-8"></th>
-          <th className="w-14"></th>
+          <th style={{ width: thumbWidth + THUMB_COLUMN_PADDING }}></th>
           <th className="cursor-pointer select-none hover:opacity-70" onClick={() => onSort('videoName')}>タイトル{sortIndicator('videoName')}</th>
           <th className="w-24 cursor-pointer select-none hover:opacity-70" onClick={() => onSort('time')}>時間{sortIndicator('time')}</th>
           <th className="w-20 cursor-pointer select-none hover:opacity-70" onClick={() => onSort('playCount')}>再生数{sortIndicator('playCount')}</th>
@@ -102,7 +108,8 @@ export function LibraryTableView({
                   src={thumbPrimaryUrl(v)}
                   alt=""
                   loading="lazy"
-                  className="w-9 aspect-video object-cover rounded-sm"
+                  className="aspect-video object-cover rounded-sm"
+                  style={{ width: thumbWidth }}
                   onError={(e) => handleThumbError(e, v)}
                 />
               </td>

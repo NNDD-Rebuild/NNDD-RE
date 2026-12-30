@@ -4,6 +4,7 @@ import { IpcChannel } from '@shared/types';
 import { VideoCard } from '../common/VideoCard';
 import { ErrorNotice } from '../common/ErrorNotice';
 import type { VideoCardData } from '../common/VideoCard';
+import { ThumbScaleSlider } from '../common/ThumbScaleSlider';
 import { VirtualizedItemList } from '../common/VirtualizedItemList';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
@@ -559,6 +560,7 @@ function FollowUsersPane({ tabs, onShow }: { tabs: React.ReactNode; onShow: () =
           >
             {allLoading ? '読込中…' : '↺'}
           </button>
+          <ThumbScaleSlider />
           <div className="flex border border-nndd-border rounded overflow-hidden">
             <button
               onClick={() => setDisplayMode('grid')}

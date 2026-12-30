@@ -18,6 +18,7 @@ import { HonkeMigrationPromptDialog } from './components/import/HonkeMigrationPr
 import { TelemetryConsentDialog } from './components/telemetry/TelemetryConsentDialog';
 import { trackRenderer } from './util/telemetry';
 import { useApplyTheme } from './hooks/useApplyTheme';
+import { useSharedUiConfig } from './hooks/useSharedUiConfig';
 import { useMylistUnplayed } from './hooks/mylist/useMylistUnplayed';
 import { Toast } from './components/common/Toast';
 
@@ -35,6 +36,7 @@ export default function App(): JSX.Element {
   const setLibraryViewMode = useAppStore((s) => s.setLibraryViewMode);
 
   useApplyTheme();
+  useSharedUiConfig();
   const mylistUnplayed = useMylistUnplayed();
 
   // 起動時に設定値をZustandストアに読み込む (設定変更の即時反映用)

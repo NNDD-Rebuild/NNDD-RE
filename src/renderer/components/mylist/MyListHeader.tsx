@@ -1,4 +1,5 @@
 import type { RefObject } from 'react';
+import { ThumbScaleSlider } from '../common/ThumbScaleSlider';
 import { WATCH_LATER_NAME, type Selected } from './mylistUtils';
 
 /**
@@ -117,6 +118,7 @@ export function MyListHeader({
           </div>
         )}
       </div>
+      <ThumbScaleSlider />
       <div className="flex border border-nndd-border rounded overflow-hidden shrink-0">
         <button
           onClick={() => onDisplayModeChange('grid')}

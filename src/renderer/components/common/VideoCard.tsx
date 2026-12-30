@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { DownloadKind } from '@shared/types/download';
 import { toSmallThumbnailUrl } from '@shared/utils/thumbnailUrl';
 import { useContextMenuPosition } from '../../hooks/useMenuPosition';
+import { useAppStore } from '../../store/useAppStore';
 import { overlayRoot } from '../../util/overlayRoot';
 import { AddToPlaylistMenuItem } from './AddToPlaylistMenuItem';
 import { AddToWatchLaterMenuItem } from './AddToWatchLaterMenuItem';
@@ -170,6 +171,8 @@ export function VideoCard({
 }
 
 const PREVIEW_HOVER_DELAY_MS = 500;
+/** リスト表示のサムネイルの標準の幅 (px) */
+const LIST_THUMB_WIDTH = 128;
 
 function Thumb({
   data,
@@ -180,6 +183,7 @@ function Thumb({
   small?: boolean;
   isWatched?: boolean;
 }): JSX.Element {
+  const thumbScale = useAppStore((s) => s.thumbScale);
   const [showPreview, setShowPreview] = useState(false);
   const hoverTimerRef = useRef<number | null>(null);
 
@@ -205,8 +209,9 @@ function Thumb({
     <div
       className={[
         'relative bg-black flex-shrink-0 overflow-hidden aspect-video',
-        small ? 'w-32' : 'w-full'
+        small ? '' : 'w-full'
       ].join(' ')}
+      style={small ? { width: LIST_THUMB_WIDTH * thumbScale } : undefined}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >

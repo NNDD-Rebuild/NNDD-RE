@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { measureElement, observeElementRect, type Virtualizer } from '@tanstack/react-virtual';
 
 /**
@@ -33,4 +34,17 @@ export function measureVisibleElement<T extends Element>(
   const index = instance.indexFromElement(el);
   const cached = instance.itemSizeCache.get(instance.options.getItemKey(index));
   return cached && cached > 0 ? cached : instance.options.estimateSize(index);
+}
+
+/** 表示サイズが変わったら、前の大きさで測った行の高さを捨て、見えている行を測り直す */
+export function useRemeasureOnChange<S extends Element, T extends Element>(virtualizer: Virtualizer<S, T>, size: number): void {
+  const prevRef = useRef(size);
+  useLayoutEffect(() => {
+    if (prevRef.current === size) return;
+    prevRef.current = size;
+    virtualizer.measure();
+    // 新しい概算で並べ直してから測る (古い高さと同じ値だと、測った結果が記録されないため)
+    virtualizer.getTotalSize();
+    for (const el of [...virtualizer.elementsCache.values()]) virtualizer.measureElement(el);
+  }, [virtualizer, size]);
 }

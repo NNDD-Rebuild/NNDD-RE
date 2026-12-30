@@ -82,9 +82,15 @@
     flex-wrap: wrap;
   }
 
+  /* 表示サイズのスライダー: 狭い画面では大きさを変えられないので出さない */
+  .web-lib-body .nndd-thumb-scale {
+    display: none;
+  }
+
   /* カード表示: 2列 */
   .web-lib-body .grid.grid-cols-6 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* 列数は表示サイズに合わせて style 属性で指定されているため、!important で上書きする */
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 
   /* 表表示: 星 / タイトル / 時間 / 操作(再生ボタン) だけ残す */

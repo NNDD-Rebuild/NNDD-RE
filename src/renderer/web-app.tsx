@@ -13,6 +13,7 @@ import { LibraryView } from './components/library/LibraryView';
 import { useAppStore } from './store/useAppStore';
 import { Toast } from './components/common/Toast';
 import { useApplyTheme } from './hooks/useApplyTheme';
+import { useSharedUiConfig } from './hooks/useSharedUiConfig';
 import { WebBackButton } from './WebBackButton';
 import { WebAutoPlay } from './WebAutoPlay';
 import { WebGearMenu } from './WebGearMenu';
@@ -28,6 +29,7 @@ const routeFromLocation = (): Route =>
 
 function WebApp(): JSX.Element {
   useApplyTheme();
+  useSharedUiConfig();
   const [route, setRoute] = useState<Route>(routeFromLocation);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const setLibraryViewMode = useAppStore((s) => s.setLibraryViewMode);

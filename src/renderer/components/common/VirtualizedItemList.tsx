@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { measureVisibleElement, observeVisibleElementRect } from './virtualizerOptions';
+import { useAppStore } from '../../store/useAppStore';
+import { measureVisibleElement, observeVisibleElementRect, useRemeasureOnChange } from './virtualizerOptions';
 
 /**
  * Ranking/Search/Follow/MyList 共通の仮想化リスト。
@@ -12,7 +13,9 @@ import { measureVisibleElement, observeVisibleElementRect } from './virtualizerO
 const GRID_MIN_CARD_WIDTH = 260;
 const GRID_GAP = 12; // gap-3
 const GRID_TEXT_BLOCK_HEIGHT = 100; // サムネ下 (padding + title2行 + stats + actions) の概算
-const LIST_ROW_HEIGHT = 96; // サムネ w-32 (72px) + padding 概算
+const LIST_THUMB_HEIGHT = 72; // サムネ (標準の幅 128px のとき)
+const LIST_PADDING = 24; // 行の余白の概算
+const LIST_TEXT_HEIGHT = 64; // サムネを小さくしたときに残る、題名と再生数などの高さの概算
 const LIST_GAP = 4; // gap-1
 
 interface VirtualizedItemListProps<T> {
@@ -24,6 +27,8 @@ interface VirtualizedItemListProps<T> {
   scrollElementRef: React.RefObject<HTMLDivElement>;
   /** 最後から2行目が表示範囲に入ったとき (入っている間は onNearEnd の参照が変わるたび) 呼ぶ。自動読み込み用 */
   onNearEnd?: () => void;
+  /** true なら、表示サイズの設定を使わず標準の大きさで並べる */
+  fixedSize?: boolean;
 }
 
 export function VirtualizedItemList<T>({
@@ -32,9 +37,13 @@ export function VirtualizedItemList<T>({
   getKey,
   renderItem,
   scrollElementRef,
-  onNearEnd
+  onNearEnd,
+  fixedSize = false
 }: VirtualizedItemListProps<T>): JSX.Element | null {
   const [containerWidth, setContainerWidth] = useState(0);
+  const thumbScale = useAppStore((s) => s.thumbScale);
+  const scale = fixedSize ? 1 : thumbScale;
+  const minCardWidth = GRID_MIN_CARD_WIDTH * scale;
 
   useEffect(() => {
     const el = scrollElementRef.current;
@@ -50,15 +59,15 @@ export function VirtualizedItemList<T>({
 
   const gap = layout === 'grid' ? GRID_GAP : LIST_GAP;
   const columnCount = layout === 'grid'
-    ? Math.max(1, Math.floor((containerWidth + gap) / (GRID_MIN_CARD_WIDTH + gap)))
+    ? Math.max(1, Math.floor((containerWidth + gap) / (minCardWidth + gap)))
     : 1;
 
   const cardWidth = layout === 'grid' && columnCount > 0 && containerWidth > 0
     ? (containerWidth - gap * (columnCount - 1)) / columnCount
-    : GRID_MIN_CARD_WIDTH;
+    : minCardWidth;
   const estimatedRowHeight = layout === 'grid'
     ? Math.round((cardWidth * 9) / 16) + GRID_TEXT_BLOCK_HEIGHT + gap
-    : LIST_ROW_HEIGHT + gap;
+    : Math.max(LIST_TEXT_HEIGHT, Math.round(LIST_THUMB_HEIGHT * scale)) + LIST_PADDING + gap;
 
   const rowCount = Math.ceil(items.length / columnCount);
 
@@ -70,6 +79,7 @@ export function VirtualizedItemList<T>({
     observeElementRect: observeVisibleElementRect,
     measureElement: measureVisibleElement
   });
+  useRemeasureOnChange(virtualizer, scale);
 
   const visibleEndRow = virtualizer.range?.endIndex ?? -1;
   useEffect(() => {

@@ -18,6 +18,9 @@ export function resolveBindMode(cfg: { bindMode?: HttpBindMode; allowExternal?: 
   return cfg.allowExternal ? 'lan' : 'loopback';
 }
 
+/** 動画一覧の表示サイズ (倍率) の範囲 */
+export const THUMB_SCALE = { min: 0.5, max: 2, step: 0.1 } as const;
+
 /** 関連動画の並び順 (recommend = ニコニコのオススメ度) */
 export interface RelatedSort {
   key: 'recommend' | 'commentCount' | 'viewCount' | 'pubDate';
@@ -339,6 +342,8 @@ export interface NnddConfig {
      *   - 'list': リスト表示
      */
     contentViewMode: 'grid' | 'list';
+    /** 動画一覧とライブラリの、サムネイルと行の大きさ (1 = 標準。範囲は THUMB_SCALE)。全画面で共有する */
+    thumbScale: number;
     /** ライブラリ一覧の初期ソート列 (renderer の SortCol と同じ値) */
     librarySortCol: 'videoName' | 'time' | 'playCount' | 'pubDate' | 'creationDate';
     /** ライブラリ一覧の初期ソート方向 */
@@ -624,6 +629,7 @@ export const DEFAULT_CONFIG: NnddConfig = {
     },
     libraryViewMode: 'table',
     contentViewMode: 'grid',
+    thumbScale: 1,
     librarySortCol: 'pubDate',
     librarySortDir: 'asc',
     mylistSort: {}

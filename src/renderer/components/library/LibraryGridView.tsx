@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { NNDDREVideo } from '@shared/types';
-import { measureVisibleElement, observeVisibleElementRect } from '../common/virtualizerOptions';
+import { useAppStore } from '../../store/useAppStore';
+import { measureVisibleElement, observeVisibleElementRect, useRemeasureOnChange } from '../common/virtualizerOptions';
 import {
   extractVideoId,
   formatDuration,
@@ -10,8 +12,12 @@ import {
   type LibraryItemHandlers
 } from './libraryUtils';
 
-/** 1 行に並べる枚数。下の grid-cols-6 と揃える (狭い画面では web.css が 2 列に折り返し、行の高さは実測される) */
-const COLUMNS = 6;
+/** 標準の大きさで 1 行に並べる枚数。表示サイズに合わせて増減する (狭い画面では web.css が 2 列に折り返し、行の高さは実測される) */
+const BASE_COLUMNS = 6;
+/** 小さくするときの、1 枚あたりの幅の下限 (間隔を含む)。これより狭いと、操作ボタンが何段にも折り返して、かえって場所を取る */
+const MIN_CARD_PITCH = 118;
+/** これ以下の幅では、web.css が 2 列で表示する (ブラウザ版のみ)。奇数枚で区切ると空きができるので、枚数は変えない */
+const NARROW_WIDTH = 768;
 const ROW_HEIGHT_ESTIMATE = 220;
 
 /** ローカルライブラリのグリッド表示。見えている行だけを描画する */
@@ -35,14 +41,23 @@ export function LibraryGridView({
   selected: number | null;
   selectedVideoIds: Set<number>;
 } & LibraryItemHandlers): JSX.Element {
+  const scale = useAppStore((s) => s.thumbScale);
+  // 別のタブを表示している間は幅が 0 になるので、最後に見えていたときの幅を使う。幅が変わると virtualizer が描画し直す
+  const widthRef = useRef(0);
+  widthRef.current = scrollElement?.clientWidth || widthRef.current;
+  const maxColumns = Math.max(BASE_COLUMNS, Math.floor(widthRef.current / MIN_CARD_PITCH));
+  const columns = window.innerWidth <= NARROW_WIDTH ? BASE_COLUMNS : Math.min(maxColumns, Math.round(BASE_COLUMNS / scale));
+  /** 標準より小さいときは、操作ボタンを小さくして2段に収める */
+  const buttonSize = columns > BASE_COLUMNS ? 'text-[11px] px-1 whitespace-nowrap' : 'text-xs px-2';
   const virtualizer = useVirtualizer<HTMLDivElement, Element>({
-    count: Math.ceil(videos.length / COLUMNS),
+    count: Math.ceil(videos.length / columns),
     getScrollElement: () => scrollElement,
-    estimateSize: () => ROW_HEIGHT_ESTIMATE,
+    estimateSize: () => Math.round((ROW_HEIGHT_ESTIMATE * BASE_COLUMNS) / columns),
     overscan: 3,
     observeElementRect: observeVisibleElementRect,
     measureElement: measureVisibleElement
   });
+  useRemeasureOnChange(virtualizer, columns);
 
   const renderCard = (v: NNDDREVideo): JSX.Element => (
     <div
@@ -104,13 +119,13 @@ export function LibraryGridView({
         </div>
         <div className="flex gap-1 mt-1 flex-wrap">
           {onPlay && (
-            <button onClick={(e) => { e.stopPropagation(); onPlay(v); }} className="text-xs px-2 py-0.5 bg-nndd-accent text-white rounded">再生</button>
+            <button onClick={(e) => { e.stopPropagation(); onPlay(v); }} className={`${buttonSize} py-0.5 bg-nndd-accent text-white rounded`}>再生</button>
           )}
-          <button onClick={(e) => { e.stopPropagation(); onOpenFolder(v); }} className="text-xs px-2 py-0.5 bg-nndd-border rounded">フォルダ</button>
+          <button onClick={(e) => { e.stopPropagation(); onOpenFolder(v); }} className={`${buttonSize} py-0.5 bg-nndd-border rounded`}>フォルダ</button>
           {extractVideoId(v.videoName) && (
-            <button onClick={(e) => { e.stopPropagation(); onOpenNiconico(v); }} className="text-xs px-2 py-0.5 bg-nndd-border rounded" title="ニコニコ動画で開く">nico</button>
+            <button onClick={(e) => { e.stopPropagation(); onOpenNiconico(v); }} className={`${buttonSize} py-0.5 bg-nndd-border rounded`} title="ニコニコ動画で開く">nico</button>
           )}
-          <button onClick={(e) => { e.stopPropagation(); void onDelete(v); }} className="text-xs px-2 py-0.5 bg-nndd-border hover:bg-red-700 hover:text-white rounded">削除</button>
+          <button onClick={(e) => { e.stopPropagation(); void onDelete(v); }} className={`${buttonSize} py-0.5 bg-nndd-border hover:bg-red-700 hover:text-white rounded`}>削除</button>
         </div>
       </div>
     </div>
@@ -125,9 +140,9 @@ export function LibraryGridView({
             data-index={row.index}
             ref={virtualizer.measureElement}
             className="absolute left-0 top-0 w-full pb-3 grid grid-cols-6 gap-3"
-            style={{ transform: `translateY(${row.start}px)` }}
+            style={{ transform: `translateY(${row.start}px)`, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
           >
-            {videos.slice(row.index * COLUMNS, (row.index + 1) * COLUMNS).map(renderCard)}
+            {videos.slice(row.index * columns, (row.index + 1) * columns).map(renderCard)}
           </div>
         ))}
       </div>

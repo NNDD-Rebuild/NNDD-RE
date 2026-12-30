@@ -11,6 +11,7 @@ import { VideoCard } from '../common/VideoCard';
 import { ErrorNotice } from '../common/ErrorNotice';
 import { VirtualizedItemList } from '../common/VirtualizedItemList';
 import { ContinuousPlayButton } from '../common/ContinuousPlayButton';
+import { ThumbScaleSlider } from '../common/ThumbScaleSlider';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useWatchedIds } from '@renderer/hooks/useWatchedIds';
@@ -454,17 +455,20 @@ export function SearchView(): JSX.Element {
           </label>
 
           {/* 表示切替 */}
-          <div className="justify-self-end flex border border-nndd-border rounded overflow-hidden">
-            <button
-              onClick={() => setDisplayMode('grid')}
-              className={`text-xs px-2 py-1 ${displayMode === 'grid' ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}
-              title="グリッド表示"
-            >⊞</button>
-            <button
-              onClick={() => setDisplayMode('list')}
-              className={`text-xs px-2 py-1 ${displayMode === 'list' ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}
-              title="リスト表示"
-            >☰</button>
+          <div className="justify-self-end flex items-center gap-2">
+            <ThumbScaleSlider />
+            <div className="flex border border-nndd-border rounded overflow-hidden">
+              <button
+                onClick={() => setDisplayMode('grid')}
+                className={`text-xs px-2 py-1 ${displayMode === 'grid' ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}
+                title="グリッド表示"
+              >⊞</button>
+              <button
+                onClick={() => setDisplayMode('list')}
+                className={`text-xs px-2 py-1 ${displayMode === 'list' ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}
+                title="リスト表示"
+              >☰</button>
+            </div>
           </div>
         </div>
 

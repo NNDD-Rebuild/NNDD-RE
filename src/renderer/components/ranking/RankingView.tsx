@@ -4,6 +4,7 @@ import { RANKING_GENRES, RANKING_TERMS } from '@shared/constants';
 import { VideoCard } from '../common/VideoCard';
 import { ErrorNotice } from '../common/ErrorNotice';
 import { VirtualizedItemList } from '../common/VirtualizedItemList';
+import { ThumbScaleSlider } from '../common/ThumbScaleSlider';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { watchUrl } from '@shared/utils/nicoUrl';
@@ -173,7 +174,9 @@ export function RankingView(): JSX.Element {
           更新
         </button>
         <span className="text-xs text-nndd-subtext">{items.length} 件</span>
-        <div className="flex border border-nndd-border rounded overflow-hidden ml-auto">
+        <span className="ml-auto" />
+        <ThumbScaleSlider />
+        <div className="flex border border-nndd-border rounded overflow-hidden">
           <button
             onClick={() => setDisplayMode('grid')}
             className={`text-xs px-2 py-1 ${displayMode === 'grid' ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}

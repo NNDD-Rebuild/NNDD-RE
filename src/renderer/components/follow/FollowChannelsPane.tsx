@@ -11,6 +11,7 @@ import { openVideo } from '@renderer/util/openPlayer';
 import { enqueueDownload } from '../../util/enqueueDownload';
 import { ErrorNotice } from '../common/ErrorNotice';
 import { VideoCard } from '../common/VideoCard';
+import { ThumbScaleSlider } from '../common/ThumbScaleSlider';
 import { VirtualizedItemList } from '../common/VirtualizedItemList';
 
 interface FollowingChannel {
@@ -184,6 +185,7 @@ export function FollowChannelsPane({ tabs }: { tabs: React.ReactNode }): JSX.Ele
           >
             {channelsLoading || loading ? '読込中…' : '↺'}
           </button>
+          <ThumbScaleSlider />
           <div className="flex border border-nndd-border rounded overflow-hidden">
             <button
               onClick={() => setDisplayMode('grid')}

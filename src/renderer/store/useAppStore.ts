@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { THUMB_SCALE } from '@shared/config/nnddConfig';
 import type { AccountsState, MaintenanceState } from '@shared/types';
 import type { SubTab } from '../components/settings/SettingsView';
 
@@ -85,6 +86,10 @@ interface AppState {
   contentViewMode: 'grid' | 'list';
   setContentViewMode: (mode: 'grid' | 'list') => void;
 
+  /** 動画一覧とライブラリの表示サイズの倍率 (設定 ui.thumbScale) */
+  thumbScale: number;
+  setThumbScale: (scale: number) => void;
+
   /**
    * ライブラリの表示モード。
    * 設定変更で即時反映するためにZustandで管理。
@@ -130,6 +135,8 @@ export const useAppStore = create<AppState>((set) => ({
   setPendingSettingsTab: (tab) => set({ pendingSettingsTab: tab }),
   contentViewMode: 'grid',
   setContentViewMode: (mode) => set({ contentViewMode: mode }),
+  thumbScale: 1,
+  setThumbScale: (scale) => set({ thumbScale: Math.min(THUMB_SCALE.max, Math.max(THUMB_SCALE.min, scale)) }),
   libraryViewMode: 'table',
   setLibraryViewMode: (mode) => set({ libraryViewMode: mode }),
   toastMessage: null,

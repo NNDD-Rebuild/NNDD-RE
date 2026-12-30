@@ -987,6 +987,7 @@ export function LiveView(): JSX.Element {
         <VirtualizedItemList
           items={cardItems}
           layout="grid"
+          fixedSize
           scrollElementRef={listScrollRef}
           onNearEnd={onNearEnd}
           getKey={(c) => c.key}
