@@ -341,6 +341,8 @@ export function DownloadView(): JSX.Element {
     (it) => it.status === DownloadStatusType.SUCCESS
   ).length;
   const freeSpace = useFreeSpace(doneCount);
+  const activeItems = items.filter((it) => isRunning(it.status));
+  const nextItem = items.find((it) => it.status === DownloadStatusType.WAIT);
 
   return (
     <div
@@ -418,6 +420,14 @@ export function DownloadView(): JSX.Element {
           全キャンセル
         </button>
       </div>
+      {(activeItems.length > 0 || nextItem) && (
+        <div className="shrink-0 px-3 py-1.5 border-b border-nndd-border bg-nndd-panel text-sm">
+          {activeItems.map((it) => (
+            <NowRow key={it.id} label={it.isRecording ? '録画中' : 'DL中'} item={it} />
+          ))}
+          {nextItem && <NowRow label="次" item={nextItem} />}
+        </div>
+      )}
       <div className="flex-1 overflow-auto">
         {items.length === 0 ? (
           <div className="p-4 text-nndd-subtext">
@@ -534,6 +544,18 @@ export function DownloadView(): JSX.Element {
       <div className="shrink-0 px-3 py-1 border-t border-nndd-border bg-nndd-panel text-xs text-nndd-subtext">
         DL済み {doneCount} 項目, 未DL {items.length - doneCount} 項目{freeSpace ? `, ${freeSpace}` : ''}
       </div>
+    </div>
+  );
+}
+
+/** 「DL中」「次」の動画のタイトルを出す行 */
+function NowRow({ label, item }: { label: string; item: DownloadQueueItem }): JSX.Element {
+  return (
+    <div className="flex gap-2">
+      <span className="w-12 shrink-0 text-nndd-subtext">{label}</span>
+      <span className="truncate" title={`${item.videoName} (${item.videoId})`}>
+        {item.videoName || item.videoId}
+      </span>
     </div>
   );
 }

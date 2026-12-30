@@ -90,6 +90,7 @@ export async function enqueueLiveDownload(
   if (!ok) return null;
   const r = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, {
     videoId: programId,
+    title,
     activateTimeshift: true,
     thumbnailUrl: thumbnailUrl || undefined
   });

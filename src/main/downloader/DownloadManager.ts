@@ -15,12 +15,15 @@ import { isCommentOnlyUri } from '@shared/utils/commentOnly';
 import { isSavedLiveId, toLiveProgramId } from '@shared/utils/liveId';
 import { mediaFilePriority } from '@shared/utils/mediaPriority';
 import { toNowCommentIds } from '@shared/utils/nowComment';
+import { NicoEndpoint } from '@shared/constants/api';
+import { NicoContext } from '../nicovideo/NicoContext';
 import { WatchInfoHandler } from '../nicovideo/watch/WatchInfoHandler';
 import { CommentClient } from '../nicovideo/comment/CommentClient';
 import { CommentDiffUpdater } from '../nicovideo/comment/CommentDiffUpdater';
 import { connectsToSaved, saveComments } from '../nicovideo/comment/CommentXmlStore';
 import { YtDlpDownloader } from '../nicovideo/video/YtDlpDownloader';
 import { VideoDownloader } from '../nicovideo/video/VideoDownloader';
+import { ThumbInfoXmlReader } from '../nicovideo/video/ThumbInfoXmlReader';
 import type { VideoDownloadPhase } from '../nicovideo/video/VideoDownloader';
 import { LiveDownloader, type LiveDownloadOptions, type LiveDownloadPhase } from '../nicovideo/live/LiveDownloader';
 import { cleanupStaleTempDirs, findUnsavedRecordings, isRecoverable, RECORDING_MANIFEST_FILE, recordingTempRoot } from '../nicovideo/live/RecordingStore';
@@ -63,6 +66,8 @@ const NATIVE_PHASE_STATUS: Partial<Record<VideoDownloadPhase, DownloadStatusType
 
 export interface EnqueueOptions {
   videoId: string;
+  /** 分かっているタイトル。省略すると、順番が近づいたときに調べる */
+  title?: string;
   /** 保存先 (空なら設定のlibraryRoot/downloads) */
   saveDir?: string;
   /**
@@ -214,6 +219,8 @@ export class DownloadManager extends EventEmitter {
   /** 消している途中の一時フォルダ (アイテムID → 完了)。同じアイテムをすぐ始め直すときに待つ */
   private tempCleanups = new Map<string, Promise<void>>();
 
+  /** 始める前にタイトルを調べた動画ID (調べられなかったものを、何度も調べないため) */
+  private titleChecked = new Set<string>();
   /** 未完了の項目の保存先 */
   private readonly store = new DownloadQueueStore();
   private saveTimer: NodeJS.Timeout | null = null;
@@ -319,7 +326,7 @@ export class DownloadManager extends EventEmitter {
     const item: DownloadQueueItem = {
       id: uuidv4(),
       videoId,
-      videoName: videoId,
+      videoName: opts.title || videoId,
       status: DownloadStatusType.WAIT,
       progress: 0,
       message: '',
@@ -411,6 +418,7 @@ export class DownloadManager extends EventEmitter {
     this.forget(item);
     this.queue.splice(idx, 1);
     this.emit('change', { ...item, status: DownloadStatusType.CANCELED });
+    void this.resolveNextTitle(); // 次に始める項目が変わったかもしれない
     return true;
   }
 
@@ -657,8 +665,29 @@ export class DownloadManager extends EventEmitter {
         });
       }
       this.scheduleWake();
+      void this.resolveNextTitle();
     } finally {
       this.isProcessing = false;
+    }
+  }
+
+  /** 次に始める項目のタイトルがまだ分からなければ、調べて一覧に出す (視聴の扱いにならない API を使う) */
+  private async resolveNextTitle(): Promise<void> {
+    const next = this.queue.find((q) => q.status === DownloadStatusType.WAIT && !q.isRecording);
+    if (!next || next.isLive || next.videoName !== next.videoId || this.titleChecked.has(next.videoId)) return;
+    this.titleChecked.add(next.videoId);
+    try {
+      const xml = await NicoContext.get().http.getText(NicoEndpoint.thumbInfo(next.videoId), { noCookie: true });
+      const title = ThumbInfoXmlReader.parse(xml)?.title;
+      if (!title) return;
+      for (const q of this.queue) {
+        // 終わった項目の変更を知らせると、失敗の通知がもう一度出てしまう
+        if (q.videoId !== next.videoId || q.videoName !== q.videoId || FINISHED_STATUSES.has(q.status)) continue;
+        q.videoName = title;
+        this.emit('change', q);
+      }
+    } catch (e) {
+      log.warn(`title lookup failed (${next.videoId}):`, e);
     }
   }
 
