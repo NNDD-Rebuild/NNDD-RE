@@ -1208,7 +1208,8 @@ export class DownloadManager extends EventEmitter {
       throw e;
     } finally {
       this.recordStops.delete(item.id);
-      if (!keepTemp) await this.removeLiveTemp(item.id);
+      // アプリの終了で止めたタイムシフトは、次回の起動時に続きから取得する
+      if (!keepTemp && !this.quitIds.has(item.id)) await this.removeLiveTemp(item.id);
     }
   }
 
