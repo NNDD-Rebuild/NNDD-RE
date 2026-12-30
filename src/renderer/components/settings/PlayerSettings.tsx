@@ -51,6 +51,7 @@ export function PlayerSettings(): JSX.Element {
   const [jumpCommand, setJumpCommand] = useConfig('player.jumpCommand');
   const [showCommentPostBar, setShowCommentPostBar] = useConfig('player.showCommentPostBar');
   const [wheelAction, setWheelAction] = useConfig('player.wheelAction');
+  const [alwaysOnTop, setAlwaysOnTop] = useConfig('player.alwaysOnTop');
   const [controlsAlwaysVisible, setControlsAlwaysVisible] = useConfig('player.controlsAlwaysVisible');
 
   return (
@@ -266,6 +267,12 @@ export function PlayerSettings(): JSX.Element {
             ]}
           />
         </Row>
+        <CheckRow
+          checked={alwaysOnTop}
+          onChange={setAlwaysOnTop}
+          label="プレイヤーを常に手前に表示"
+          hint="プレイヤーのウィンドウを、ほかのウィンドウに隠れないように表示します。プレイヤーの 📌 ボタンでも切り替えられます"
+        />
         <Row label="コントロールUIサイズ" hint="シークバー・ボタン等のコントロールバー全体のサイズ">
           <ButtonGroup
             value={controlUiSize}

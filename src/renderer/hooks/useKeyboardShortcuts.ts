@@ -5,6 +5,7 @@ export interface KeyboardShortcutHandlers {
   toggleMute?: () => void;
   toggleFullscreen?: () => void;
   toggleComments?: () => void;
+  toggleSidebar?: () => void;
   seek?: (deltaSec: number) => void;
   volumeUp?: () => void;
   volumeDown?: () => void;
@@ -23,14 +24,15 @@ function usesKeyInput(el: HTMLElement | null): boolean {
  * 動画プレイヤー用のキーボードショートカット。
  *
  *  - Space: 再生/一時停止
- *  - F11 / F: フルスクリーン切替
+ *  - F11 / F / Ctrl+F: フルスクリーン切替
  *  - M: ミュート
  *  - V: コメント表示切替
+ *  - I: サイドパネルの開閉
  *  - ← → : -5/+5秒
  *  - Shift + ← → : -10/+10秒
  *  - ↑ ↓: 音量+/-
  *
- * Ctrl / Alt / Command との組み合わせでは動かない
+ * Ctrl+F のほかは、Ctrl / Alt / Command との組み合わせでは動かない
  */
 export function useKeyboardShortcuts(
   handlers: KeyboardShortcutHandlers,
@@ -40,6 +42,11 @@ export function useKeyboardShortcuts(
     if (!enabled) return;
     const onKey = (e: KeyboardEvent): void => {
       if (usesKeyInput(e.target as HTMLElement | null)) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyF') {
+        e.preventDefault();
+        if (!e.repeat) handlers.toggleFullscreen?.();
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // 押し続けたときに繰り返すのは、シークと音量だけ
       if (e.repeat && !e.code.startsWith('Arrow')) {
@@ -64,6 +71,11 @@ export function useKeyboardShortcuts(
         case 'KeyV':
           e.preventDefault();
           handlers.toggleComments?.();
+          break;
+        case 'KeyI':
+          if (!handlers.toggleSidebar) break;
+          e.preventDefault();
+          handlers.toggleSidebar();
           break;
         case 'ArrowLeft':
           e.preventDefault();

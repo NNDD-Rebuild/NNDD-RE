@@ -260,6 +260,8 @@ export default function PlayerApp(): JSX.Element {
   // 映像の、コメントの無い場所の右クリックメニュー
   const [playerMenu, setPlayerMenu] = useState<{ x: number; y: number } | null>(null);
   const [showOpenDialog, setShowOpenDialog] = useState(false);
+  const [sidebarHidden, setSidebarHidden] = useState(false);
+  const [alwaysOnTop, setAlwaysOnTop] = useConfig('player.alwaysOnTop');
   const { renderedComments, commentConfig } = useCommentRenderSettings({
     ngList,
     comments,
@@ -1061,6 +1063,7 @@ export default function PlayerApp(): JSX.Element {
       video.muted = !video.muted;
     },
     toggleFullscreen,
+    toggleSidebar: () => { if (!isFullscreen) setSidebarHidden((v) => !v); },
     toggleComments: () => setShowComments((v) => !v),
     seek: (delta) => {
       if (!video) return;
@@ -1101,6 +1104,30 @@ export default function PlayerApp(): JSX.Element {
     };
   };
 
+  /** ウィンドウの表示に関するボタン。操作バーに並べるとシークバーが短くなるため、映像の画面ではその上に出す */
+  const windowButtonClass = 'text-xs px-2 py-0.5 rounded border hover:text-nndd-text';
+  const windowButtons = (
+    <>
+      {!audioOnly && !isFullscreen && (
+        <button
+          onClick={() => setSidebarHidden((v) => !v)}
+          className={`${windowButtonClass} ${sidebarHidden ? 'border-nndd-border text-nndd-subtext' : 'border-nndd-accent text-nndd-text'}`}
+          title={sidebarHidden ? 'サイドパネルを開く (I)' : 'サイドパネルを閉じる (I)'}
+        >
+          ◨
+        </button>
+      )}
+      {!isWebPlayer && (
+        <button
+          onClick={() => { void setAlwaysOnTop(!alwaysOnTop); }}
+          className={`${windowButtonClass} ${alwaysOnTop ? 'border-nndd-accent bg-nndd-accent/40' : 'border-nndd-border opacity-60'}`}
+          title={alwaysOnTop ? '常に手前に表示 ON (クリックで OFF)' : '常に手前に表示 OFF (クリックで ON)'}
+        >
+          📌
+        </button>
+      )}
+    </>
+  );
 
   const progressPct = streamProgress
     ? Math.floor(streamProgress.progress * 100)
@@ -1177,6 +1204,7 @@ export default function PlayerApp(): JSX.Element {
               currentQualityId={selectedQualityId ?? undefined}
               onQualityChange={(id) => { handleQualityChange(id).catch(console.error); }}
               audioOnly={audioOnly}
+              extraButtons={windowButtons}
               repeat={repeat}
               onToggleRepeat={() => { void setRepeat(!repeat); }}
             />
@@ -1298,7 +1326,7 @@ export default function PlayerApp(): JSX.Element {
                   : 'opacity-0 pointer-events-none'
               ].join(' ')}
             >
-              {((commentListDisplay === 'window' && !isWebPlayer) || (isLocal && folderVideos.length > 1) || canPostComment) && (
+              {(!isWebPlayer || !isFullscreen || (isLocal && folderVideos.length > 1) || canPostComment) && (
                 <div
                   className={[
                     'absolute right-0 bottom-full transition-opacity duration-200',
@@ -1334,6 +1362,7 @@ export default function PlayerApp(): JSX.Element {
                         💬 コメント一覧
                       </button>
                     )}
+                    {windowButtons}
                   </div>
                 </div>
               )}
@@ -1373,9 +1402,9 @@ export default function PlayerApp(): JSX.Element {
           </>
         )}
       </div>
-      {/* フルスクリーン時は display:none で隠すだけにし、VideoInfoView を
+      {/* フルスクリーン時と閉じているときは display:none で隠すだけにし、VideoInfoView を
           unmount しない (過去コメント取得結果などの内部 state を保持するため) */}
-      <div className={isFullscreen ? 'hidden' : 'contents'}>
+      <div className={isFullscreen || sidebarHidden ? 'hidden' : 'contents'}>
         {/* ドラッグハンドル (境界線) */}
         <div
           className="w-1 shrink-0 bg-nndd-border hover:bg-nndd-accent/70 active:bg-nndd-accent cursor-col-resize transition-colors"

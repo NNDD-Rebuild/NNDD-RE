@@ -104,6 +104,7 @@ export class PlayerManager {
       autoHideMenuBar: true,
       backgroundColor: bgColor,
       title: 'NNDD-RE Player',
+      alwaysOnTop: config.get('player').alwaysOnTop,
       show: false,
       webPreferences: {
         preload: path.join(__dirname, '../preload/index.js'),
@@ -313,6 +314,14 @@ export class PlayerManager {
       nowCommentJson: pick(VideoFileSuffix.NOW_COMMENT_JSON),
       nicowari
     };
+  }
+
+  /** 設定 player.alwaysOnTop を、開いているウィンドウへ反映する */
+  applyAlwaysOnTop(): void {
+    const onTop = getConfigStore().get('player').alwaysOnTop;
+    for (const w of this.windows.values()) {
+      if (!w.isDestroyed()) w.setAlwaysOnTop(onTop);
+    }
   }
 
   closeAll(): void {

@@ -293,6 +293,8 @@ export interface NnddConfig {
      *   - 'off': 何もしない
      */
     wheelAction: 'volume' | 'seek' | 'off';
+    /** プレイヤーを、ほかのウィンドウより常に手前に表示する (プレイヤーの 📌 ボタンでも切り替え) */
+    alwaysOnTop: boolean;
     /** 許可IDのみ表示: 許可IDのユーザーと投稿者のコメントだけを表示する (元: 本家の「許可IDのみ表示」) */
     permitOnly: boolean;
   };
@@ -592,6 +594,7 @@ export const DEFAULT_CONFIG: NnddConfig = {
     ngUpEnabled: true,
     permitOnly: false,
     wheelAction: 'volume',
+    alwaysOnTop: false,
   },
   ui: {
     theme: 'dark',

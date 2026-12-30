@@ -10,6 +10,7 @@ import {
 } from '../../config/ConfigStore';
 import { isValidConfigValue } from '../../config/configValue';
 import { autoConfigureAllowedRoots } from '../../player/LocalVideoProtocol';
+import { PlayerManager } from '../../player/PlayerManager';
 import { getDiscordRpcManager } from '../../discord/DiscordRpcManager';
 import { createLogger, setLogLevel, setLogRotation } from '../../util/Logger';
 import type { IpcHandlerContext } from './context';
@@ -97,6 +98,9 @@ export function registerConfigHandlers(ctx: IpcHandlerContext): void {
     if (key === 'player.permitOnly') {
       // 「許可IDのみ表示」: 開いている全ウィンドウのコメント表示へ即時反映する
       broadcast(IpcChannel.NG_COMMENT_CHANGED);
+    }
+    if (key === 'player.alwaysOnTop') {
+      PlayerManager.get().applyAlwaysOnTop();
     }
     if (key === 'logLevel') {
       setLogLevel(value as 'standard' | 'verbose');
