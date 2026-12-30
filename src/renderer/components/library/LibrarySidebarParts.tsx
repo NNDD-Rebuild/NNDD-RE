@@ -126,6 +126,8 @@ export function LibraryFolderList({
   onToggleExpand,
   onDeleteFolder,
   onRenameFolder,
+  includeSubfolders,
+  onIncludeSubfoldersChange,
   onDragOverFolder,
   onDragLeaveFolder,
   onDropFolder,
@@ -145,6 +147,8 @@ export function LibraryFolderList({
   onToggleExpand: (path: string) => void;
   onDeleteFolder: (path: string) => void;
   onRenameFolder: (path: string, newName: string) => Promise<void> | void;
+  includeSubfolders: boolean;
+  onIncludeSubfoldersChange: (v: boolean) => void;
   onDragOverFolder: (path: string, e: React.DragEvent) => void;
   onDragLeaveFolder: () => void;
   onDropFolder: (e: React.DragEvent, path: string) => void;
@@ -157,6 +161,13 @@ export function LibraryFolderList({
   const isLanTab = selectedFolder === LAN_FOLDER;
   return (
     <>
+      <label
+        className="mb-1 flex items-center gap-1 px-2 text-[10px] text-nndd-subtext cursor-pointer"
+        title="フォルダを選んだとき、その中のフォルダの動画も表示します"
+      >
+        <input type="checkbox" checked={includeSubfolders} onChange={(e) => onIncludeSubfoldersChange(e.target.checked)} />
+        サブフォルダの動画も表示
+      </label>
       {/* すべて */}
       <button
         onClick={() => onSelectFolder(null)}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryScanProgress, LibraryScanResult, NNDDREVideo } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { tagDictionaryUrl, watchUrl } from '@shared/utils/nicoUrl';
@@ -15,7 +15,9 @@ import { useNgTags } from '@renderer/hooks/library/useNgTags';
 import { useFreeSpace } from '@renderer/hooks/useFreeSpace';
 import {
   LAN_FOLDER,
+  dirOf,
   extractVideoId,
+  isSameOrSubFolder,
   type LibraryDisplayMode,
   type LibraryItemHandlers,
   type SortCol,
@@ -29,12 +31,6 @@ import { LibraryGridView } from './LibraryGridView';
 import { LibraryTableView } from './LibraryTableView';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { canPlayStreaming, openVideo, openVideoStreaming } from '@renderer/util/openPlayer';
-
-/** path が folder 自身か、その配下か */
-function isSameOrSubFolder(path: string, folder: string): boolean {
-  const sep = folder.includes('\\') ? '\\' : '/';
-  return path === folder || path.startsWith(folder + sep);
-}
 
 /** 「ライブラリが空」の更新確認を、アプリ起動中に一度だけ出すための印 (本家の askAndRenewAtBootTime 相当) */
 let emptyLibraryPrompted = false;
@@ -81,6 +77,7 @@ function LibraryPane(): JSX.Element {
   const setPendingSearchTag = useAppStore((s) => s.setPendingSearchTag);
   const showToast = useAppStore((s) => s.showToast);
   const ctxVideoId = ctxMenu ? extractVideoId(ctxMenu.video.videoName) : null;
+  const [includeSubfolders, setIncludeSubfolders] = useConfig('ui.libraryIncludeSubfolders');
 
   // LAN
   const [lanEnabled, setLanEnabled] = useState(false);
@@ -126,13 +123,18 @@ function LibraryPane(): JSX.Element {
 
   // フォルダ選択中は、フォルダ・タグ両モードでそのフォルダ内の動画だけを対象にする
   const folderScope = selectedFolder !== null && selectedFolder !== LAN_FOLDER ? selectedFolder : null;
+  const isInFolder = useCallback(
+    (v: NNDDREVideo, folder: string): boolean =>
+      includeSubfolders ? isSameOrSubFolder(dirOf(v.uri), folder) : dirOf(v.uri) === folder,
+    [includeSubfolders]
+  );
 
   const tagStats = useMemo(() => {
     const ng = new Set(ngTags);
     const words = tagFilter.toLowerCase().split(/\s+/).filter(Boolean);
     const map = new Map<string, number>();
     for (const v of videos) {
-      if (folderScope !== null && v.uri.replace(/[/\\][^/\\]+$/, '') !== folderScope) continue;
+      if (folderScope !== null && !isInFolder(v, folderScope)) continue;
       for (const t of v.tagStrings) {
         if (ng.has(t)) continue;
         map.set(t, (map.get(t) ?? 0) + 1);
@@ -144,7 +146,7 @@ function LibraryPane(): JSX.Element {
         return words.every((w) => lower.includes(w));
       })
       .sort((a, b) => b[1] - a[1]);
-  }, [videos, ngTags, tagFilter, folderScope]);
+  }, [videos, ngTags, tagFilter, folderScope, isInFolder]);
 
   const handleHideTag = async (tag: string): Promise<void> => {
     await hideTag(tag);
@@ -152,7 +154,7 @@ function LibraryPane(): JSX.Element {
   };
 
   const { folderTree, folderVideoCounts, expandedFolders, toggleFolderExpand } =
-    useLibraryFolderTree(videos, fsFolders);
+    useLibraryFolderTree(videos, fsFolders, includeSubfolders);
 
   const handleFolderDragOver = (path: string, e: React.DragEvent): void => {
     const isFolderDrag = e.dataTransfer.types.includes('application/nndd-folder-path');
@@ -171,8 +173,7 @@ function LibraryPane(): JSX.Element {
         if (!v.tagStrings.includes(selectedTag)) return false;
       }
       if ((mode === 'folder' || mode === 'tag') && folderScope !== null) {
-        const d = v.uri.replace(/[/\\][^/\\]+$/, '');
-        if (d !== folderScope) return false;
+        if (!isInFolder(v, folderScope)) return false;
       }
       if (favoriteOnly && !v.isFavorite) return false;
       if (searchText.trim()) {
@@ -185,7 +186,7 @@ function LibraryPane(): JSX.Element {
       }
       return true;
     });
-  }, [videos, commentOnlyVideos, mode, selectedTag, selectedFolder, folderScope, favoriteOnly, searchText]);
+  }, [videos, commentOnlyVideos, mode, selectedTag, selectedFolder, folderScope, isInFolder, favoriteOnly, searchText]);
 
   // 表示から外れた動画は選択からも外す (見えていない動画が、ドラッグでの移動などに巻き込まれないように)
   useEffect(() => {
@@ -296,9 +297,9 @@ function LibraryPane(): JSX.Element {
   };
 
   const handlePlay = (v: NNDDREVideo): void => {
-    const dir = v.uri.replace(/[/\\][^/\\]+$/, '');
+    const dir = dirOf(v.uri);
     const folderPlaylist = sorted
-      .filter((x) => x.uri.replace(/[/\\][^/\\]+$/, '') === dir)
+      .filter((x) => dirOf(x.uri) === dir)
       .map((x) => x.uri);
     openVideo({
       localPath: v.uri,
@@ -346,7 +347,7 @@ function LibraryPane(): JSX.Element {
   };
 
   const handleOpenFolder = (v: NNDDREVideo): void => {
-    const dir = v.uri.replace(/[/\\][^/\\]+$/, '');
+    const dir = dirOf(v.uri);
     window.nndd.invoke(window.nndd.channels.SYS_OPEN_PATH, dir);
   };
 
@@ -518,6 +519,8 @@ function LibraryPane(): JSX.Element {
               onToggleExpand={toggleFolderExpand}
               onDeleteFolder={(path) => void handleFolderDelete(path)}
               onRenameFolder={handleFolderRename}
+              includeSubfolders={includeSubfolders}
+              onIncludeSubfoldersChange={(v) => void setIncludeSubfolders(v)}
               onDragOverFolder={handleFolderDragOver}
               onDragLeaveFolder={() => setDragOverFolder(null)}
               onDropFolder={handleFolderDrop}

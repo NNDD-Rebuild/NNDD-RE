@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NNDDREVideo } from '@shared/types';
-import { buildFolderTree } from '@renderer/components/library/folderTree';
+import { buildFolderTree, type FolderNode } from '@renderer/components/library/folderTree';
 
 /**
  * ライブラリ左ペインのフォルダツリー。
  * 動画のあるフォルダ + 実在するフォルダ (fsFolders) からツリーを組み、展開状態と動画数を管理する。
+ * includeSubfolders なら、動画数にその中のフォルダの分も含める
  */
-export function useLibraryFolderTree(videos: NNDDREVideo[], fsFolders: string[]) {
+export function useLibraryFolderTree(videos: NNDDREVideo[], fsFolders: string[], includeSubfolders: boolean) {
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
 
   const folders = useMemo(() => {
@@ -41,8 +42,15 @@ export function useLibraryFolderTree(videos: NNDDREVideo[], fsFolders: string[])
       const d = v.uri.replace(/[/\\][^/\\]+$/, '');
       map.set(d, (map.get(d) ?? 0) + 1);
     }
+    if (!includeSubfolders) return map;
+    const addUp = (node: FolderNode): number => {
+      const total = (map.get(node.path) ?? 0) + node.children.reduce((sum, c) => sum + addUp(c), 0);
+      map.set(node.path, total);
+      return total;
+    };
+    folderTree.forEach(addUp);
     return map;
-  }, [videos]);
+  }, [videos, folderTree, includeSubfolders]);
 
   const toggleFolderExpand = (path: string): void => {
     setExpandedFolders((prev) => {

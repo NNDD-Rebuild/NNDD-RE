@@ -34,6 +34,17 @@ export function extractVideoId(videoName: string): string | null {
   return extractBracketedVideoId(videoName);
 }
 
+/** フォルダのパス (動画ファイルのあるフォルダ) */
+export function dirOf(uri: string): string {
+  return uri.replace(/[/\\][^/\\]+$/, '');
+}
+
+/** path が folder 自身か、その配下か */
+export function isSameOrSubFolder(path: string, folder: string): boolean {
+  const sep = folder.includes('\\') ? '\\' : '/';
+  return path === folder || path.startsWith(folder + sep);
+}
+
 export function thumbPrimaryUrl(v: NNDDREVideo): string {
   const base = v.uri.replace(/\.[^.]+$/, '');
   return buildLocalUrl(base + '[ThumbImg].jpeg');
