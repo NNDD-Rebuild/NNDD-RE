@@ -11,10 +11,13 @@ import { VideoCard } from '../common/VideoCard';
 import { ErrorNotice } from '../common/ErrorNotice';
 import { VirtualizedItemList } from '../common/VirtualizedItemList';
 import { ContinuousPlayButton } from '../common/ContinuousPlayButton';
+import { BulkDownloadButton } from '../common/BulkDownloadButton';
+import { SelectableCard } from '../common/SelectableCard';
 import { ThumbScaleSlider } from '../common/ThumbScaleSlider';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useWatchedIds } from '@renderer/hooks/useWatchedIds';
+import { useListSelection, useSelectionKeys } from '@renderer/hooks/useListSelection';
 import { useLibraryCheck } from '@renderer/hooks/useLibraryCheck';
 import { extractLiveIdFromInput } from '@shared/utils/liveId';
 import { extractVideoIdFromInput } from '@shared/utils/videoId';
@@ -113,6 +116,8 @@ export function SearchView(): JSX.Element {
   const [fellBack, setFellBack] = useState(persisted?.fellBack ?? false);
   const videoIds = useMemo(() => results.map((r) => r.videoId), [results]);
   const watchedIds = useWatchedIds(videoIds);
+  const selection = useListSelection(videoIds);
+  useSelectionKeys(isActiveTab, selection);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [saveName, setSaveName] = useState('');
   const globalMode = useAppStore((s) => s.contentViewMode);
@@ -147,6 +152,7 @@ export function SearchView(): JSX.Element {
     setApplied(cond);
     // 2ページ目以降は切り替え先の API を続けて使うので、切り替えたことの表示も続ける
     setFellBack((prev) => (targetPage === 1 ? r.fellBack === true : prev));
+    selection.clear();
     setResults(r.items);
     setTotal(r.totalCount);
     setPage(targetPage);
@@ -497,6 +503,13 @@ export function SearchView(): JSX.Element {
                 });
               }}
             />
+            <BulkDownloadButton
+              videoIds={videoIds}
+              selectedIds={selection.selectedIds}
+              downloadedIds={downloadedIds}
+              onClearSelection={selection.clear}
+              disabled={loading}
+            />
             <div className="flex items-center gap-1 ml-auto">
               <button
                 onClick={() => handleSearch(page - 1)}
@@ -548,31 +561,36 @@ export function SearchView(): JSX.Element {
               scrollElementRef={scrollRef}
               getKey={(r) => r.videoId}
               renderItem={(r) => (
-                <VideoCard
-                  layout={displayMode === 'list' ? 'list' : undefined}
-                  data={{
-                    videoId: r.videoId,
-                    title: r.title,
-                    thumbnailUrl: r.thumbnailUrl,
-                    length: r.length,
-                    viewCount: r.viewCount,
-                    commentCount: r.commentCount,
-                    mylistCount: r.mylistCount,
-                    likeCount: r.likeCount,
-                    registeredAt: r.registeredAt,
-                    isChannelVideo: r.isChannelVideo,
-                    isPremiumVideo: r.isPremiumVideo,
-                    authorId: r.author?.id,
-                    authorNickname: r.author?.nickname,
-                    authorIconUrl: r.author?.iconUrl,
-                  }}
-                  onPlay={handlePlay}
-                  onDownload={handleDownload}
-                  onPlayAudioOnly={handlePlayAudioOnly}
-                  onUserPage={handleUserPage}
-                  isDownloaded={downloadedIds.has(r.videoId)}
-                  isWatched={watchedIds.has(r.videoId)}
-                />
+                <SelectableCard
+                  selected={selection.selectedIds.has(r.videoId)}
+                  onSelect={(e) => selection.click(r.videoId, e)}
+                >
+                  <VideoCard
+                    layout={displayMode === 'list' ? 'list' : undefined}
+                    data={{
+                      videoId: r.videoId,
+                      title: r.title,
+                      thumbnailUrl: r.thumbnailUrl,
+                      length: r.length,
+                      viewCount: r.viewCount,
+                      commentCount: r.commentCount,
+                      mylistCount: r.mylistCount,
+                      likeCount: r.likeCount,
+                      registeredAt: r.registeredAt,
+                      isChannelVideo: r.isChannelVideo,
+                      isPremiumVideo: r.isPremiumVideo,
+                      authorId: r.author?.id,
+                      authorNickname: r.author?.nickname,
+                      authorIconUrl: r.author?.iconUrl,
+                    }}
+                    onPlay={handlePlay}
+                    onDownload={handleDownload}
+                    onPlayAudioOnly={handlePlayAudioOnly}
+                    onUserPage={handleUserPage}
+                    isDownloaded={downloadedIds.has(r.videoId)}
+                    isWatched={watchedIds.has(r.videoId)}
+                  />
+                </SelectableCard>
               )}
             />
           )}

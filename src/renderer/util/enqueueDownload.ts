@@ -72,6 +72,24 @@ export function describeEnqueueMany(r: Pick<EnqueueManyResult, 'added' | 'alread
 }
 
 /**
+ * DL済みでない動画だけを、まとめてキューに積む。
+ * 返り値はトースト表示用のメッセージと、読み終えられるように長く出すときの表示時間
+ */
+export async function enqueueNotDownloaded(
+  videoIds: string[],
+  downloadedIds: ReadonlySet<string>,
+  subDir?: string
+): Promise<{ message: string; durationMs?: number }> {
+  const targets = videoIds.filter((id) => !downloadedIds.has(id));
+  if (targets.length === 0) return { message: '選択した動画は全てDL済みです' };
+  const skipped = videoIds.length - targets.length;
+  const r = await enqueueMany(targets, subDir);
+  const message = describeEnqueueMany(r, skipped > 0 ? [`DL済み${skipped}件はスキップ`] : []);
+  if (r.failed === 0) return { message };
+  return { message: `${message}。${r.failed}件は追加できませんでした: ${r.error}`, durationMs: 6000 };
+}
+
+/**
  * 生放送のタイムシフトをダウンロードキューに積む。確認ダイアログで了承された場合のみ追加する。
  * 未予約・未視聴だと予約と視聴開始が必要で、視聴開始で視聴期限のカウントが始まり取り消せないため、
  * 了承された場合だけ activateTimeshift を付けて自動で行う。

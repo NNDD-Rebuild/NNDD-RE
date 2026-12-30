@@ -13,7 +13,7 @@ import {
 } from '@renderer/util/enqueueDownload';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useFreeSpace } from '@renderer/hooks/useFreeSpace';
-import { isPlainKey } from '@renderer/util/keyboard';
+import { isEditable, isPlainKey } from '@renderer/util/keyboard';
 
 /** 進捗の通知を受けてから、一覧を読み直すまでの時間 (ms) */
 const PROGRESS_RELOAD_MS = 250;
@@ -558,12 +558,6 @@ function NowRow({ label, item }: { label: string; item: DownloadQueueItem }): JS
       </span>
     </div>
   );
-}
-
-/** 文字を入力・選択する部品か (キー操作を横取りしない) */
-function isEditable(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return !!el && (/^(?:INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
 }
 
 /** メッセージ列の内容。失敗した項目は理由を出す (保存できていない録画は、対処の案内が message に入っている) */

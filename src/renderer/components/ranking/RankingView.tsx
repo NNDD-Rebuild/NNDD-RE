@@ -4,11 +4,14 @@ import { RANKING_GENRES, RANKING_TERMS } from '@shared/constants';
 import { VideoCard } from '../common/VideoCard';
 import { ErrorNotice } from '../common/ErrorNotice';
 import { VirtualizedItemList } from '../common/VirtualizedItemList';
+import { BulkDownloadButton } from '../common/BulkDownloadButton';
+import { SelectableCard } from '../common/SelectableCard';
 import { ThumbScaleSlider } from '../common/ThumbScaleSlider';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { watchUrl } from '@shared/utils/nicoUrl';
 import { useWatchedIds } from '@renderer/hooks/useWatchedIds';
+import { useListSelection, useSelectionKeys } from '@renderer/hooks/useListSelection';
 import { useLibraryCheck } from '@renderer/hooks/useLibraryCheck';
 import type { DownloadKind } from '@shared/types/download';
 import { enqueueDownload } from '../../util/enqueueDownload';
@@ -32,6 +35,8 @@ export function RankingView(): JSX.Element {
   const { downloadedIds, checkDownloaded } = useLibraryCheck();
   const videoIds = useMemo(() => items.map((i) => i.videoId), [items]);
   const watchedIds = useWatchedIds(videoIds);
+  const selection = useListSelection(videoIds);
+  useSelectionKeys(useAppStore((s) => s.activeTab === 'ranking'), selection);
   const globalMode = useAppStore((s) => s.contentViewMode);
   const showToast = useAppStore((s) => s.showToast);
   const isLoggedIn = useAppStore((s) => s.isLoggedIn);
@@ -73,6 +78,7 @@ export function RankingView(): JSX.Element {
       if (seq !== fetchSeqRef.current) return;
       const mapped = res.items.map((d) => ({ ...d, registeredAt: new Date(d.registeredAt) }));
       setItems(mapped);
+      selection.clear();
       shownKeyRef.current = key;
       setTrendTags(res.trendTags ?? []);
       void checkDownloaded(mapped.map((d) => d.videoId));
@@ -174,6 +180,13 @@ export function RankingView(): JSX.Element {
           更新
         </button>
         <span className="text-xs text-nndd-subtext">{items.length} 件</span>
+        <BulkDownloadButton
+          videoIds={videoIds}
+          selectedIds={selection.selectedIds}
+          downloadedIds={downloadedIds}
+          onClearSelection={selection.clear}
+          disabled={loading}
+        />
         <span className="ml-auto" />
         <ThumbScaleSlider />
         <div className="flex border border-nndd-border rounded overflow-hidden">
@@ -203,34 +216,39 @@ export function RankingView(): JSX.Element {
             scrollElementRef={scrollRef}
             getKey={(r) => r.videoId}
             renderItem={(r) => (
-              <VideoCard
-                layout={displayMode === 'list' ? 'list' : undefined}
-                data={{
-                  videoId: r.videoId,
-                  title: r.title,
-                  thumbnailUrl: r.thumbnailUrl,
-                  length: r.length,
-                  viewCount: r.viewCount,
-                  commentCount: r.commentCount,
-                  mylistCount: r.mylistCount,
-                  likeCount: r.likeCount,
-                  registeredAt: r.registeredAt,
-                  rank: r.rank,
-                  description: r.description,
-                  isChannelVideo: r.isChannelVideo,
-                  isPremiumVideo: r.isPremiumVideo,
-                  authorId: r.authorId,
-                  authorNickname: r.authorNickname,
-                  authorIconUrl: r.authorIconUrl,
-                }}
-                onPlay={handlePlay}
-                onDownload={handleDownload}
-                onNiconico={handleNiconico}
-                onPlayAudioOnly={handlePlayAudioOnly}
-                onUserPage={handleUserPage}
-                isDownloaded={downloadedIds.has(r.videoId)}
-                isWatched={watchedIds.has(r.videoId)}
-              />
+              <SelectableCard
+                selected={selection.selectedIds.has(r.videoId)}
+                onSelect={(e) => selection.click(r.videoId, e)}
+              >
+                <VideoCard
+                  layout={displayMode === 'list' ? 'list' : undefined}
+                  data={{
+                    videoId: r.videoId,
+                    title: r.title,
+                    thumbnailUrl: r.thumbnailUrl,
+                    length: r.length,
+                    viewCount: r.viewCount,
+                    commentCount: r.commentCount,
+                    mylistCount: r.mylistCount,
+                    likeCount: r.likeCount,
+                    registeredAt: r.registeredAt,
+                    rank: r.rank,
+                    description: r.description,
+                    isChannelVideo: r.isChannelVideo,
+                    isPremiumVideo: r.isPremiumVideo,
+                    authorId: r.authorId,
+                    authorNickname: r.authorNickname,
+                    authorIconUrl: r.authorIconUrl,
+                  }}
+                  onPlay={handlePlay}
+                  onDownload={handleDownload}
+                  onNiconico={handleNiconico}
+                  onPlayAudioOnly={handlePlayAudioOnly}
+                  onUserPage={handleUserPage}
+                  isDownloaded={downloadedIds.has(r.videoId)}
+                  isWatched={watchedIds.has(r.videoId)}
+                />
+              </SelectableCard>
             )}
           />
         )}

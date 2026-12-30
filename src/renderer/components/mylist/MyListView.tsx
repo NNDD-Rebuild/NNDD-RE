@@ -39,7 +39,7 @@ import { MyListFilterBar } from './MyListFilterBar';
 import { MyListPagination } from './MyListPagination';
 import { MyListItemCell } from './MyListItemCell';
 import type { DownloadKind } from '@shared/types/download';
-import { describeEnqueueMany, enqueueDownload, enqueueMany } from '../../util/enqueueDownload';
+import { enqueueDownload, enqueueNotDownloaded } from '../../util/enqueueDownload';
 import { openVideo, showFailure } from '@renderer/util/openPlayer';
 import { moveInList, shuffleList } from '@renderer/util/listOrder';
 import { PlaylistOrderButtons } from './PlaylistOrderButtons';
@@ -1003,19 +1003,8 @@ export function MyListView(): JSX.Element {
         candidates = filteredItems;
       }
       if (candidates.length === 0) return;
-      const targets = candidates.filter((it) => !dlSet.has(it.videoId));
-      const skipped = candidates.length - targets.length;
-      if (targets.length === 0) {
-        showToast('選択した動画は全てDL済みです');
-        return;
-      }
-      const r = await enqueueMany(targets.map((it) => it.videoId), subDir);
-      const message = describeEnqueueMany(r, skipped > 0 ? [`DL済み${skipped}件はスキップ`] : []);
-      if (r.failed > 0) {
-        showToast(`${message}。${r.failed}件は追加できませんでした: ${r.error}`, 6000);
-      } else {
-        showToast(message);
-      }
+      const r = await enqueueNotDownloaded(candidates.map((it) => it.videoId), dlSet, subDir);
+      showToast(r.message, r.durationMs);
     } finally {
       setBulkDling(false);
     }
