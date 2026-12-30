@@ -62,6 +62,8 @@ export function MyListView(): JSX.Element {
   const [items, setItems] = useState<VideoCardData[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** 表示中のリストの説明文 */
+  const [description, setDescription] = useState<string | undefined>(undefined);
   const [renewingAll, setRenewingAll] = useState(false);
   const [autoDlResult, setAutoDlResult] = useState<string | null>(null);
   // ページネーション (マイリストのみ)
@@ -298,6 +300,7 @@ export function MyListView(): JSX.Element {
     setLoading(true);
     setError(null);
     setSelected({ kind: 'mylist', mylist: ml });
+    if (page === 1) setDescription(undefined);
     setSelectedIds(new Set());
     setLastClickedId(null);
     setCurrentPage(page);
@@ -308,16 +311,18 @@ export function MyListView(): JSX.Element {
         const result = await window.nndd.invoke<SeriesFetchResult>(IpcChannel.SERIES_FETCH, seriesId);
         if (seq !== itemsSeqRef.current) return;
         if (!result) { setItems([]); setTotalItems(0); return; }
+        setDescription(result.description);
         const mapped = result.items.map((it) => ({ ...it, pubDate: new Date(it.pubDate) }));
         setItems(mapped.map(mylistItemToCard));
         setTotalItems(mapped.length);
         void checkDownloaded(mapped.map((i) => i.videoId));
       } else {
-        const data = await window.nndd.invoke<{ items: MyListItem[]; total: number }>(
+        const data = await window.nndd.invoke<{ items: MyListItem[]; total: number; description?: string }>(
           IpcChannel.MYLIST_FETCH_PAGE,
           { url: ml.myListUrl, type: ml.type, page, pageSize: pageSizeOf(ml.type) }
         );
         if (seq !== itemsSeqRef.current) return;
+        setDescription(data.description);
         const mapped = data.items.map((d) => ({ ...d, pubDate: new Date(d.pubDate) }));
         // 同期ONのマイリストは、削除に使う itemId (動画IDとは別) を控えておく。ページ送りでも引き継ぐ
         if (page === 1) mylistItemIdsRef.current = new Map();
@@ -348,6 +353,7 @@ export function MyListView(): JSX.Element {
     setLoading(true);
     setError(null);
     setSelected({ kind: 'playlist', playlist: pl });
+    setDescription(undefined);
     setSelectedIds(new Set());
     setLastClickedId(null);
     resetSearch();
@@ -407,6 +413,7 @@ export function MyListView(): JSX.Element {
         myListVideoIds: {},
       };
       setSelected({ kind: 'mylist', mylist: tempMl });
+      setDescription(result?.description);
       setSelectedIds(new Set());
       setLastClickedId(null);
       // 前のリストの検索語・全件キャッシュが残ると、シリーズの一覧ではなく前のリストの絞り込み結果が表示されるため消す
@@ -788,6 +795,7 @@ export function MyListView(): JSX.Element {
     setLoading(true);
     setError(null);
     setSelected({ kind: 'watchLater' });
+    setDescription(undefined);
     setSelectedIds(new Set());
     setLastClickedId(null);
     resetSearch();
@@ -1191,6 +1199,7 @@ export function MyListView(): JSX.Element {
             {/* ヘッダー */}
             <MyListHeader
               selected={selected}
+              description={description}
               selectedCount={selectedIds.size}
               onClearSelection={() => setSelectedIds(new Set())}
               showAddCurrent={selected.kind === 'mylist' && !mylists.some((m) => m.myListUrl === selected.mylist.myListUrl)}

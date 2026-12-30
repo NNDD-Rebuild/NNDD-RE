@@ -1,14 +1,37 @@
-import type { RefObject } from 'react';
+import { useState, type RefObject } from 'react';
 import { ThumbScaleSlider } from '../common/ThumbScaleSlider';
-import { WATCH_LATER_NAME, type Selected } from './mylistUtils';
+import { selectedName, type Selected } from './mylistUtils';
+
+/** リストが変わったら変わるキー (説明文の開閉を、次のリストへ持ち越さないため) */
+function selectedKey(selected: Selected): string {
+  return selected.kind === 'mylist' ? selected.mylist.myListUrl : selected.kind;
+}
+
+/** リストの説明文。長いときは2行に縮め、クリックで全文を出す */
+function ListDescription({ text }: { text: string }): JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      onClick={() => {
+        // 文字を選択してコピーできるように、ドラッグの後は開閉しない
+        if (!window.getSelection()?.toString()) setOpen((v) => !v);
+      }}
+      className={`mt-1 text-xs whitespace-pre-wrap break-words cursor-pointer ${open ? 'max-h-48 overflow-auto' : 'line-clamp-2'}`}
+      title={open ? 'クリックで縮める' : 'クリックで全文を表示'}
+    >
+      {text}
+    </div>
+  );
+}
 
 /**
- * 右ペインのヘッダー: リスト名 / URL コピー / 選択解除 / 一時表示リストの登録 /
+ * 右ペインのヘッダー: リスト名 / URL コピー / 説明文 / 選択解除 / 一時表示リストの登録 /
  * 一括 DL (▼ メニュー付き) / グリッド・リスト切替。
  * 一括 DL メニューの開閉状態は親が保持する (ヘッダーのアンマウントで状態が消えないように)。
  */
 export function MyListHeader({
   selected,
+  description,
   selectedCount,
   onClearSelection,
   showAddCurrent,
@@ -25,6 +48,8 @@ export function MyListHeader({
   showToast
 }: {
   selected: Selected;
+  /** マイリスト・シリーズの説明文 */
+  description?: string;
   selectedCount: number;
   onClearSelection: () => void;
   showAddCurrent: boolean;
@@ -44,11 +69,7 @@ export function MyListHeader({
     <div className="shrink-0 p-2 border-b border-nndd-border bg-nndd-panel flex items-center gap-2 flex-wrap">
       <div className="flex-1 min-w-0">
         <div className="text-sm font-bold truncate">
-          {selected.kind === 'mylist'
-            ? selected.mylist.myListName
-            : selected.kind === 'playlist'
-              ? selected.playlist.name
-              : WATCH_LATER_NAME}
+          {selectedName(selected)}
         </div>
         {selected.kind === 'mylist' && (
           <div
@@ -62,6 +83,7 @@ export function MyListHeader({
             {selected.mylist.myListUrl}
           </div>
         )}
+        {description?.trim() && <ListDescription key={selectedKey(selected)} text={description.trim()} />}
       </div>
       {selectedCount > 0 && (
         <button
@@ -103,15 +125,7 @@ export function MyListHeader({
             <button
               onClick={() => {
                 setBulkMenuOpen(false);
-                const name =
-                  selected?.kind === 'mylist'
-                    ? selected.mylist.myListName
-                    : selected?.kind === 'playlist'
-                      ? selected.playlist.name
-                      : selected?.kind === 'watchLater'
-                        ? WATCH_LATER_NAME
-                        : undefined;
-                void onBulkDownload(name);
+                void onBulkDownload(selectedName(selected));
               }}
               className="block w-full px-3 py-1 text-left hover:bg-nndd-border"
             >フォルダ作成してDL</button>

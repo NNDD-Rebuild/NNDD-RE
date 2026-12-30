@@ -27,7 +27,7 @@ export class MyListClient {
     page = 1,
     pageSize = 100,
     cacheImages = true
-  ): Promise<{ items: MyListItem[]; total: number }> {
+  ): Promise<{ items: MyListItem[]; total: number; description?: string }> {
     // 自分のマイリスト (非公開含む) を取得できる /v1/users/me/mylists/{id} を最初に試す。
     // 401 / 403 / 404 が返ったら公開マイリスト /v2/mylists/{id} にフォールバック。
     const ctx = NicoContext.get();
@@ -84,7 +84,9 @@ export class MyListClient {
       const urls = ImageCache.cacheUrlList(items.map(i => i.thumbnailUrl), http);
       items = items.map((i, idx) => ({ ...i, thumbnailUrl: urls[idx] }));
     }
-    return { items, total };
+    // プレイリストの同期用にこのアプリが書いた説明文は、見せるものではないので除く
+    const description = res.data?.mylist?.description;
+    return { items, total, description: description?.includes(PLAYLIST_SYNC_MARKER) ? undefined : description };
   }
 
   /**

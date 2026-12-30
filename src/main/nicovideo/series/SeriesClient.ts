@@ -20,6 +20,7 @@ export interface SeriesVideoItem {
 
 export interface SeriesFetchResult {
   name: string;
+  description?: string;
   items: SeriesVideoItem[];
   page: number;
   totalPages: number;
@@ -92,8 +93,9 @@ export class SeriesClient {
       items: SeriesVideoItem[],
       name: string,
       page: number,
-      totalPages: number
-    ): SeriesFetchResult => ({ name, items, page, totalPages });
+      totalPages: number,
+      description?: string
+    ): SeriesFetchResult => ({ name, description, items, page, totalPages });
 
     // ページ指定あり → そのページを直接取得
     if (requestedPage && requestedPage >= 1) {
@@ -104,7 +106,7 @@ export class SeriesClient {
       const name = res.data?.detail?.title ?? `シリーズ ${id}`;
       const totalCount = res.data?.totalCount ?? 0;
       const totalPages = Math.ceil(totalCount / PAGE_SIZE) || 1;
-      return mkResult(mapItems(res.data?.items ?? []), name, requestedPage, totalPages);
+      return mkResult(mapItems(res.data?.items ?? []), name, requestedPage, totalPages, res.data?.detail?.description);
     }
 
     // 初回ロード: ページ1取得 → currentVideoId のページを自動検出
@@ -113,12 +115,13 @@ export class SeriesClient {
       throw new Error(`シリーズを取得できませんでした: status=${firstRes.meta.status}`);
     }
     const name = firstRes.data?.detail?.title ?? `シリーズ ${id}`;
+    const description = firstRes.data?.detail?.description;
     const firstItems = mapItems(firstRes.data?.items ?? []);
     const totalCount = firstRes.data?.totalCount ?? firstItems.length;
     const totalPages = Math.ceil(totalCount / PAGE_SIZE) || 1;
 
     if (!currentVideoId || totalPages <= 1 || firstItems.some((i) => i.videoId === currentVideoId)) {
-      return mkResult(firstItems, name, 1, totalPages);
+      return mkResult(firstItems, name, 1, totalPages, description);
     }
 
     // 現在の動画があるページを最終ページから逆順に探索
@@ -126,11 +129,11 @@ export class SeriesClient {
       const res = await this.fetchPageRaw(id, p);
       const items = mapItems(res.data?.items ?? []);
       if (items.some((i) => i.videoId === currentVideoId)) {
-        return mkResult(items, name, p, totalPages);
+        return mkResult(items, name, p, totalPages, description);
       }
     }
 
-    return mkResult(firstItems, name, 1, totalPages);
+    return mkResult(firstItems, name, 1, totalPages, description);
   }
 
   /** シリーズ全体の動画一覧を全ページ分まとめて取得 (自動DL用) */

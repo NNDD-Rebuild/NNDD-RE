@@ -113,7 +113,7 @@ export const IpcChannel = {
   MYLIST_FETCH_ACCOUNT: 'nndd:mylist:fetchAccount',
   /** {url, type} からマイリスト/チャンネル/ユーザー投稿の表示名を取得 → {name: string} | null */
   MYLIST_FETCH_INFO: 'nndd:mylist:fetchInfo',
-  /** {url, type, page, pageSize} から動画一覧をページ指定で取得 → {items: MyListItem[], total: number} */
+  /** {url, type, page, pageSize} から動画一覧をページ指定で取得 → {items: MyListItem[], total: number, description?: string} */
   MYLIST_FETCH_PAGE: 'nndd:mylist:fetchPage',
   /** シリーズIDからアイテム一覧を取得 → {name: string, items: {videoId:string,title:string}[]} */
   SERIES_FETCH: 'nndd:series:fetch',

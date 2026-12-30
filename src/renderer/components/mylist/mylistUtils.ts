@@ -14,12 +14,25 @@ export type Selected =
 /** あとで見る (固定リスト) の表示名 */
 export const WATCH_LATER_NAME = 'あとで見る';
 
+/** 表示中のリストの名前 */
+export function selectedName(selected: Selected): string {
+  switch (selected.kind) {
+    case 'mylist':
+      return selected.mylist.myListName;
+    case 'playlist':
+      return selected.playlist.name;
+    case 'watchLater':
+      return WATCH_LATER_NAME;
+  }
+}
+
 /** マイリストのページサイズ (ページネーションはマイリストのみ) */
 export const PAGE_SIZE = 100;
 
 /** SERIES_FETCH の戻り値 */
 export type SeriesFetchResult = {
   name: string;
+  description?: string;
   items: Array<{
     videoId: string; title: string; description: string;
     thumbnailUrl: string; length: string;

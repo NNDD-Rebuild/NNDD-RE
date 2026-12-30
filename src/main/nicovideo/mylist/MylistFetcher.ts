@@ -14,7 +14,7 @@ export async function fetchMylistLikeItems(
   page: number,
   pageSize: number,
   cacheImages = true
-): Promise<{ items: MyListItem[]; total: number }> {
+): Promise<{ items: MyListItem[]; total: number; description?: string }> {
   const id = extractMylistLikeId(myListUrl, type);
   if (!id) throw new Error(`マイリストの URL が正しくありません: ${myListUrl}`);
 
