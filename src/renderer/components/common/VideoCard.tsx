@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { DownloadKind } from '@shared/types/download';
 import { toSmallThumbnailUrl } from '@shared/utils/thumbnailUrl';
 import { useContextMenuPosition } from '../../hooks/useMenuPosition';
+import { overlayRoot } from '../../util/overlayRoot';
 import { AddToPlaylistMenuItem } from './AddToPlaylistMenuItem';
 import { AddToWatchLaterMenuItem } from './AddToWatchLaterMenuItem';
 import { AddToMylistMenuItem } from './AddToMylistMenuItem';
@@ -625,18 +626,20 @@ export function ContextMenuPopup({
     >
       {children}
     </div>,
-    document.body
+    overlayRoot()
   );
 }
 
-export function MenuItem({ onClick, children }: {
+export function MenuItem({ onClick, disabled, children }: {
   onClick: () => void;
+  disabled?: boolean;
   children: React.ReactNode;
 }): JSX.Element {
   return (
     <button
       onClick={onClick}
-      className="block w-full px-3 py-1.5 text-left hover:bg-nndd-border whitespace-nowrap"
+      disabled={disabled}
+      className="block w-full px-3 py-1.5 text-left hover:bg-nndd-border whitespace-nowrap disabled:opacity-40"
     >
       {children}
     </button>

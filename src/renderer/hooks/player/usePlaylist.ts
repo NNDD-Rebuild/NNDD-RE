@@ -98,6 +98,9 @@ export function usePlaylist({
     setSearchPlaylist(list);
   };
 
+  const getSearchPlaylist = (): string[] => searchPlaylistRef.current;
+  const getFolderVideos = (): string[] => folderVideosRef.current;
+
   /** フォルダ内動画リストを ref → state の順で更新 */
   const updateFolderVideos = (list: string[]): void => {
     folderVideosRef.current = list;
@@ -441,6 +444,8 @@ export function usePlaylist({
     canSkipNext,
     canSkipPrev,
     updateSearchPlaylist,
+    getSearchPlaylist,
+    getFolderVideos,
     updateFolderVideos,
     isAutoPlayActive,
     resetPlayedRelated,

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import type { NNDDREComment, WatchPageInfo, DomandStreamCandidate, NicowariContent } from '@shared/types';
 import { IpcChannel, type AccountsState, type WatchAccessRestriction } from '@shared/types';
 import { buildLocalUrl, isLocalMediaUrl } from '@shared/constants';
 import { VideoPlayer, type PlaybackState, type VideoPlayerHandle } from './components/player/VideoPlayer';
 import { ContextMenuPopup as CommentNgMenu } from './components/player/CommentList';
 import { VideoController } from './components/player/VideoController';
+import { OpenVideoDialog } from './components/common/OpenVideoDialog';
+import type { VideoCardData } from './components/common/VideoCard';
+import { PlayerContextMenu } from './components/player/PlayerContextMenu';
 import { VideoInfoView } from './components/player/VideoInfoView';
 import { HistoryBlockedDialog } from './components/player/HistoryBlockedDialog';
 import { NicowariBanner } from './components/player/NicowariBanner';
@@ -13,6 +16,7 @@ import { JumpConfirmDialog } from './components/player/JumpConfirmDialog';
 import { ensureCommandResolved } from './util/commentCommands';
 import { CommentPostBar } from './components/player/CommentPostBar';
 import { holdCommentResize } from './components/player/CommentOverlay';
+import { overlayRoot } from './util/overlayRoot';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useConfig } from './hooks/useConfig';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
@@ -185,6 +189,8 @@ export default function PlayerApp(): JSX.Element {
   /** ストリームの復旧を試した回数 */
   const streamRecoveryRef = useRef({ seq: 0, count: 0, atMs: 0, running: false });
   const playInfoRef = useRef<PlayInfo | null>(null);
+  /** 最後に開いたときの起動パラメータ (再読み込みに使う) */
+  const lastInitRef = useRef<InitParams | null>(null);
 
   const currentVideoId = watch?.videoId ?? playInfoRef.current?.videoId;
 
@@ -202,6 +208,8 @@ export default function PlayerApp(): JSX.Element {
     canSkipNext,
     canSkipPrev,
     updateSearchPlaylist,
+    getSearchPlaylist,
+    getFolderVideos,
     updateFolderVideos,
     isAutoPlayActive,
     resetPlayedRelated,
@@ -248,6 +256,9 @@ export default function PlayerApp(): JSX.Element {
   const { ngList, addNg, removeNg } = useNgList();
   // 動画上に流れているコメントの右クリックメニュー (NG 追加/解除)
   const [commentMenu, setCommentMenu] = useState<{ comment: NNDDREComment; x: number; y: number } | null>(null);
+  // 映像の、コメントの無い場所の右クリックメニュー
+  const [playerMenu, setPlayerMenu] = useState<{ x: number; y: number } | null>(null);
+  const [showOpenDialog, setShowOpenDialog] = useState(false);
   const { renderedComments, commentConfig } = useCommentRenderSettings({
     ngList,
     comments,
@@ -336,97 +347,126 @@ export default function PlayerApp(): JSX.Element {
    * 初期化イベント (PlayerManager から送られる) を受信
    */
   useEffect(() => {
-    const off = window.nndd.on(
-      window.nndd.channels.PLAYER_INIT,
-      async (params: InitParams) => {
-        const seq = ++initSeqRef.current;
-        try {
-          setLoading(true);
-          setError(null);
-          setNotice(null);
-          // 前の動画について開いていた確認やメニューを閉じる
-          setPendingJump(null);
-          setCommentMenu(null);
-          cancelHistoryBlocked();
-          if (!params.autoNext) resetPlayedRelated();
-          setNicowariFiles([]);
-          setActiveNicowari(null);
-          pausedByNicowariRef.current = false;
-          const isAudioOnly = !!params.audioOnly;
-          // 音声のみと通常では画面の構成が違い、video 要素が作り直される。前の動画が再び鳴り出さないよう先に外す
-          if (isAudioOnly !== audioOnlyRef.current) setSrc('');
-          audioOnlyRef.current = isAudioOnly;
-          inheritAudioOnlyRef.current = isAudioOnly && !params.audioOnlyDetected;
-          setAudioOnly(isAudioOnly);
-          // 連続再生の自動遷移 (autoNext) は直前の状態を引き継ぎ、手動で開いたときだけ設定に合わせ直す
-          if (params.enableFolderAutoNext) enableAutoNextFolder();
-          else if (params.disableFolderAutoNext) disableAutoNextFolder();
-          else if (!params.autoNext && !params.keepFolderAutoNext) restoreAutoNextFolder();
-          if (params.searchPlaylist && params.searchPlaylist.length > 0) {
-            updateSearchPlaylist(params.searchPlaylist);
-          } else {
-            updateSearchPlaylist([]);
-          }
-          if (params.localPath) {
-            await initLocal(
-              params.localPath,
-              params.originalPath ?? params.localPath,
-              params.localFiles,
-              params.folderPlaylist,
-              params.resumeSec,
-              !!params.disableFolderAutoNext
-            );
-          } else if (params.videoId) {
-            await initStreaming(params.videoId, isAudioOnly, params.resumeSec);
-          } else if (params.streamUrl) {
-            initStreamUrl(params.streamUrl);
-          } else {
-            failPlayback('再生対象が指定されていません');
-          }
-        } catch (e) {
-          if (seq !== initSeqRef.current) return;
-          const rawMsg = e instanceof Error ? e.message : String(e);
-          // 履歴を残す形で取り直せば再生できる可能性がある。
-          // 連続再生中は確認ダイアログで止まらないよう、「常に許可」のときだけ取り直す (それ以外はスキップ)
-          const historyBlocked = rawMsg.includes('HISTORY_BLOCKED:');
-          const retryWithHistory = (historyBlocked || e instanceof GuestRestrictedError)
-            && (!(params.autoNext && isAutoPlayActive())
-              || (await window.nndd.invoke<string>(IpcChannel.CONFIG_GET, 'sensitiveVideoHistoryPolicy').catch(() => 'ask')) === 'allow');
-          if (seq !== initSeqRef.current) return;
-          if (retryWithHistory) {
-            const reopening = await handleHistoryBlocked(params);
-            if (seq !== initSeqRef.current) return;
-            if (!reopening) {
-              failPlayback(HISTORY_BLOCKED_MESSAGE);
-            }
-            return;
-          }
-          const msg = historyBlocked ? HISTORY_BLOCKED_MESSAGE : toUserFriendlyErrorMessage(e);
-          const isAutoPlay = params.autoNext && isAutoPlayActive();
-          if (isAutoPlay && consecutiveSkipRef.current < MAX_CONSECUTIVE_SKIPS) {
-            consecutiveSkipRef.current++;
-            console.warn(
-              `[AutoPlay] スキップ (${consecutiveSkipRef.current}/${MAX_CONSECUTIVE_SKIPS}):`,
-              params.videoId, msg
-            );
-            if (!advanceToNextVideo()) {
-              failPlayback(msg);
-            }
-          } else if (isAutoPlay && consecutiveSkipRef.current >= MAX_CONSECUTIVE_SKIPS) {
-            consecutiveSkipRef.current = 0;
-            failPlayback(`連続スキップ上限に達しました (${MAX_CONSECUTIVE_SKIPS}件)。${msg}`);
-          } else {
-            failPlayback(msg);
-          }
-        } finally {
-          if (seq === initSeqRef.current) setLoading(false);
-        }
-      }
-    );
+    const off = window.nndd.on(window.nndd.channels.PLAYER_INIT, (params: InitParams) => void openInit(params));
     // 受け取れるようになったことを知らせる (これより前に送られた指定は届かないため、メイン側はこの通知を待って送る)
     window.nndd.send(IpcChannel.PLAYER_READY);
     return off;
   }, []);
+
+  /**
+   * 起動パラメータの動画を開く。初回の描画で作った関数がイベントから呼ばれ続けるため、ref だけを読むこと
+   * @param isReload 再読み込みか。視聴履歴を残す確認が済んでいれば、もう一度は聞かない
+   */
+  const openInit = async (params: InitParams, isReload = false): Promise<void> => {
+    const seq = ++initSeqRef.current;
+    lastInitRef.current = params;
+    const allowHistory = isReload && forceAllowHistoryRef.current;
+    try {
+      setLoading(true);
+      setError(null);
+      setNotice(null);
+      // 前の動画について開いていた確認やメニューを閉じる
+      setPendingJump(null);
+      setCommentMenu(null);
+      setPlayerMenu(null);
+      cancelHistoryBlocked();
+      if (!params.autoNext) {
+        resetPlayedRelated();
+      }
+      setNicowariFiles([]);
+      setActiveNicowari(null);
+      pausedByNicowariRef.current = false;
+      const isAudioOnly = !!params.audioOnly;
+      // 音声のみと通常では画面の構成が違い、video 要素が作り直される。前の動画が再び鳴り出さないよう先に外す
+      if (isAudioOnly !== audioOnlyRef.current) setSrc('');
+      audioOnlyRef.current = isAudioOnly;
+      inheritAudioOnlyRef.current = isAudioOnly && !params.audioOnlyDetected;
+      setAudioOnly(isAudioOnly);
+      // 連続再生の自動遷移 (autoNext) は直前の状態を引き継ぎ、手動で開いたときだけ設定に合わせ直す
+      if (params.enableFolderAutoNext) enableAutoNextFolder();
+      else if (params.disableFolderAutoNext) disableAutoNextFolder();
+      else if (!params.autoNext && !params.keepFolderAutoNext) restoreAutoNextFolder();
+      if (params.searchPlaylist && params.searchPlaylist.length > 0) {
+        updateSearchPlaylist(params.searchPlaylist);
+      } else {
+        updateSearchPlaylist([]);
+      }
+      if (params.localPath) {
+        await initLocal(
+          params.localPath,
+          params.originalPath ?? params.localPath,
+          params.localFiles,
+          params.folderPlaylist,
+          params.resumeSec,
+          !!params.disableFolderAutoNext
+        );
+      } else if (params.videoId) {
+        await initStreaming(params.videoId, isAudioOnly, params.resumeSec, allowHistory);
+      } else if (params.streamUrl) {
+        initStreamUrl(params.streamUrl, params.resumeSec);
+      } else {
+        failPlayback('再生対象が指定されていません');
+      }
+    } catch (e) {
+      if (seq !== initSeqRef.current) return;
+      const rawMsg = e instanceof Error ? e.message : String(e);
+      // 履歴を残す形で取り直せば再生できる可能性がある。
+      // 連続再生中は確認ダイアログで止まらないよう、「常に許可」のときだけ取り直す (それ以外はスキップ)
+      const historyBlocked = rawMsg.includes('HISTORY_BLOCKED:');
+      const retryWithHistory = (historyBlocked || e instanceof GuestRestrictedError)
+        && (!(params.autoNext && isAutoPlayActive())
+          || (await window.nndd.invoke<string>(IpcChannel.CONFIG_GET, 'sensitiveVideoHistoryPolicy').catch(() => 'ask')) === 'allow');
+      if (seq !== initSeqRef.current) return;
+      if (retryWithHistory) {
+        const reopening = await handleHistoryBlocked(params);
+        if (seq !== initSeqRef.current) return;
+        if (!reopening) {
+          failPlayback(HISTORY_BLOCKED_MESSAGE);
+        }
+        return;
+      }
+      const msg = historyBlocked ? HISTORY_BLOCKED_MESSAGE : toUserFriendlyErrorMessage(e);
+      const isAutoPlay = params.autoNext && isAutoPlayActive();
+      if (isAutoPlay && consecutiveSkipRef.current < MAX_CONSECUTIVE_SKIPS) {
+        consecutiveSkipRef.current++;
+        console.warn(
+          `[AutoPlay] スキップ (${consecutiveSkipRef.current}/${MAX_CONSECUTIVE_SKIPS}):`,
+          params.videoId, msg
+        );
+        if (!advanceToNextVideo()) {
+          failPlayback(msg);
+        }
+      } else if (isAutoPlay && consecutiveSkipRef.current >= MAX_CONSECUTIVE_SKIPS) {
+        consecutiveSkipRef.current = 0;
+        failPlayback(`連続スキップ上限に達しました (${MAX_CONSECUTIVE_SKIPS}件)。${msg}`);
+      } else {
+        failPlayback(msg);
+      }
+    } finally {
+      if (seq === initSeqRef.current) setLoading(false);
+    }
+  };
+
+  /** 今の動画を開き直す。再生位置と、連続再生の一覧は引き継ぐ */
+  const reloadVideo = (): void => {
+    const last = lastInitRef.current;
+    if (!last) return;
+    const v = videoElementRef.current;
+    const isLoaded = v !== null && v.readyState > 0 && getLoadedVideoId() === playInfoRef.current?.videoId;
+    void openInit(
+      {
+        ...last,
+        searchPlaylist: getSearchPlaylist(),
+        folderPlaylist: getFolderVideos().length > 0 ? getFolderVideos() : last.folderPlaylist,
+        // 読み込めていなければ、始めるはずだった位置から。見終わっていれば最初から
+        resumeSec: isLoaded ? (v.ended ? undefined : v.currentTime) : pendingSeekRef.current || last.resumeSec,
+        autoNext: undefined,
+        enableFolderAutoNext: undefined,
+        keepFolderAutoNext: true
+      },
+      true
+    );
+  };
 
   /** 再生が終わったとき: リピートONなら同じ動画を最初から、OFFなら連続再生の次へ */
   const handleEnded = (): void => {
@@ -667,12 +707,12 @@ export default function PlayerApp(): JSX.Element {
     }
   };
 
-  const initStreamUrl = (url: string): void => {
+  const initStreamUrl = (url: string, resumeSec?: number): void => {
     setNiconicoVideoId(null);
     resetVideoState(false);
     consecutiveSkipRef.current = 0;
     resumeFinishedRef.current = false;
-    pendingSeekRef.current = 0;
+    pendingSeekRef.current = resumeSec ?? 0;
     const m = url.match(/\/((?:sm|nm|so|ss|ax|sd|ca|cd|cw|zb|ze|yo)\d+)\/?$/);
     playInfoRef.current = {
       videoId: m ? m[1] : '',
@@ -1038,7 +1078,26 @@ export default function PlayerApp(): JSX.Element {
     },
     skipNext: skipToNext,
     skipPrev: skipToPrev,
-  }, !pendingJump && !showHistoryBlockedDialog);
+  }, !pendingJump && !showHistoryBlockedDialog && !showOpenDialog);
+
+  /** 右クリックメニューで操作する、再生中の動画。ニコニコの動画でなければ null */
+  const getPlayingCard = (): VideoCardData | null => {
+    const info = playInfoRef.current;
+    const videoId = watch?.videoId ?? info?.videoId ?? '';
+    if (!isVideoId(videoId) && !(info?.isNiconicoVideo && !info.isLocal)) return null;
+    const thumb = watch?.thumbnail?.remoteUrl || watch?.thumbnail?.url || info?.discordThumbnailUrl || '';
+    return {
+      videoId,
+      // 動画情報が無い DL 済みファイルは、ファイル名 (「タイトル - [sm12345]」) から題名を取る
+      title: watch?.title ?? (info?.title ?? videoId).replace(/\s*-?\s*\[[a-z]{2}\d+\]$/, ''),
+      thumbnailUrl: thumb,
+      length: watch?.duration || (video && isFinite(video.duration) ? Math.round(video.duration) : 0),
+      viewCount: 0,
+      commentCount: 0,
+      mylistCount: 0
+    };
+  };
+
 
   const progressPct = streamProgress
     ? Math.floor(streamProgress.progress * 100)
@@ -1159,6 +1218,12 @@ export default function PlayerApp(): JSX.Element {
               ref={videoAreaRef}
               className="flex-1 relative min-h-0"
               onDoubleClick={toggleFullscreen}
+              onContextMenu={(e) => {
+                // コメントの上では VideoPlayer 側で NG のメニューを出している
+                if (e.defaultPrevented || commentMenu) return;
+                e.preventDefault();
+                setPlayerMenu({ x: e.clientX, y: e.clientY });
+              }}
             >
               {commentMenu && (
                 <>
@@ -1341,6 +1406,19 @@ export default function PlayerApp(): JSX.Element {
           />
         </aside>
       </div>
+      {playerMenu && (
+        <PlayerContextMenu
+          x={playerMenu.x}
+          y={playerMenu.y}
+          data={getPlayingCard()}
+          canReload={lastInitRef.current !== null}
+          isWebPlayer={isWebPlayer}
+          onOpenVideo={() => setShowOpenDialog(true)}
+          onReload={reloadVideo}
+          onClose={() => setPlayerMenu(null)}
+        />
+      )}
+      {showOpenDialog && createPortal(<OpenVideoDialog onClose={() => setShowOpenDialog(false)} />, overlayRoot())}
       {pendingJump && (
         <JumpConfirmDialog
           videoId={pendingJump.videoId}
