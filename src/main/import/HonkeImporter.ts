@@ -39,6 +39,7 @@ import {
   parseConfigXml,
   parseDownloadListXml,
   parseHistoryXml,
+  parseLibraryXml,
   parseMyListsXml,
   parseNgListXml,
   parseNgTagsXml,
@@ -94,6 +95,13 @@ interface LibraryCandidate {
   tags: string[];
 }
 
+/** library.db / library.xml から読んだ 1 件 */
+interface HonkeLibraryRow extends Omit<LibraryCandidate, 'key' | 'uri' | 'videoName' | 'thumbUrl'> {
+  path: string | null;
+  thumb: { path: string | null } | { url: string };
+  videoName: string | null;
+}
+
 interface ConfigAccess {
   get(key: string): unknown;
   set(key: string, value: unknown): void;
@@ -132,6 +140,19 @@ function fileUrlToPath(u: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * エスケープを外した `file:///D:/動画/100%.mp4` をパスにする。
+ * fileURLToPath はもう一度エスケープを外そうとして、名前に % があると失敗するので使わない
+ */
+function decodedFileUrlToPath(u: string): string | null {
+  const m = u.match(/^file:\/\/(\/?)(.*)$/is);
+  if (!m) return u || null;
+  const [, slash, rest] = m;
+  if (!rest) return null;
+  if (!slash) return path.normalize(`//${rest}`); // file://server/share
+  return path.normalize(/^[a-z]:[\\/]/i.test(rest) ? rest : `/${rest}`);
 }
 
 function applyPathReplace(p: string, from?: string, to?: string): string {
@@ -234,7 +255,7 @@ export class HonkeImporter {
     if (fs.existsSync(path.join(localStore, 'config.xml'))) return HonkeImporter.resolve(localStore);
     const looksLikeSystem =
       path.basename(picked).toLowerCase() === 'system' ||
-      ['library.db', 'ngList.xml', 'myLists.xml', 'searchItems.xml', 'history.xml'].some((f) =>
+      ['library.db', 'library.xml', 'ngList.xml', 'myLists.xml', 'searchItems.xml', 'history.xml'].some((f) =>
         fs.existsSync(path.join(picked, f))
       );
     if (looksLikeSystem) return { systemDir: picked, configPath: null, label: picked };
@@ -881,13 +902,86 @@ export class HonkeImporter {
 
   // ---- ライブラリ DB ----
 
+  /** SQLite になる前の本家の library.xml を探す (system フォルダか、設定と同じフォルダにある) */
+  private findLibraryXml(source: HonkeImportSource): string | null {
+    const candidates = [
+      this.sysFile(source, 'library.xml'),
+      source.configPath && path.join(path.dirname(source.configPath), 'library.xml')
+    ];
+    return candidates.find((p) => p && fs.existsSync(p)) ?? null;
+  }
+
+  private collectLibraryXml(xmlPath: string, pathFrom?: string, pathTo?: string): Collected<LibraryCandidate> {
+    try {
+      const toDate = (v: number | null): Date | null => (v === null || v < 0 ? null : new Date(v));
+      const now = new Date();
+      const rows = parseLibraryXml(fs.readFileSync(xmlPath, 'utf-8')).map((r) => ({
+        path: decodedFileUrlToPath(r.url),
+        thumb: r.thumbUrl.startsWith('file:') ? { path: fileUrlToPath(r.thumbUrl) ?? decodedFileUrlToPath(r.thumbUrl) } : { url: r.thumbUrl },
+        videoName: null,
+        modificationDate: toDate(r.modificationDate) ?? now,
+        creationDate: toDate(r.creationDate) ?? now,
+        playCount: r.playCount,
+        time: 0, // 記録されていない。次のスキャンで補われる
+        lastPlayDate: toDate(r.lastPlayDate),
+        pubDate: toDate(r.pubDate),
+        yetReading: r.playCount === 0,
+        tags: r.tags
+      }));
+      return this.toLibraryCandidates(rows, pathFrom, pathTo);
+    } catch (e) {
+      return { total: 0, items: [], duplicate: 0, skipped: [], error: `library.xml を読み取れませんでした: ${toUserFriendlyErrorMessage(e)}` };
+    }
+  }
+
+  /** 本家の記録のうち、動画ファイルがあるものを取り込みの対象にする */
+  private toLibraryCandidates(rows: HonkeLibraryRow[], pathFrom?: string, pathTo?: string): Collected<LibraryCandidate> {
+    const items: LibraryCandidate[] = [];
+    let missingFile = 0;
+    let badPath = 0;
+    let duplicate = 0;
+    for (const { path: rawPath, thumb, videoName, ...rest } of rows) {
+      if (!rawPath) {
+        badPath++;
+        continue;
+      }
+      const uri = applyPathReplace(rawPath, pathFrom, pathTo);
+      if (!fs.existsSync(uri)) {
+        missingFile++;
+        continue;
+      }
+      const thumbUrl = 'url' in thumb ? thumb.url : thumb.path ? applyPathReplace(thumb.path, pathFrom, pathTo) : '';
+      items.push({
+        ...rest,
+        key: extractVideoIdFromPath(uri) ?? uri,
+        uri,
+        videoName: videoName ?? path.basename(uri),
+        thumbUrl: thumbUrl && (/^https?:/.test(thumbUrl) || fs.existsSync(thumbUrl)) ? thumbUrl : ''
+      });
+    }
+    const dao = this.deps.library.videoDao;
+    for (const it of items) if (dao.getByKey(it.key)) duplicate++;
+    const skipped: string[] = [];
+    if (missingFile > 0) {
+      skipped.push(
+        `動画ファイルが見つからない ${missingFile} 件 (別ドライブ/別PCの場合は「旧ルート→新ルート」を指定してください)`
+      );
+    }
+    if (badPath > 0) skipped.push(`パスを解釈できない ${badPath} 件`);
+    return { total: rows.length, items, duplicate, skipped };
+  }
+
   private collectLibrary(
     source: HonkeImportSource,
     pathFrom?: string,
     pathTo?: string
   ): Collected<LibraryCandidate> {
     const dbPath = this.sysFile(source, 'library.db');
-    if (!dbPath || !fs.existsSync(dbPath)) return this.missing('library.db');
+    if (!dbPath || !fs.existsSync(dbPath)) {
+      // library.db があれば、library.xml はそれより古い記録なので使わない (本家も library.db が無いときだけ読む)
+      const xmlPath = this.findLibraryXml(source);
+      return xmlPath ? this.collectLibraryXml(xmlPath, pathFrom, pathTo) : this.missing('library.db / library.xml');
+    }
     let honke: Database.Database | null = null;
     try {
       honke = new Database(dbPath, { readonly: true, fileMustExist: true });
@@ -907,51 +1001,27 @@ export class HonkeImporter {
         const n = Number(v);
         return v === null || v === undefined || !Number.isFinite(n) || n < 0 ? null : new Date(n);
       };
-      const items: LibraryCandidate[] = [];
-      let missingFile = 0;
-      let badPath = 0;
-      let duplicate = 0;
-      for (const r of rows) {
-        const rawPath = fileUrlToPath(String(r.uri ?? ''));
-        if (!rawPath) {
-          badPath++;
-          continue;
-        }
-        const uri = applyPathReplace(rawPath, pathFrom, pathTo);
-        if (!fs.existsSync(uri)) {
-          missingFile++;
-          continue;
-        }
-        const key = extractVideoIdFromPath(uri) ?? uri;
-        const thumbRaw = String(r.thumbUrl ?? '');
-        const thumbPath = thumbRaw.startsWith('file:') ? fileUrlToPath(thumbRaw) : null;
-        const thumbUrl = thumbPath ? applyPathReplace(thumbPath, pathFrom, pathTo) : thumbRaw;
-        const now = new Date();
-        items.push({
-          key,
-          uri,
-          videoName: String(r.videoName ?? path.basename(uri)),
-          modificationDate: toDate(r.modificationDate) ?? now,
-          creationDate: toDate(r.creationDate) ?? now,
-          thumbUrl: thumbUrl && (/^https?:/.test(thumbUrl) || fs.existsSync(thumbUrl)) ? thumbUrl : '',
-          playCount: Number(r.playCount) || 0,
-          time: Number(r.time) || 0,
-          lastPlayDate: toDate(r.lastPlayDate),
-          pubDate: toDate(r.pubDate),
-          yetReading: Number(r.yetReading) === 1,
-          tags: tagMap.get(Number(r.id)) ?? []
-        });
-      }
-      const dao = this.deps.library.videoDao;
-      for (const it of items) if (dao.getByKey(it.key)) duplicate++;
-      const skipped: string[] = [];
-      if (missingFile > 0) {
-        skipped.push(
-          `動画ファイルが見つからない ${missingFile} 件 (別ドライブ/別PCの場合は「旧ルート→新ルート」を指定してください)`
-        );
-      }
-      if (badPath > 0) skipped.push(`パスを解釈できない ${badPath} 件`);
-      return { total: rows.length, items, duplicate, skipped };
+      const now = new Date();
+      return this.toLibraryCandidates(
+        rows.map((r) => {
+          const thumb = String(r.thumbUrl ?? '');
+          return {
+            path: fileUrlToPath(String(r.uri ?? '')),
+            thumb: thumb.startsWith('file:') ? { path: fileUrlToPath(thumb) } : { url: thumb },
+            videoName: r.videoName === null || r.videoName === undefined ? null : String(r.videoName),
+            modificationDate: toDate(r.modificationDate) ?? now,
+            creationDate: toDate(r.creationDate) ?? now,
+            playCount: Number(r.playCount) || 0,
+            time: Number(r.time) || 0,
+            lastPlayDate: toDate(r.lastPlayDate),
+            pubDate: toDate(r.pubDate),
+            yetReading: Number(r.yetReading) === 1,
+            tags: tagMap.get(Number(r.id)) ?? []
+          };
+        }),
+        pathFrom,
+        pathTo
+      );
     } catch (e) {
       return { total: 0, items: [], duplicate: 0, skipped: [], error: `library.db を読み取れませんでした: ${toUserFriendlyErrorMessage(e)}` };
     } finally {

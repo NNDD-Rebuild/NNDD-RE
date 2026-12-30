@@ -44,7 +44,7 @@ const CATEGORY_LABELS: Record<
   },
   [HonkeImportCategory.LIBRARY]: {
     label: "ライブラリ情報",
-    hint: "再生回数・最終再生日・タグ (動画ファイルが存在するものだけ)",
+    hint: "再生回数・最終再生日・タグ (動画ファイルが存在するものだけ)。library.db が無い古い版は library.xml から取り込み",
   },
   [HonkeImportCategory.DOWNLOAD_QUEUE]: {
     label: "DLキュー",

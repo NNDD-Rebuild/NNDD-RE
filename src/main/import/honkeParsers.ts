@@ -183,6 +183,48 @@ export function parseHistoryXml(xml: string): HonkeHistoryItem[] {
   }));
 }
 
+export interface HonkeLibraryItem {
+  /** 動画ファイルの `file:///...` (エスケープを外したもの) */
+  url: string;
+  /** サムネイルの URL。無ければ空 */
+  thumbUrl: string;
+  /** epoch ms。記録が無ければ null */
+  modificationDate: number | null;
+  creationDate: number | null;
+  lastPlayDate: number | null;
+  pubDate: number | null;
+  playCount: number;
+  tags: string[];
+}
+
+/**
+ * library.xml (古い版の本家のライブラリ):
+ * `<libraryItem><item playCount="3" creationDate="…" …>escape した file:///...<tags><tag>…</tag></tags></item></libraryItem>`
+ */
+export function parseLibraryXml(xml: string): HonkeLibraryItem[] {
+  const doc = parser.parse(xml) as Record<string, unknown>;
+  if (doc.libraryItem === undefined) throw new Error('本家NNDDのライブラリの形式ではありません');
+  const ms = (v: unknown): number | null => {
+    const s = str(v);
+    return s === '' || !Number.isFinite(Number(s)) ? null : Number(s);
+  };
+  return asArray(root(xml, 'libraryItem').item as (Node | string)[]).map((it) => {
+    // 属性もタグも無い項目は、文字列だけになる
+    const n: Node = typeof it === 'object' ? it : { '#text': it };
+    const tags = n.tags && typeof n.tags === 'object' ? asArray((n.tags as Node).tag as unknown[]) : [];
+    return {
+      url: safeDecode(str(n)),
+      thumbUrl: safeDecode(str(n['@_thumbImgUrl'])),
+      modificationDate: ms(n['@_modificationDate']),
+      creationDate: ms(n['@_creationDate']),
+      lastPlayDate: ms(n['@_lastPlayDate']),
+      pubDate: ms(n['@_pubDate']),
+      playCount: Number(str(n['@_playCount'])) || 0,
+      tags: tags.map((t) => safeDecode(str(t))).filter(Boolean)
+    };
+  });
+}
+
 export interface HonkeM3uEntry {
   title: string;
   lengthSec: number;
