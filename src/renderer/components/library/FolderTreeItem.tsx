@@ -14,6 +14,7 @@ export function FolderTreeItem({
   onToggleExpand,
   onDelete,
   onRename,
+  onContextMenu,
   onDragOverFolder,
   onDragLeaveFolder,
   onDropFolder
@@ -29,6 +30,7 @@ export function FolderTreeItem({
   onDelete: (path: string) => void;
   /** フォルダ名の変更。失敗したら例外を投げる (呼び出し側でメッセージを出す) */
   onRename: (path: string, newName: string) => Promise<void> | void;
+  onContextMenu: (e: React.MouseEvent, path: string) => void;
   onDragOverFolder: (path: string, e: React.DragEvent) => void;
   onDragLeaveFolder: () => void;
   onDropFolder: (e: React.DragEvent, path: string) => void;
@@ -56,6 +58,7 @@ export function FolderTreeItem({
         ].join(' ')}
         style={{ paddingLeft: depth * 12 }}
         draggable={!editing}
+        onContextMenu={editing ? undefined : (e) => onContextMenu(e, node.path)}
         onDragStart={(e) => {
           e.dataTransfer.setData('application/nndd-folder-path', node.path);
           e.dataTransfer.effectAllowed = 'move';
@@ -122,6 +125,7 @@ export function FolderTreeItem({
               onToggleExpand={onToggleExpand}
               onDelete={onDelete}
               onRename={onRename}
+              onContextMenu={onContextMenu}
               onDragOverFolder={onDragOverFolder}
               onDragLeaveFolder={onDragLeaveFolder}
               onDropFolder={onDropFolder}

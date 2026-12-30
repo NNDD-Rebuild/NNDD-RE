@@ -32,6 +32,8 @@ export interface LibraryScanResult {
 export interface LibraryScanOptions {
   /** true なら変更の有無に関わらず全件の付帯情報を読み直す */
   full?: boolean;
+  /** このフォルダとその中だけを対象にする (ライブラリ内のフォルダのパス)。省略はライブラリ全体 */
+  folder?: string;
 }
 
 /** ライブラリ内 mp4 の本家 NNDD 互換修復 (LIBRARY_REPAIR_MP4) の結果 */

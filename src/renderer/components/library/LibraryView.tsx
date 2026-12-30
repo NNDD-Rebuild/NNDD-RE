@@ -77,6 +77,7 @@ function LibraryPane(): JSX.Element {
   const setPendingSearchTag = useAppStore((s) => s.setPendingSearchTag);
   const showToast = useAppStore((s) => s.showToast);
   const ctxVideoId = ctxMenu ? extractVideoId(ctxMenu.video.videoName) : null;
+  const [folderCtxMenu, setFolderCtxMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const [includeSubfolders, setIncludeSubfolders] = useConfig('ui.libraryIncludeSubfolders');
 
   // LAN
@@ -365,17 +366,22 @@ function LibraryPane(): JSX.Element {
     );
   }, []);
 
-  /** @param full true なら変更の有無に関わらず全件の付帯情報(ThumbInfo等)を読み直す */
-  const handleScan = async (full = false): Promise<void> => {
+  /**
+   * @param full true なら変更の有無に関わらず全件の付帯情報(ThumbInfo等)を読み直す
+   * @param folder 指定すると、そのフォルダとその中だけを調べる
+   */
+  const handleScan = async (full = false, folder?: string): Promise<void> => {
     setScanning(true);
     setScanProgress(null);
     setMoveError(null);
     try {
-      const r = await window.nndd.invoke<LibraryScanResult>(window.nndd.channels.LIBRARY_SCAN, { full });
+      const r = await window.nndd.invoke<LibraryScanResult>(window.nndd.channels.LIBRARY_SCAN, { full, folder });
       reload();
       const summary = `追加 ${r.added} / 更新 ${r.updated} / 削除 ${r.removed} / 変更なし ${r.unchanged}`;
       if (r.cancelled) showToast(`スキャンを中断しました (${summary})`);
-      else if (r.removalSkipped === 'notFound') {
+      else if (r.removalSkipped === 'notFound' && folder !== undefined) {
+        setMoveError('フォルダが見つからないため、更新できませんでした');
+      } else if (r.removalSkipped === 'notFound') {
         setMoveError('保存先のフォルダが見つからないため、スキャンできませんでした。ドライブの接続と、設定の保存先を確認してください');
       } else if (r.removalSkipped === 'empty') {
         showToast(`ライブラリが空に見えるため、DBからの削除は行いませんでした。フォルダ/ドライブの接続を確認してください (${summary})`, 6000);
@@ -519,6 +525,11 @@ function LibraryPane(): JSX.Element {
               onToggleExpand={toggleFolderExpand}
               onDeleteFolder={(path) => void handleFolderDelete(path)}
               onRenameFolder={handleFolderRename}
+              onContextMenuFolder={(e, path) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setFolderCtxMenu({ x: e.clientX, y: e.clientY, path });
+              }}
               includeSubfolders={includeSubfolders}
               onIncludeSubfoldersChange={(v) => void setIncludeSubfolders(v)}
               onDragOverFolder={handleFolderDragOver}
@@ -581,7 +592,7 @@ function LibraryPane(): JSX.Element {
               onContinuousPlay={handleContinuousPlay}
               scanning={scanning}
               scanProgress={scanProgress}
-              onScan={handleScan}
+              onScan={(full) => void handleScan(full)}
               onScanCancel={handleScanCancel}
             />
             <div ref={setScrollElement} className="flex-1 overflow-auto">
@@ -678,6 +689,16 @@ function LibraryPane(): JSX.Element {
               </MenuItem>
             </>
           )}
+        </ContextMenuPopup>
+      )}
+      {folderCtxMenu && (
+        <ContextMenuPopup x={folderCtxMenu.x} y={folderCtxMenu.y} onClose={() => setFolderCtxMenu(null)}>
+          <MenuItem
+            disabled={scanning}
+            onClick={() => { void handleScan(false, folderCtxMenu.path); setFolderCtxMenu(null); }}
+          >
+            🔄 このフォルダの一覧を更新 (サブフォルダも含む)
+          </MenuItem>
         </ContextMenuPopup>
       )}
     </div>

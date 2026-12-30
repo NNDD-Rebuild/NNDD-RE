@@ -23,6 +23,8 @@ const COMMIT_BATCH_SIZE = 100;
 export interface LibraryScanRunOptions {
   /** true なら変更の有無に関わらず全件の付帯情報を読み直す */
   full?: boolean;
+  /** このフォルダとその中だけを対象にする。省略はライブラリ全体 */
+  folder?: string;
   signal?: AbortSignal;
   onProgress?: (progress: LibraryScanProgress) => void;
 }
@@ -142,14 +144,14 @@ export class LibraryScanner {
   static VIDEO_EXTS = ['.mp4', '.flv', '.swf', '.webm', '.mkv', '.m4a'];
 
   /**
-   * ライブラリディレクトリ全体をスキャン。
+   * ライブラリディレクトリ全体 (folder を指定したときは、そのフォルダとその中だけ) をスキャン。
    */
   static async scan(
     library: LibraryManager,
     options: LibraryScanRunOptions = {}
   ): Promise<LibraryScanResult> {
-    const { full = false, signal, onProgress } = options;
-    const root = library.videoDir;
+    const { full = false, folder, signal, onProgress } = options;
+    const root = folder ?? library.videoDir;
     const result: LibraryScanResult = {
       added: 0,
       updated: 0,
@@ -293,8 +295,9 @@ export class LibraryScanner {
 
     // --- 4. ディスク上から消えた動画 (「コメントのみ」含む) をDBからも削除する ---
     onProgress?.({ phase: 'cleanup', current: 0, total: 0 });
-    const rows = library.videoDao.listScanSnapshot();
-    if (rows.length > 0 && videoFiles.length === 0 && commentXmls.length === 0) {
+    const rows = library.videoDao.listScanSnapshot().filter((row) => folder === undefined || isInsideDir(folder, row.uri));
+    // フォルダだけを調べるときは、中身が空でも、保存先そのものは見えている
+    if (folder === undefined && rows.length > 0 && videoFiles.length === 0 && commentXmls.length === 0) {
       // 空に見えるのは NAS 切断・マウント解除の可能性が高い。全件削除してしまうのを避ける。
       log.warn('library looks empty; skip removal:', root);
       result.removalSkipped = 'empty';

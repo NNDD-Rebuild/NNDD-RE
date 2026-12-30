@@ -126,6 +126,7 @@ export function LibraryFolderList({
   onToggleExpand,
   onDeleteFolder,
   onRenameFolder,
+  onContextMenuFolder,
   includeSubfolders,
   onIncludeSubfoldersChange,
   onDragOverFolder,
@@ -147,6 +148,7 @@ export function LibraryFolderList({
   onToggleExpand: (path: string) => void;
   onDeleteFolder: (path: string) => void;
   onRenameFolder: (path: string, newName: string) => Promise<void> | void;
+  onContextMenuFolder: (e: React.MouseEvent, path: string) => void;
   includeSubfolders: boolean;
   onIncludeSubfoldersChange: (v: boolean) => void;
   onDragOverFolder: (path: string, e: React.DragEvent) => void;
@@ -203,6 +205,7 @@ export function LibraryFolderList({
           onToggleExpand={onToggleExpand}
           onDelete={onDeleteFolder}
           onRename={onRenameFolder}
+          onContextMenu={onContextMenuFolder}
           onDragOverFolder={onDragOverFolder}
           onDragLeaveFolder={onDragLeaveFolder}
           onDropFolder={onDropFolder}
