@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
+import { resolveBindMode } from '@shared/config/nnddConfig';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { LoginModal } from '../../common/LoginModal';
+import { useConfig } from '@renderer/hooks/useConfig';
 import { useAppStore } from '@renderer/store/useAppStore';
-import { Btn, Hint, Section, StatusText } from '../common';
+import { Btn, CheckRow, Hint, Section, StatusText } from '../common';
 
 /** 設定 > 全般 > ニコニコ動画 ログイン (メール/ブラウザ ログイン、ログアウト、保存済み ID・PASS の削除) */
 export function LoginSection(): JSX.Element {
   const isLoggedIn = useAppStore((s) => s.isLoggedIn);
   const setLoggedIn = useAppStore((s) => s.setLoggedIn);
+  const [shareCredentials, setShareCredentials] = useConfig('httpServer.shareAccountCookies');
+  const [bindMode] = useConfig('httpServer.bindMode');
+  const [allowExternal] = useConfig('httpServer.allowExternal');
   const [authBusy, setAuthBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -111,6 +116,19 @@ export function LoginSection(): JSX.Element {
           「ブラウザでログイン」は別ウィンドウで公式ログインページを開きます。
           「パスワードを保存」をチェックすると次回から自動ログインします。
         </Hint>
+        <CheckRow
+          checked={shareCredentials}
+          onChange={setShareCredentials}
+          label="NNDD-REの関連アプリに認証情報を渡す"
+          hint="NNDDとTV版に、ログイン中のアカウントを渡せるようにします。"
+        />
+        {shareCredentials && (
+          <StatusText kind="warn">
+            ONの間は、内蔵HTTPサーバーにアクセスできる機器がアカウントのログイン情報(Cookie)を取得できます。信頼できるネットワークでのみONにしてください。
+            {resolveBindMode({ bindMode, allowExternal }) !== 'loopback' &&
+              ' 現在の待受範囲は、このPCの外にも公開されます (Tailscale 経由を含む)。'}
+          </StatusText>
+        )}
       </Section>
       {showLoginModal && (
         <LoginModal

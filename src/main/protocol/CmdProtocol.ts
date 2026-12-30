@@ -7,6 +7,7 @@ import type { CmdApi } from '../ipc/registerIpc';
 import { LivePlayerManager } from '../player/LivePlayerManager';
 import { askLiveRecordMode } from '../ipc/handlers/live';
 import { normalizeLiveId } from '../nicovideo/live/LiveWatchPage';
+import { handOffLogin, type LoginHandoffRequest } from './NnddLoginHandoff';
 
 const log = createLogger('CmdProtocol');
 
@@ -19,7 +20,8 @@ export type CmdAction =
   | { action: 'mylist'; mylistId: string }
   | { action: 'live'; programId: string; fromNcv?: boolean }
   | { action: 'liveRecord'; programId: string }
-  | { action: 'ngAdd'; type: NgListItemTypeValue; value: string };
+  | { action: 'ngAdd'; type: NgListItemTypeValue; value: string }
+  | ({ action: 'sendLogin' } & LoginHandoffRequest);
 
 /**
  * `nndd-re-cmd://play/sm12345` 等をパースする。形式不正・未知アクションは null。
@@ -49,6 +51,10 @@ export function parseCmdUrl(url: string): CmdAction | null {
   }
 
   switch (action) {
+    case 'sendLogin':
+      // sendLogin/<6桁のコード>[/<アカウントID>]
+      if (!/^\d{6}$/.test(id) || (extra !== undefined && !/^\d+$/.test(extra))) return null;
+      return { action: 'sendLogin', code: id, accountId: extra };
     case 'play':
       return isVideoId(id) ? { action: 'play', videoId: id } : null;
     case 'download':
@@ -76,7 +82,8 @@ export function handleCmdUrl(url: string, api: CmdApi): void {
     log.warn('unrecognized cmd URL:', url);
     return;
   }
-  log.info('handling cmd URL:', url);
+  // sendLogin のコードはログに残さない
+  log.info('handling cmd URL:', parsed.action === 'sendLogin' ? `${NNDD_RE_CMD_SCHEME}://sendLogin` : url);
 
   switch (parsed.action) {
     case 'play':
@@ -117,6 +124,9 @@ export function handleCmdUrl(url: string, api: CmdApi): void {
     }
     case 'ngAdd':
       api.addNgComment({ type: parsed.type, value: parsed.value });
+      break;
+    case 'sendLogin':
+      void handOffLogin(parsed);
       break;
   }
 }

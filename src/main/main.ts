@@ -35,7 +35,8 @@ import { TrayManager } from './tray/TrayManager';
 import { BackupManager } from './githubSync/BackupManager';
 import { getUpdateManager } from './update/UpdateManager';
 import { NNDD_RE_CMD_SCHEME } from '../shared/constants/paths';
-import { extractCmdUrlFromArgv, handleCmdUrl } from './protocol/CmdProtocol';
+import { extractCmdUrlFromArgv, handleCmdUrl, parseCmdUrl } from './protocol/CmdProtocol';
+import { handOffLogin } from './protocol/NnddLoginHandoff';
 import type { CmdApi } from './ipc/registerIpc';
 import { initTelemetry, saveTelemetryQueue, startTelemetry } from './telemetry/Telemetry';
 
@@ -110,6 +111,27 @@ if (process.defaultApp) {
 const gotTheLock = app.requestSingleInstanceLock();
 /** 起動処理が終わる前に、2つ目のインスタンスから届いたコマンド */
 const pendingCmdUrls: string[] = [];
+
+/**
+ * NNDD へログイン情報を渡すためだけに起動したか。
+ * true の間は、画面・ライブラリ・同期などを始めず、渡し終えたら終了する。途中で普通に起動されたら、通常の起動に移る
+ */
+let handoffOnly = false;
+/** 起動処理が終わる前から行っている受け渡し */
+const handoffs: Promise<void>[] = [];
+let requestFullStart: () => void = () => undefined;
+const fullStartRequested = new Promise<void>((resolve) => {
+  requestFullStart = resolve;
+});
+
+/** 受け渡しのコマンドなら始めて true を返す */
+function startHandoff(cmdUrl: string | null): boolean {
+  const parsed = cmdUrl ? parseCmdUrl(cmdUrl) : null;
+  if (parsed?.action !== 'sendLogin') return false;
+  handoffs.push(handOffLogin(parsed));
+  return true;
+}
+
 if (!gotTheLock) {
   // 何も始めていないので、終了処理 (保存・アップロードなど) は行わない
   quitCleanupStarted = true;
@@ -120,6 +142,10 @@ if (!gotTheLock) {
   app.on('second-instance', (_event, argv) => {
     // Windows/Linux: nndd-re-cmd:// URL起動時、2つ目のインスタンスのargvに渡ってくる
     const cmdUrl = extractCmdUrlFromArgv(argv);
+    if (handoffOnly) {
+      if (startHandoff(cmdUrl)) return;
+      requestFullStart();
+    }
     // コマンド起動ではメインウィンドウを前面に出さない (動画再生中などに割り込まないため)。
     // 前面に出す必要があるコマンド (mylist 等) は handleCmdUrl 側で行う
     // 起動処理が終わる前 (cmdApi が無い間) は、これからウィンドウが出るので何もしない
@@ -249,6 +275,28 @@ app.whenReady().then(async () => {
     optimizer.watchWindowShortcuts(w);
   });
 
+  const initialCmdUrl = extractCmdUrlFromArgv(process.argv);
+  const startedForHandoff = !isHeadless && !!initialCmdUrl && parseCmdUrl(initialCmdUrl)?.action === 'sendLogin';
+  if (startedForHandoff) {
+    handoffOnly = true;
+    log.info('started only for the login handoff to NNDD');
+    applyConfigToMain();
+    await NicoContext.initialize();
+    startHandoff(initialCmdUrl);
+    const allDone = async (): Promise<'done'> => {
+      for (let p = handoffs.shift(); p; p = handoffs.shift()) await p;
+      return 'done';
+    };
+    if ((await Promise.race([allDone(), fullStartRequested])) === 'done') {
+      // 何も始めていないので、終了処理 (保存・アップロードなど) は行わない
+      quitCleanupStarted = true;
+      quitCleanupDone = true;
+      app.quit();
+      return;
+    }
+    log.info('continuing with the normal startup');
+  }
+
   // データディレクトリ自動マイグレーション (NNDD-electron → NNDD-rebuild → NNDD-RE)
   const docsDir = app.getPath('documents');
   const migrateDir = (src: string, dst: string): void => {
@@ -334,6 +382,9 @@ app.whenReady().then(async () => {
     log.info('Headless mode: main window and tray skipped');
   }
 
+  // ここまで false にしない (受け渡しのログインウィンドウが閉じたときに、起動の途中で終了してしまう)
+  handoffOnly = false;
+
   // IPC 登録 (トレイ参照・メインウィンドウ参照・バックアップマネージャーを渡して連携)
   cmdApi = registerIpcHandlers(library, trayManager, () => mainWindow, ensureMainWindow, backupManager);
 
@@ -364,8 +415,7 @@ app.whenReady().then(async () => {
   }
 
   // 初回起動時、nndd-re-cmd:// URL経由の起動なら処理 (Windows/Linuxはargv、未起動時のみここで拾う)
-  const initialCmdUrl = extractCmdUrlFromArgv(process.argv);
-  if (initialCmdUrl) {
+  if (initialCmdUrl && !startedForHandoff) {
     handleCmdUrl(initialCmdUrl, cmdApi);
   }
   for (const url of pendingCmdUrls.splice(0)) handleCmdUrl(url, cmdApi);
@@ -392,7 +442,7 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   // ヘッドレスはプレイヤーウィンドウを閉じても常駐し続ける (終了は SIGTERM 等)
-  if (isHeadless) return;
+  if (isHeadless || handoffOnly) return;
   // トレイアイコンから戻せるときだけ、アプリを終了せずに残す
   const config = getConfigStore();
   if (config.get('tray').minimizeToTray && trayManager?.isActive()) {

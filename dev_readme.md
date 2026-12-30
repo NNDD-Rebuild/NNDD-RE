@@ -190,7 +190,8 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - **`CommentWindowManager`**: コメント別ウィンドウの管理
 - **`LivePlayerManager`** / **`LiveCommentWindowManager`**: 生放送プレイヤー / コメントリスト浮動ウィンドウ (下記「ニコニコ生放送」)
 - **`ExternalPlayer`**: 外部プレイヤー起動
-- **`src/main/protocol/CmdProtocol.ts`** (`nndd-re-cmd://`): 外部起動用 (ブラウザ拡張等)。`app.setAsDefaultProtocolClient` で登録。`play/videoId` / `download/videoId` / `mylist/mylistId` / `live/programId` / `liveRecord/programId` に対応
+- **`src/main/protocol/CmdProtocol.ts`** (`nndd-re-cmd://`): 外部起動用 (ブラウザ拡張等)。`app.setAsDefaultProtocolClient` で登録。`play/videoId` / `download/videoId` / `mylist/mylistId` / `live/programId` / `liveRecord/programId` / `sendLogin/code[/accountId]` に対応
+- **`src/main/protocol/NnddLoginHandoff.ts`** (`sendLogin`): NNDD (AIR版) のログイン画面へ `user_session` を渡す。NNDD が画面を開いている間だけ立てる `127.0.0.1:12301/NNDDLogin` へ POST する (送り先は固定)。最初に `status: started` を送ってコードを確かめ、通らなければ何も表示しない。渡すアカウントは `HandoffAccountPicker` の小さなウィンドウで選んでもらう。`httpServer.shareAccountCookies` (TV版と共通の設定) が ON なら、前回のアカウントか唯一のアカウントを確認なしで渡す。セッション切れなら `AuthManager.getUserSession` がログインし直す (使用中のアカウントは変えない)。未起動の状態から呼ばれたときは、`main.ts` の `handoffOnly` により画面やライブラリを始めず、渡し終えたら終了する
 
 ### GitHub同期バックアップ (`src/main/githubSync/`)
 

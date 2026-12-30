@@ -50,7 +50,6 @@ export function HttpServerSection(): JSX.Element {
   const [httpEnabled, setHttpEnabled] = useConfig('httpServer.enabled');
   const [httpPort, setHttpPort] = useConfig('httpServer.port');
   const [allowedHosts, setAllowedHosts] = useConfig('httpServer.allowedHosts');
-  const [shareAccountCookies, setShareAccountCookies] = useConfig('httpServer.shareAccountCookies');
   const [nodeHostname, setNodeHostname] = useConfig('httpServer.nodeHostname');
   // 端末名が不正なとき、入力欄の下書きを捨てて元に戻すための鍵
   const [hostnameKey, setHostnameKey] = useState(0);
@@ -282,22 +281,9 @@ export function HttpServerSection(): JSX.Element {
         label="動画ファイルのストリーミング配信を許可 (スマホ・WEBクライアント用)"
       />
       <CheckRow checked={allowMyList} onChange={setAllowMyList} label="マイリスト情報の共有を許可" />
-      <CheckRow
-        checked={shareAccountCookies}
-        onChange={setShareAccountCookies}
-        label="TV版へアカウントのCookieを共有する"
-      />
-      {shareAccountCookies ? (
-        <StatusText kind="warn">
-          ONの間は、同じネットワーク内の機器がアカウントのログイン情報(Cookie)を取得できます。信頼できるネットワークでのみONにしてください。
-          {bindMode !== 'loopback' &&
-            ' 現在の待受範囲はこのPC外にも公開されます (Tailscale 経由を含む)。使い終えたらOFFに戻してください。'}
-        </StatusText>
-      ) : (
-        <Hint>
-          ONの間は、同じネットワーク内の機器がアカウントのログイン情報(Cookie)を取得できます。信頼できるネットワークでのみONにしてください。
-        </Hint>
-      )}
+      <Hint>
+        TV版へのログイン情報の受け渡しは、設定 → 全般 の「NNDD-REの関連アプリに認証情報を渡す」で許可します。
+      </Hint>
       <Hint className="mt-2">
         内蔵HTTPサーバーを起動すると、ブラウザから /library でライブラリを閲覧・再生できます。
         ポート変更は再起動後に反映されます。

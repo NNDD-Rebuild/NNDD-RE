@@ -344,7 +344,9 @@ export interface NnddConfig {
     /** Host ヘッダーとして追加で許可する名前 (`example.lan` / `*.example.lan`)。DNS リバインディング対策の例外 */
     allowedHosts: string[];
     /**
-     * TV版へニコニコのアカウント Cookie を渡す API (/api/tv/accounts*) を許可する。
+     * 関連アプリ (NNDD・TV版) に認証情報を渡す。
+     * ON: TV版へアカウント Cookie を渡す API (/api/tv/accounts*) を許可し、NNDD (nndd-re-cmd://sendLogin) へは確認せずに渡す。
+     * OFF: TV版へは渡さず、NNDD へは毎回確認してから渡す。
      * 端末固有の設定。Gist バックアップには含めず、復元でも上書きしない
      */
     shareAccountCookies: boolean;

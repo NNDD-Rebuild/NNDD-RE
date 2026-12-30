@@ -157,6 +157,22 @@ export class AccountManager {
     return 'active';
   }
 
+  /**
+   * ログインし直した一時 CookieStore を、登録済みアカウントの Cookie として保存する。使用中のアカウントは変えない。
+   * @returns 'other' = 別のアカウントでログインしていたため保存しなかった
+   */
+  static async renewSession(temp: CookieStore, id: string): Promise<'ok' | 'other' | 'failed'> {
+    const profile = await this.fetchProfile(temp);
+    if (!profile || !this.list().some((a) => a.id === id)) return 'failed';
+    if (profile.id !== id) return 'other';
+    await temp.relocate(accountCookiePath(id));
+    this.upsert(profile);
+    // 使用中のアカウントなら、保存した Cookie を読み直す
+    if (this.activeId === id) await this.activate(id);
+    else this.notify();
+    return 'ok';
+  }
+
   private static upsert(profile: Profile): void {
     const list = this.list();
     const idx = list.findIndex((a) => a.id === profile.id);

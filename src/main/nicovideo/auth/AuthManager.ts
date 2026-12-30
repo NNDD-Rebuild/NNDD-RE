@@ -1,11 +1,12 @@
 import { BrowserWindow, safeStorage, session } from 'electron';
-import { NicoApi, NicoEndpoint } from '@shared/constants';
+import { NicoApi, NicoAuthCookieName, NicoEndpoint } from '@shared/constants';
 import type { AutoReloginResult } from '@shared/types';
 import { NicoContext } from '../NicoContext';
+import { NicoHttp } from '../NicoHttp';
 import { LoginWindow, type LoginWindowOptions, type LoginWindowResult, type SsoProvider } from './LoginWindow';
 import { AccountManager } from './AccountManager';
 import { CookieStore } from './CookieStore';
-import { tempLoginCookiePath } from './accountPaths';
+import { accountCookiePath, tempLoginCookiePath } from './accountPaths';
 import { getConfigStore } from '../../config/ConfigStore';
 import { createLogger } from '../../util/Logger';
 import { runExclusive } from '../../util/KeyedMutex';
@@ -107,9 +108,14 @@ export class AuthManager {
   static async checkLoginState(): Promise<LoginState> {
     const ctx = NicoContext.get();
     if (!(await ctx.isLoggedIn())) return 'expired';
+    return this.probeLogin(ctx.http);
+  }
+
+  private static async probeLogin(http: NicoHttp, noCookieReceive = false): Promise<LoginState> {
     try {
-      const res = await ctx.http.fetch(NicoEndpoint.myMylists(), {
-        timeoutMs: LOGIN_CHECK_TIMEOUT_MS
+      const res = await http.fetch(NicoEndpoint.myMylists(), {
+        timeoutMs: LOGIN_CHECK_TIMEOUT_MS,
+        noCookieReceive
       });
       if (res.status === 200) return 'ok';
       if (res.status === 401 || res.status === 403) return 'expired';
@@ -382,6 +388,73 @@ export class AuthManager {
     } catch (e) {
       log.warn('auto relogin error:', e);
       return { ok: false, error: toUserFriendlyErrorMessage(e) };
+    }
+  }
+
+  /**
+   * 登録済みアカウントの、有効な user_session を返す (他のアプリへ渡す用)。使用中のアカウントは変えない。
+   * 切れていれば、保存パスワードで裏でログインし直し、できなければログインウィンドウを表示する。
+   *
+   * @param allowWindow false なら、ログインウィンドウを表示せずに失敗にする
+   */
+  static async getUserSession(
+    id: string,
+    allowWindow: boolean
+  ): Promise<{ userSession: string } | { error: 'offline' | 'canceled' | 'otherAccount' | 'failed' }> {
+    // 使用中のアカウントが途中で切り替わっても取り違えないよう、ファイルから読んだ写しで確かめる
+    const check = async (): Promise<{ userSession: string } | { state: 'expired' | 'unreachable' }> => {
+      const store = await CookieStore.load(accountCookiePath(id));
+      const cookies = await store.rawJar.getCookies(NicoApi.TOP);
+      const userSession = cookies.find((c) => c.key === NicoAuthCookieName.USER_SESSION)?.value;
+      if (!userSession) return { state: 'expired' };
+      const state = await this.probeLogin(new NicoHttp(store), true);
+      return state === 'ok' ? { userSession } : { state };
+    };
+
+    return runExclusive(LOGIN_WINDOW_LOCK, async () => {
+      const current = await check();
+      if ('userSession' in current) return current;
+      if (current.state === 'unreachable') return { error: 'offline' };
+
+      const attempt = async (opts: LoginWindowOptions): Promise<LoginWindowResult | 'other'> => {
+        const temp = await CookieStore.load(tempLoginCookiePath());
+        const captured = await LoginWindow.openAndCaptureCookie(temp, opts);
+        const result = captured === 'ok' ? await AccountManager.renewSession(temp, id) : captured;
+        if (result !== 'ok') await temp.clear();
+        return result;
+      };
+
+      const credentials = this.readAccountCredentials(id);
+      let result: LoginWindowResult | 'other' = 'failed';
+      if (credentials) {
+        result = await attempt({ credentials, show: false, timeoutMs: SILENT_RELOGIN_TIMEOUT_MS });
+      }
+      if (result !== 'ok' && allowWindow) {
+        // 前回の Cookie が残っていると、入力なしで前のアカウントにログインしてしまう
+        if (!credentials) await session.fromPartition('persist:nndd-login').clearStorageData();
+        result = await attempt({ credentials, show: true });
+      }
+      if (result === 'closed') return { error: 'canceled' };
+      if (result === 'other') return { error: 'otherAccount' };
+      if (result !== 'ok') return { error: 'failed' };
+
+      const renewed = await check();
+      return 'userSession' in renewed ? renewed : { error: 'failed' };
+    });
+  }
+
+  /** 指定したアカウントの保存パスワード。無い・読み出せないときは undefined */
+  private static readAccountCredentials(id: string): { email: string; password: string } | undefined {
+    const account = getConfigStore().get('accounts').list.find((a) => a.id === id);
+    if (!account?.email || !account.passwordEnc) return undefined;
+    try {
+      return {
+        email: account.email,
+        password: safeStorage.decryptString(Buffer.from(account.passwordEnc, 'base64'))
+      };
+    } catch (e) {
+      log.warn('failed to decrypt saved password:', e);
+      return undefined;
     }
   }
 
