@@ -231,6 +231,14 @@ export interface NnddConfig {
       x: number;
       y: number;
     };
+    /** プレイヤーウィンドウの最後のサイズ・位置 (音声のみの小さいウィンドウは含まない) */
+    windowBounds?: {
+      width: number;
+      height: number;
+      x: number;
+      y: number;
+      maximized?: boolean;
+    };
     /**
      * コメントアート (CA) 保護モード。
      * ONにすると同時刻の CA コメントを専用レイヤーに分離し、

@@ -208,7 +208,7 @@ export class BackupManager {
       } = store.get('httpServer');
       config['httpServer'] = httpSync;
       // ウィンドウの位置はモニタの構成によるため、同期しない
-      const { commentWindowBounds: _cb, ...playerSync } = store.get('player');
+      const { commentWindowBounds: _cb, windowBounds: _wb, ...playerSync } = store.get('player');
       config['player'] = playerSync;
       payload.config = config;
     }
@@ -410,9 +410,13 @@ export class BackupManager {
             } as never);
           } else if (key === 'player') {
             const incoming = payload.config[key] as Record<string, unknown>;
-            const { commentWindowBounds } = store.get('player');
-            const { commentWindowBounds: _cb, ...rest } = incoming;
-            store.set('player', { ...rest, ...(commentWindowBounds ? { commentWindowBounds } : {}) } as never);
+            const { commentWindowBounds, windowBounds } = store.get('player');
+            const { commentWindowBounds: _cb, windowBounds: _wb, ...rest } = incoming;
+            store.set('player', {
+              ...rest,
+              ...(commentWindowBounds ? { commentWindowBounds } : {}),
+              ...(windowBounds ? { windowBounds } : {})
+            } as never);
           } else {
             store.set(key, payload.config[key] as never);
           }

@@ -1,4 +1,5 @@
-import { BrowserWindow, screen } from 'electron';
+import { BrowserWindow, screen, type Rectangle } from 'electron';
+import { visibleBoundsOrUndefined } from '../util/windowBounds';
 import { guardWindowNavigation } from '../util/ExternalLinkOpener';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -15,6 +16,9 @@ import { findNicowariFiles, NICOWARI_MARK } from '../library/NicowariSwf';
 import { getDiscordRpcManager } from '../discord/DiscordRpcManager';
 
 const log = createLogger('PlayerManager');
+
+/** 前回のサイズを覚えていないときの大きさ */
+const DEFAULT_SIZE = { width: 1440, height: 900 };
 
 export type { OpenPlayerParams };
 
@@ -38,6 +42,8 @@ export class PlayerManager {
   private windowHideHistory = new WeakMap<BrowserWindow, boolean>();
   /** 音声のみ用に小型化・リサイズ/最大化ロックしているウィンドウ */
   private miniLockedWindows = new WeakSet<BrowserWindow>();
+  /** 最大化・全画面・音声のみ用の小型化をしていないときの、最後のサイズ・位置 */
+  private normalBounds = new WeakMap<BrowserWindow, Rectangle>();
   /** 画面側が起動パラメータを受け取れる状態になったウィンドウ */
   private readyWindows = new WeakSet<BrowserWindow>();
   /** 画面の準備ができたら渡す起動パラメータ。準備中に別の動画を開いたら新しい方で置き換える */
@@ -58,6 +64,8 @@ export class PlayerManager {
       // partition が違う (Cookie分離 or 共有) ため再利用不可。
       if (existingHideHistory !== hideHistory) {
         log.info(`hideWatchHistory 切替 (${existingHideHistory} → ${hideHistory}), 既存プレイヤーを閉じて再生成`);
+        // 新しいウィンドウが同じ場所に開くよう、閉じる前に覚えておく
+        this.saveBounds(existing);
         existing.close();
       } else {
         this.applyWindowMode(existing, !!params.audioOnly);
@@ -73,15 +81,20 @@ export class PlayerManager {
     const bgColor = config.get('ui').theme === 'light' ? '#f0f0f0' : '#000000';
 
     const isMini = !!params.audioOnly;
-    const workArea = screen.getPrimaryDisplay().workArea;
+    // 音声のみの小さいウィンドウには、覚えておいた位置・サイズを使わない。
+    // 保存位置が今の画面構成で画面外 (モニター取り外し等) のときも使わない
+    const saved = isMini ? undefined : visibleBoundsOrUndefined(config.get('player').windowBounds);
+    const workArea = (saved ? screen.getDisplayMatching(saved) : screen.getPrimaryDisplay()).workArea;
+    const size = isMini ? { width: 1100, height: 120 } : (saved ?? DEFAULT_SIZE);
     // hideWatchHistory=ON時は Cookie を共有しない一時partitionを使う。
     // persist: プレフィックス無し = メモリセッション (アプリ再起動やwindow破棄で消える)。
     // これで default session の nicovideo.jp Cookie が player の HLS リクエストに送られなくなり、
     // guest access-rights で発行された CloudFront URL が uid 不整合で 403 になるのを回避する。
     const partition = hideHistory ? `nndd-guest-${Date.now()}` : undefined;
     const win = new BrowserWindow({
-      width: Math.min(isMini ? 1100 : 1440, workArea.width),
-      height: Math.min(isMini ? 120 : 900, workArea.height),
+      width: Math.min(size.width, workArea.width),
+      height: Math.min(size.height, workArea.height),
+      ...(saved ? { x: saved.x, y: saved.y } : {}),
       minWidth: isMini ? 300 : 640,
       minHeight: isMini ? 100 : 400,
       // 音声のみ (ミニ) は最大化・全画面・サイズ変更しても意味がないため無効化
@@ -102,6 +115,15 @@ export class PlayerManager {
     });
     this.windowHideHistory.set(win, hideHistory);
     if (isMini) this.miniLockedWindows.add(win);
+    else this.normalBounds.set(win, win.getNormalBounds());
+    // close の時点の getBounds() はずれることがあるため、動かすたびに控える (CommentWindowManager と同じ)
+    const trackBounds = (): void => {
+      if (win.isDestroyed() || win.isMinimized() || win.isFullScreen() || this.miniLockedWindows.has(win)) return;
+      this.normalBounds.set(win, win.getNormalBounds());
+    };
+    win.on('move', trackBounds);
+    win.on('resize', trackBounds);
+    win.on('close', () => this.saveBounds(win));
 
     // 概要欄等のリンクは外部ブラウザで開く。about:blank 等 (Document Picture-in-Picture は Electron 非対応) は開かない
     guardWindowNavigation(win);
@@ -120,7 +142,10 @@ export class PlayerManager {
     forwardRendererConsole(win.webContents, log, 'renderer');
 
     // 埋め込みプレイヤーのビューを作り直したときにも発生するので、1 回だけ受ける
-    win.once('ready-to-show', () => win.show());
+    win.once('ready-to-show', () => {
+      if (saved?.maximized && !this.miniLockedWindows.has(win)) win.maximize();
+      win.show();
+    });
     // BrowserWindow レベルのフルスクリーン（OSボタン）を renderer に通知
     win.on('enter-full-screen', () => {
       win.webContents.send(IpcChannel.PLAYER_WINDOW_FULLSCREEN, true);
@@ -146,6 +171,18 @@ export class PlayerManager {
 
     this.windows.set(win.id, win);
     return win;
+  }
+
+  /** 次に開くときのために、位置・サイズを保存する。音声のみでしか使わなかったウィンドウは何も保存しない */
+  private saveBounds(win: BrowserWindow): void {
+    const bounds = this.normalBounds.get(win);
+    if (!bounds || win.isDestroyed()) return;
+    try {
+      const { x, y, width, height } = bounds;
+      getConfigStore().set('player.windowBounds', { x, y, width, height, maximized: win.isMaximized() });
+    } catch (e) {
+      log.warn('プレイヤーの位置・サイズを保存できませんでした', e);
+    }
   }
 
   /** 起動パラメータを画面へ渡す。画面の準備がまだなら、markReady() まで持っておく */
@@ -182,20 +219,27 @@ export class PlayerManager {
       if (win.isMaximized() || win.isFullScreen()) return;
       // 音声のみは最大化・全画面・サイズ変更しても意味がないため無効化。
       // 非リサイズ化すると setSize が効かない環境があるため、サイズ設定後にロックする
+      // 先に印を付け、縮めたサイズを通常のサイズとして控えないようにする
+      this.miniLockedWindows.add(win);
       win.setResizable(true);
       win.setMinimumSize(300, 100);
       this.resizeWithinWorkArea(win, 1100, 120);
       win.setResizable(false);
       win.setMaximizable(false);
       win.setFullScreenable(false);
-      this.miniLockedWindows.add(win);
-    } else if (this.miniLockedWindows.delete(win)) {
-      // 音声のみ用のロックを解除して通常サイズへ戻す
+    } else if (this.miniLockedWindows.has(win)) {
+      // 音声のみ用のロックを解除して、前の通常サイズへ戻す
+      const last = this.normalBounds.get(win);
+      const saved = getConfigStore().get('player').windowBounds;
+      const size = last ?? saved ?? DEFAULT_SIZE;
       win.setResizable(true);
       win.setMaximizable(true);
       win.setFullScreenable(true);
       win.setMinimumSize(640, 400);
-      this.resizeWithinWorkArea(win, 1440, 900);
+      this.miniLockedWindows.delete(win);
+      this.resizeWithinWorkArea(win, size.width, size.height);
+      // 音声のみで開いたウィンドウなら、前回の最大化もここで戻す
+      if (!last && saved?.maximized) win.maximize();
     }
   }
 
