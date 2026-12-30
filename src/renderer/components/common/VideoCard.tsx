@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { DownloadKind } from '@shared/types/download';
+import { toSmallThumbnailUrl } from '@shared/utils/thumbnailUrl';
 import { useContextMenuPosition } from '../../hooks/useMenuPosition';
 import { AddToPlaylistMenuItem } from './AddToPlaylistMenuItem';
 import { AddToWatchLaterMenuItem } from './AddToWatchLaterMenuItem';
@@ -216,6 +217,12 @@ function Thumb({
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={(e) => {
+            // 中サイズが無い動画は、小さいサイズで出し直す
+            const small = toSmallThumbnailUrl(e.currentTarget.src);
+            if (small) {
+              e.currentTarget.src = small;
+              return;
+            }
             // nndd-re-local:// キャッシュが失われた場合などに画像を非表示にする
             e.currentTarget.style.display = 'none';
           }}

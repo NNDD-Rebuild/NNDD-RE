@@ -1,6 +1,7 @@
 import type { MyListItem } from '@shared/types';
 import { NicoEndpoint } from '@shared/constants';
 import { decodeXmlEntities } from '@shared/utils/xmlEntities';
+import { toMiddleThumbnailUrl } from '@shared/utils/thumbnailUrl';
 import { NicoContext } from '../NicoContext';
 import { createLogger } from '../../util/Logger';
 import { ImageCache } from '../../util/ImageCache';
@@ -47,7 +48,7 @@ export class ChannelClient {
         videoId,
         title,
         description: '',
-        thumbnailUrl: decodeXmlEntities(thumbMatch?.[1] ?? ''),
+        thumbnailUrl: toMiddleThumbnailUrl(decodeXmlEntities(thumbMatch?.[1] ?? '')),
         length: '',
         pubDate: new Date(0),
         viewCount: 0,
