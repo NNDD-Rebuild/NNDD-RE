@@ -306,6 +306,7 @@ export const Q = {
       name = excluded.name, type = excluded.type, isDir = excluded.isDir,
       lastRenewed = excluded.lastRenewed, icon = excluded.icon, parentUrl = excluded.parentUrl;`,
   UPDATE_MYLIST_NAME: `UPDATE mylist SET name = ? WHERE account = ? AND url = ?;`,
+  UPDATE_MYLIST_SOURCE: `UPDATE mylist SET url = ?, name = ?, type = ?, videoIds = NULL, lastRenewed = NULL WHERE account = ? AND url = ?;`,
   UPDATE_MYLIST_RENEWED: `UPDATE mylist SET lastRenewed = ? WHERE account = ? AND url = ?;`,
   SELECT_MYLIST_VIDEO_IDS: `SELECT videoIds FROM mylist WHERE account = ? AND url = ?;`,
   UPDATE_MYLIST_VIDEO_IDS: `UPDATE mylist SET videoIds = ? WHERE account = ? AND url = ?;`,
@@ -342,6 +343,7 @@ export const Q = {
       (id, account, name, targetType, targetMyListUrl, targetId, daysOfWeek, time, enabled, lastRun, makeSubfolder, activeSince)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
   UPDATE_SCHEDULE_LAST_RUN: `UPDATE schedule SET lastRun = ? WHERE account = ? AND id = ?;`,
+  UPDATE_SCHEDULE_TARGET_MYLIST: `UPDATE schedule SET targetMyListUrl = ? WHERE account = ? AND targetMyListUrl = ?;`,
   DELETE_SCHEDULE: `DELETE FROM schedule WHERE account = ? AND id = ?;`,
   DELETE_ALL_SCHEDULE: `DELETE FROM schedule WHERE account = ?;`,
 

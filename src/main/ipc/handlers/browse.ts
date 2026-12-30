@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron';
 import { IpcChannel, RssType } from '@shared/types';
-import { extractMylistLikeId } from '@shared/utils/parseMylistUrl';
+import { extractMylistLikeId, parseMylistSource } from '@shared/utils/parseMylistUrl';
 import { mylistUrl, seriesUrl } from '@shared/utils/nicoUrl';
 import type { RssTypeValue } from '@shared/types';
 import { NicoApi, NicoEndpoint, NicoHeaders } from '@shared/constants';
@@ -76,6 +76,21 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
     if (id) await MyListClient.renameMylist(id, args.name);
     library.myListDao.updateName(AccountManager.key, args.url, args.name);
     return true;
+  });
+
+  ipcMain.handle(IpcChannel.MYLIST_UPDATE_SOURCE, (_e, args: { url: string; newUrl: string; name: string }) => {
+    const parsed = parseMylistSource(args.newUrl);
+    const name = args.name.trim();
+    if (!parsed || !name) throw new Error('マイリストの URL か表示名が正しくありません');
+    const next = { url: parsed.normalizedUrl, name, type: parsed.type };
+    // 同じマイリストでも、登録した経路によって URL の書き方が違うことがあるので、種別と ID で比べる
+    const id = extractMylistLikeId(next.url, next.type);
+    const duplicate = library.myListDao
+      .list(AccountManager.key)
+      .find((m) => !m.isDir && m.myListUrl !== args.url && m.type === next.type && extractMylistLikeId(m.myListUrl, m.type) === id);
+    if (duplicate) throw new Error(`変更後の URL は、「${duplicate.myListName}」としてすでに登録されています`);
+    library.myListDao.updateSource(AccountManager.key, args.url, next);
+    return { url: next.url, type: next.type };
   });
 
   ipcMain.handle(IpcChannel.MYLIST_CREATE_SERVER, async (_e, args: { name: string; isPublic: boolean }) => {

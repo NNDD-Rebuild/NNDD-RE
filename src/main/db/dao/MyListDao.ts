@@ -70,6 +70,21 @@ export class MyListDao {
     this.db.prepare(Q.UPDATE_MYLIST_NAME).run(name, account, url);
   }
 
+  /**
+   * 登録先 (URL と種別) と表示名を変える。所属フォルダとアイコンは維持し、このマイリストを対象にしたスケジュールも付け替える。
+   * 中の動画の記録は別のリストのものなので消す
+   */
+  updateSource(account: string, url: string, next: { url: string; name: string; type: RssTypeValue }): void {
+    this.db.transaction(() => {
+      if (this.db.prepare(Q.SELECT_MYLIST_PARENT).get(account, next.url)) {
+        throw new Error('変更後の URL は、すでに登録されています');
+      }
+      this.db.prepare(Q.UPDATE_MYLIST_SOURCE).run(next.url, next.name, next.type, account, url);
+      this.db.prepare(Q.UPDATE_SCHEDULE_TARGET_MYLIST).run(next.url, account, url);
+    });
+    this.onUnplayedChange();
+  }
+
   /** 更新の結果だけを記録する。更新中に削除・改名・移動されていても、元に戻さない */
   updateRenewed(account: string, url: string, videoIds: string[]): void {
     this.db.prepare(Q.UPDATE_MYLIST_RENEWED).run(Date.now() / 1000, account, url);

@@ -120,6 +120,8 @@ export const IpcChannel = {
   SERIES_FETCH: 'nndd:series:fetch',
   /** マイリストの表示名を更新 */
   MYLIST_UPDATE_NAME: 'nndd:mylist:updateName',
+  /** マイリストの登録先を変える ({url, newUrl, name}) → 変更後の {url, type}。このアプリの登録だけで、ニコニコ側は変えない */
+  MYLIST_UPDATE_SOURCE: 'nndd:mylist:updateSource',
   /** マイリストのカスタムアイコン (絵文字) を更新 */
   MYLIST_UPDATE_ICON: 'nndd:mylist:updateIcon',
   MYLIST_MOVE: 'nndd:mylist:move',

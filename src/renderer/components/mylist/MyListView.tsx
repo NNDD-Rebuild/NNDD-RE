@@ -33,6 +33,7 @@ import { MyListAddForm, type AddKind } from './MyListAddForm';
 import { AccountMylistPanel } from './AccountMylistPanel';
 import { ListSidebarRow } from './ListSidebarRow';
 import { MyListHeader } from './MyListHeader';
+import { MylistEditDialog } from './MylistEditDialog';
 import { MylistDeleteDialog } from './MylistDeleteDialog';
 import { PlaylistDeleteDialog } from './PlaylistDeleteDialog';
 import { MyListFilterBar } from './MyListFilterBar';
@@ -123,6 +124,7 @@ export function MyListView(): JSX.Element {
   const [newPlaylistSync, setNewPlaylistSync] = useState(false);
   // マイリスト・フォルダ行の右クリックメニューと、登録内容の編集ダイアログ
   const [mylistCtx, setMylistCtx] = useState<{ x: number; y: number; ml: MyList } | null>(null);
+  const [editTarget, setEditTarget] = useState<MyList | null>(null);
   // プレイリスト行の右クリックメニュー
   const [playlistCtx, setPlaylistCtx] = useState<{ x: number; y: number; pl: Playlist } | null>(null);
 
@@ -734,6 +736,30 @@ export function MyListView(): JSX.Element {
     setEditingUrl(null);
     reloadMylists();
     patchSelectedMylist(ml, { myListName: trimmed });
+  };
+
+  /** 登録内容の編集ダイアログの保存。失敗したら例外 (理由はダイアログに出す) */
+  const handleSaveEdit = async (ml: MyList, next: { name: string; url: string }): Promise<void> => {
+    if (next.url === ml.myListUrl) {
+      if (next.name !== ml.myListName) {
+        await window.nndd.invoke(IpcChannel.MYLIST_UPDATE_NAME, { url: ml.myListUrl, name: next.name });
+        patchSelectedMylist(ml, { myListName: next.name });
+      }
+    } else {
+      const source = await window.nndd.invoke<Pick<MyList, 'type'> & { url: string }>(IpcChannel.MYLIST_UPDATE_SOURCE, {
+        url: ml.myListUrl,
+        newUrl: next.url,
+        name: next.name
+      });
+      const { [ml.myListUrl]: sort, ...rest } = mylistSortMap;
+      if (sort) void setMylistSortMap({ ...rest, [source.url]: sort });
+      const cur = selectedRef.current;
+      if (cur?.kind === 'mylist' && cur.mylist.myListUrl === ml.myListUrl) {
+        void fetchItems({ ...ml, myListUrl: source.url, myListName: next.name, type: source.type });
+      }
+    }
+    setEditTarget(null);
+    reloadMylists();
   };
 
   const handleIconChange = async (ml: MyList, icon: string | null): Promise<void> => {
@@ -1457,6 +1483,14 @@ export function MyListView(): JSX.Element {
           onDeleteServer={() => void handleRemovePlaylistWithServer(deletePlaylistTarget)}
         />
       )}
+      {editTarget && (
+        <MylistEditDialog
+          mylist={editTarget}
+          isOwn={isOwnMylist(editTarget)}
+          onCancel={() => setEditTarget(null)}
+          onSave={(next) => handleSaveEdit(editTarget, next)}
+        />
+      )}
       {mylistCtx && (
         <ContextMenuPopup x={mylistCtx.x} y={mylistCtx.y} onClose={() => setMylistCtx(null)}>
           <MenuItem
@@ -1476,6 +1510,16 @@ export function MyListView(): JSX.Element {
           >
             ✏ 名前を変更
           </MenuItem>
+          {!mylistCtx.ml.isDir && (
+            <MenuItem
+              onClick={() => {
+                setEditTarget(mylistCtx.ml);
+                setMylistCtx(null);
+              }}
+            >
+              🔧 登録内容を編集…
+            </MenuItem>
+          )}
         </ContextMenuPopup>
       )}
       {playlistCtx && (
