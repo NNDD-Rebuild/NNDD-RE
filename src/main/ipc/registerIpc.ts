@@ -67,6 +67,8 @@ export interface CmdApi {
   activeRecordings: () => string[];
   /** アプリの終了前に、録画をすべて止めて保存が終わるまで待つ */
   stopRecordingsForQuit: () => Promise<void>;
+  /** アプリの終了前に、実行中のダウンロードを止めてDLリストを保存する */
+  suspendDownloadsForQuit: () => Promise<void>;
 }
 
 export function registerIpcHandlers(
@@ -152,7 +154,7 @@ export function registerIpcHandlers(
   registerHonkeImportHandlers(ctx);
   registerTelemetryHandlers();
 
-  // 前回の終了時などに保存できなかった録画を保存し直す (完了通知を出すため、ハンドラー登録後に行う)
+  // 前回の終了時などに保存できなかった録画を保存し直し、DLリストに残っていた項目を始める (完了通知を出すため、ハンドラー登録後に行う)
   dlManager.recoverRecordings();
 
   // セッションの定期チェック (起動直後に1回 + 30分ごと)
@@ -176,6 +178,7 @@ export function registerIpcHandlers(
     navigateMylist,
     activeRecordings: () => dlManager.activeRecordings(),
     stopRecordingsForQuit: () => dlManager.stopRecordingsForQuit(),
+    suspendDownloadsForQuit: () => dlManager.suspendForQuit(),
     addNgComment: (item) => {
       const added = addNgComment(item);
       const label = NG_TYPE_LABEL[item.type];

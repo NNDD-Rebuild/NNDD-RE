@@ -524,6 +524,8 @@ app.on('before-quit', (event) => {
         log.error(`quit cleanup failed (${name}):`, e);
       }
     };
+    // 終了処理の間に失敗や完了として記録されないよう、最初に止めて保存する
+    await step('downloads', () => cmdApi?.suspendDownloadsForQuit());
     await step('telemetry', saveTelemetryQueue);
     await step('stream server', stopStreamServer);
     await step('players', () => PlayerManager.get().closeAll());

@@ -24,6 +24,7 @@ import { VideoDownloader } from '../nicovideo/video/VideoDownloader';
 import type { VideoDownloadPhase } from '../nicovideo/video/VideoDownloader';
 import { LiveDownloader, type LiveDownloadOptions, type LiveDownloadPhase } from '../nicovideo/live/LiveDownloader';
 import { cleanupStaleTempDirs, findUnsavedRecordings, isRecoverable, RECORDING_MANIFEST_FILE, recordingTempRoot } from '../nicovideo/live/RecordingStore';
+import { DownloadQueueStore } from './DownloadQueueStore';
 import { LivePlayerManager } from '../player/LivePlayerManager';
 import {
   LocalFileHandler,
@@ -143,6 +144,12 @@ const SAVING_STATUSES = new Set<DownloadStatusTypeValue>([
   DownloadStatusType.THUMB
 ]);
 
+/** 項目が変わってから、DLリストを保存するまでの時間 (ms)。続けて変わる分をまとめる */
+const QUEUE_SAVE_DELAY_MS = 1000;
+
+/** 終了時に、実行中の項目が止まるのを待つ時間の上限 (ms) */
+const QUIT_SETTLE_MS = 5000;
+
 /** 秒 → H:MM:SS */
 function formatElapsed(sec: number): string {
   const s = Math.floor(sec);
@@ -175,7 +182,7 @@ const LIVE_PHASE_STATUS: Partial<Record<LiveDownloadPhase, DownloadStatusTypeVal
  *  - キュー (ArrayCollection) + 同時並行数制限
  *  - ステータスイベント発火
  *  - リトライ
- *  - 永続化 (Phase 1 完了後の拡張)
+ *  - 未完了の項目の保存と、起動時の復元 (DownloadQueueStore)
  *
  * メインプロセスで動作し、IPC で renderer に進捗を流す。
  */
@@ -206,8 +213,82 @@ export class DownloadManager extends EventEmitter {
   /** 消している途中の一時フォルダ (アイテムID → 完了)。同じアイテムをすぐ始め直すときに待つ */
   private tempCleanups = new Map<string, Promise<void>>();
 
+  /** 未完了の項目の保存先 */
+  private readonly store = new DownloadQueueStore();
+  private saveTimer: NodeJS.Timeout | null = null;
+  /** 終了のために止めた項目。次回の起動時に続きから始める */
+  private quitIds = new Set<string>();
+  /** 終了処理で最後の保存を済ませた。以降の変化 (データベースを閉じたあとの失敗など) は保存しない */
+  private queueSaveClosed = false;
+
   constructor(private readonly library: LibraryManager) {
     super();
+    // スケジュールなどが先に登録すると重複を見つけられないので、作った時点で戻しておく。
+    // 失敗の通知が起動のたびに出ないよう、変更は知らせない
+    this.restoreQueue();
+    this.on('change', () => this.scheduleSaveQueue());
+    this.on('changeAll', () => this.scheduleSaveQueue());
+  }
+
+  /** 前回の終了時に残っていた項目を戻す。始めるのは recoverRecordings() */
+  private restoreQueue(): void {
+    const saved = this.store.load();
+    this.globalPaused = saved.globalPaused;
+    for (const { commentsDone, ...it } of saved.items) {
+      if (commentsDone) this.commentsDone.add(it.id);
+      this.queue.push({ ...it, progress: 0, message: '', retryCount: 0, startTime: null, endTime: null });
+    }
+    if (saved.items.length > 0) log.info(`restored ${saved.items.length} queue items`);
+  }
+
+  private scheduleSaveQueue(): void {
+    if (this.queueSaveClosed) return;
+    this.saveTimer ??= setTimeout(() => this.saveQueue(), QUEUE_SAVE_DELAY_MS);
+  }
+
+  /**
+   * 未完了の項目を保存する。実行中のものは、次回は待機中から始める。
+   * 録画は放送が終わると録れないので戻さない (録れた分は recoverRecordings で保存し直す)
+   */
+  private saveQueue(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    if (this.queueSaveClosed) return;
+    const statusToSave = (q: DownloadQueueItem): DownloadStatusTypeValue | null => {
+      if (q.isRecording || q.status === DownloadStatusType.SUCCESS || q.status === DownloadStatusType.CANCELED) return null;
+      if (q.status === DownloadStatusType.FAIL) return q.status;
+      if (this.quitIds.has(q.id)) return DownloadStatusType.WAIT;
+      if (this.isEnding(q)) return null;
+      return q.status === DownloadStatusType.PAUSED || this.pausingIds.has(q.id)
+        ? DownloadStatusType.PAUSED
+        : DownloadStatusType.WAIT;
+    };
+    this.store.save({
+      globalPaused: this.globalPaused,
+      items: this.queue.flatMap((q) => {
+        const status = statusToSave(q);
+        if (!status) return [];
+        return [
+          {
+            id: q.id,
+            videoId: q.videoId,
+            videoName: q.videoName,
+            status,
+            saveDir: q.saveDir,
+            isCommentOnly: q.isCommentOnly,
+            isCommentDiff: q.isCommentDiff,
+            isVideoOnly: q.isVideoOnly,
+            skipComments: q.skipComments,
+            isAudioOnly: q.isAudioOnly,
+            isLive: q.isLive,
+            activateTimeshift: q.activateTimeshift,
+            liveThumbnailUrl: q.liveThumbnailUrl,
+            errorMessage: status === DownloadStatusType.FAIL ? q.errorMessage : null,
+            commentsDone: this.commentsDone.has(q.id)
+          }
+        ];
+      })
+    });
   }
 
   list(): DownloadQueueItem[] {
@@ -325,7 +406,7 @@ export class DownloadManager extends EventEmitter {
     if (idx < 0) return false;
     const item = this.queue[idx];
     if (this.running.has(id)) return false; // 実行中は削除不可
-    if (item.hasUnsavedRecording) void this.removeLiveTemp(item.id);
+    if (item.hasUnsavedRecording || (item.isLive && !item.isRecording)) void this.removeLiveTemp(item.id);
     this.forget(item);
     this.queue.splice(idx, 1);
     this.emit('change', { ...item, status: DownloadStatusType.CANCELED });
@@ -452,9 +533,31 @@ export class DownloadManager extends EventEmitter {
     await Promise.all(this.recordJobs.values());
   }
 
-  /** 前回の終了時などに保存できなかった録画を、キューに入れて保存し直す (起動時に1回呼ぶ) */
+  /**
+   * アプリの終了前に、実行中のダウンロードを止めてDLリストを保存する。次回の起動時に続きから始める。
+   * 録画は対象外 (stopRecordingsForQuit)
+   */
+  async suspendForQuit(): Promise<void> {
+    this.shuttingDown = true;
+    this.saveQueue();
+    const jobs = [...this.running].filter(([id]) => !this.queue.find((q) => q.id === id)?.isRecording);
+    for (const [id, ac] of jobs) {
+      if (this.pausingIds.has(id)) continue; // 利用者が一時停止したもの
+      if (ac.signal.aborted && !this.resumingIds.has(id)) continue; // キャンセルしたもの
+      this.quitIds.add(id);
+      this.abortForPause(id, ac);
+    }
+    const limit = Date.now() + QUIT_SETTLE_MS;
+    while (jobs.some(([id]) => this.running.has(id)) && Date.now() < limit) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    this.saveQueue();
+    this.queueSaveClosed = true;
+  }
+
+  /** 前回の終了時などに保存できなかった録画を、キューに入れて保存し直す。戻した項目もここで始める (起動時に1回呼ぶ) */
   recoverRecordings(): void {
-    cleanupStaleTempDirs([videoTempRoot(), recordingTempRoot()]);
+    cleanupStaleTempDirs([videoTempRoot(), recordingTempRoot()], new Set(this.queue.map((q) => q.id)));
     for (const { id, manifest } of findUnsavedRecordings()) {
       if (this.queue.some((q) => q.id === id)) continue;
       log.info(`unsaved recording found: ${manifest.programId}`);

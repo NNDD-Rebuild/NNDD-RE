@@ -138,9 +138,10 @@ export function isRecoverable(dir: string): boolean {
 
 /**
  * 強制終了などで残った一時フォルダを消す (起動時に呼ぶ)。
- * 一時フォルダは別の環境 (開発版など) と共用なので、1 日以上更新が無いものに限る。録画の情報があるものは残す
+ * 一時フォルダは別の環境 (開発版など) と共用なので、1 日以上更新が無いものに限る。録画の情報があるものと、
+ * keepIds (これから続きを取得する項目) のものは残す
  */
-export function cleanupStaleTempDirs(roots: string[]): void {
+export function cleanupStaleTempDirs(roots: string[], keepIds: ReadonlySet<string>): void {
   const limit = Date.now() - 24 * 60 * 60_000;
   const mtime = (p: string): number => fs.statSync(p).mtimeMs;
   for (const root of roots) {
@@ -151,6 +152,7 @@ export function cleanupStaleTempDirs(roots: string[]): void {
       continue;
     }
     for (const name of names) {
+      if (keepIds.has(name)) continue;
       const dir = path.join(root, name);
       try {
         const children = fs.readdirSync(dir);

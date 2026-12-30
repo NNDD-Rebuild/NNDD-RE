@@ -43,6 +43,7 @@ npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生�
 | 画像キャッシュ (サムネ・アイコン) | `userData/nndd-cache/image/` (画面にはローカル URL を渡すが、DB・バックアップには `imageOrigin.ts` の `toStorableImageUrl` で元の URL に戻して保存する) |
 | 映像ストリームキャッシュ | `userData/nndd-cache/movie/` (設定 `cacheRoot` 時は `<cacheRoot>/cache/movie/`) |
 | 設定 | `userData/nndd-config.json` (electron-store、`name: 'nndd-config'`)。起動時に、保存済みの設定に無い項目の既定値を補う (`fillConfigDefaults`)。JSON として読めなければ `nndd-config.<時刻>.broken.json` に退避し、既定値で起動して知らせる |
+| DLリスト | `userData/download-queue.json` (未完了の項目。`DownloadQueueStore`) |
 | Cookie | `userData/accounts/<ユーザーID>.json` (tough-cookie、アカウント別。旧単一アカウント時代は `userData/cookies.json`) |
 | ログ | `userData/log/nndd.log` (超過分は `nndd.log.1` 〜 `.N` へローテート。N は設定の保持世代数、既定3) |
 
@@ -169,6 +170,8 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
   - 「全て一時停止」は今ある項目を `PAUSED` にする。`PAUSED` が残っている間は、新しい項目も `PAUSED` で追加する。録画は対象外で、常に始まる
   - 一時停止・セグメントの取得失敗・保存先への置き換えの失敗 (`replace`) では一時フォルダを残し、再開・リトライで続きから取得する (`VideoDownloader.discardOtherStream` が、残っているセグメントと同じストリームかを確かめる)。結合の失敗やキャンセルでは消す。保存し終えたコメントも取り直さない
   - 自動リトライは `RETRY_DELAYS_SEC` の間隔を空け、削除・非公開 (`VIDEO_DELETED` / `VIDEO_RESTRICTED`) では行わない
+  - 未完了の項目は `DownloadQueueStore` が `userData/download-queue.json` に保存し (変更から1秒後と終了時。進捗だけの変化では書かない)、起動時にコンストラクターで戻す。ID を引き継ぐので、一時フォルダの続きから取得できる。実行中だった項目は `WAIT`、`PAUSED` と `FAIL` はそのまま戻し、`SUCCESS`・`CANCELED`・録画は戻さない。戻すときは `change` を出さない (失敗の通知が起動のたびに出るため)。始めるのは `recoverRecordings()`
+  - アプリの終了時は `suspendForQuit()` が、実行中の項目を一時停止と同じ方法で止めてから保存する
   - `on('change', item)` / `on('changeAll', list)` を購読して `DOWNLOAD_PROGRESS_EVENT` で renderer へ通知
 - **`MyListAutoDownloader`** / **`SeriesAutoDownloader`** / **`FollowUserAutoDownloader`**: マイリスト・シリーズ・フォローユーザーの新着を取得 + enqueue
 - **`ScheduleManager`**: 曜日・時刻指定のスケジュール実行 (上記3つの自動DLを呼ぶ)。失敗したら実行済みにせず、間隔を空けて最大 5 回やり直す。保存できる内容かは `src/shared/utils/schedule.ts` の `validateSchedule` で、画面と IPC の両方で確かめる
