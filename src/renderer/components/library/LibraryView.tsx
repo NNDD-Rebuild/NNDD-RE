@@ -6,6 +6,7 @@ import { ContextMenuPopup, MenuItem } from '../common/VideoCard';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { compareText } from '../../util/compareText';
 import { enqueueDownload } from '../../util/enqueueDownload';
+import { useConfig } from '@renderer/hooks/useConfig';
 import { useLibraryVideos } from '@renderer/hooks/library/useLibraryVideos';
 import { useLibraryFolderTree } from '@renderer/hooks/library/useLibraryFolderTree';
 import { useLanLibrary } from '@renderer/hooks/library/useLanLibrary';
@@ -38,7 +39,28 @@ function isSameOrSubFolder(path: string, folder: string): boolean {
 /** 「ライブラリが空」の更新確認を、アプリ起動中に一度だけ出すための印 (本家の askAndRenewAtBootTime 相当) */
 let emptyLibraryPrompted = false;
 
-export function LibraryView(): JSX.Element {
+/** 設定で無効にしているときは、一覧の読み込みも行わない (元: 本家の「ライブラリを有効にする」) */
+export function LibraryView(): JSX.Element | null {
+  const [enabled, , loading] = useConfig('ui.libraryEnabled');
+  const setPendingSettingsTab = useAppStore((s) => s.setPendingSettingsTab);
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
+  if (loading) return null;
+  if (enabled) return <LibraryPane />;
+  return (
+    <div className="p-4 text-sm space-y-2">
+      <p>ライブラリの表示は、設定で無効になっています。</p>
+      <p className="text-xs text-nndd-subtext">DL済みかどうかの判定と、再生回数の記録は続けています。</p>
+      <button
+        onClick={() => { setPendingSettingsTab('library'); setActiveTab('settings'); }}
+        className="text-xs px-3 py-1 bg-nndd-border rounded hover:opacity-80"
+      >
+        設定を開く
+      </button>
+    </div>
+  );
+}
+
+function LibraryPane(): JSX.Element {
   const [scanning, setScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState<LibraryScanProgress | null>(null);
   const [selected, setSelected] = useState<number | null>(null);

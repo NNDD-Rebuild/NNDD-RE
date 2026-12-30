@@ -543,6 +543,7 @@ const off = window.nndd.on(
    - 検索・フィルター
    - 一覧は、表 (`LibraryTableView`)・グリッド (`LibraryGridView`) とも見えている行だけを描画する。表は前後の空行で高さを確保し、列幅は `table-fixed` で固定する (描画中の行で列幅が変わると、行の高さも変わり続けるため)。列を足すときは幅も指定する
    - 表示から外れた動画は、選択 (`selectedVideoIds`) からも外す
+   - `ui.libraryEnabled` が false なら `LibraryPane` を描画せず、一覧も読み込まない。DL済みの判定・再生回数の記録・LAN共有は止めない
    - DL完了による再読み込みは 1.5 秒ごとにまとめる (`useLibraryVideos`)
    - 「LANライブラリ」（`LAN_STATUS`/`LAN_LIBRARY_LIST`/`LAN_VIDEO_STREAM` を利用、リモートNNDD/NNDD-RE参照）はサイドバー選択で `LanLibraryPane.tsx` を表示
 

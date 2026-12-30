@@ -142,6 +142,7 @@ export function LibrarySettings(): JSX.Element {
   const [librarySortCol, setLibrarySortCol] = useConfig('ui.librarySortCol');
   const [librarySortDir, setLibrarySortDir] = useConfig('ui.librarySortDir');
   const [libraryDisplayMode, setLibraryDisplayModeConfig] = useConfig('ui.libraryViewMode');
+  const [libraryEnabled, setLibraryEnabled] = useConfig('ui.libraryEnabled');
   const setLibraryViewModeStore = useAppStore((s) => s.setLibraryViewMode);
   const setLibraryDisplayMode = (mode: LibraryDisplayMode): void => {
     setLibraryDisplayModeConfig(mode);
@@ -151,6 +152,15 @@ export function LibrarySettings(): JSX.Element {
   return (
     <SettingsPage>
       <PageTitle title="ライブラリ" />
+
+      <Section title="ライブラリタブ">
+        <CheckRow
+          checked={libraryEnabled}
+          onChange={setLibraryEnabled}
+          label="ライブラリを有効にする"
+          hint="オフにすると、ライブラリタブで動画の一覧を読み込みません。DL済みの判定と再生回数の記録は続けます"
+        />
+      </Section>
 
       <Section title="ライブラリ表示形式">
         <RadioGroup

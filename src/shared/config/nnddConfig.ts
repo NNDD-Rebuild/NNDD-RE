@@ -350,6 +350,8 @@ export interface NnddConfig {
      *   - 'download': DLリストに追加する
      */
     doubleClickAction: 'play' | 'download';
+    /** ライブラリタブで動画の一覧を表示するか。false でも、DL済みの判定や再生回数の記録は続ける (元: 本家の「ライブラリを有効にする」) */
+    libraryEnabled: boolean;
     /** ライブラリ一覧の初期ソート列 (renderer の SortCol と同じ値) */
     librarySortCol: 'videoName' | 'time' | 'playCount' | 'pubDate' | 'creationDate';
     /** ライブラリ一覧の初期ソート方向 */
@@ -647,6 +649,7 @@ export const DEFAULT_CONFIG: NnddConfig = {
     contentViewMode: 'grid',
     thumbScale: 1,
     doubleClickAction: 'play',
+    libraryEnabled: true,
     librarySortCol: 'pubDate',
     librarySortDir: 'asc',
     mylistSort: {}
