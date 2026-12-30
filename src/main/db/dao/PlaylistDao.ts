@@ -193,6 +193,11 @@ export class PlaylistDao {
     this.db.prepare(Q.DELETE_PLAYLIST_ITEM).run(playlistId, videoId);
   }
 
+  /** 動画をすべて外す (プレイリスト自体は残す) */
+  clearItems(playlistId: number): void {
+    this.db.prepare(Q.DELETE_PLAYLIST_ITEMS).run(playlistId);
+  }
+
   /** 並び替え: 渡された順序で sortOrder を全置換 (VideoDao.setTags と同じ全置換パターン) */
   reorder(playlistId: number, videoIds: string[]): void {
     this.db.transaction(() => {

@@ -41,6 +41,8 @@ import { MyListItemCell } from './MyListItemCell';
 import type { DownloadKind } from '@shared/types/download';
 import { describeEnqueueMany, enqueueDownload, enqueueMany } from '../../util/enqueueDownload';
 import { openVideo, showFailure } from '@renderer/util/openPlayer';
+import { moveInList, shuffleList } from '@renderer/util/listOrder';
+import { PlaylistOrderButtons } from './PlaylistOrderButtons';
 
 /**
  * マイリストタブ。
@@ -852,16 +854,9 @@ export function MyListView(): JSX.Element {
     }
   };
 
-  /** 表示中の一覧 (絞り込み後) で、1つ隣の動画の前後へ移す。隠れている動画どうしの順番は変えない */
-  const moveItem = (index: number, dir: -1 | 1): void => {
+  /** 選択中のプレイリストの並び順を変えて保存する。next には (絞り込みで隠れている動画も含めた) 全件を渡すこと */
+  const saveOrder = (next: VideoCardData[]): void => {
     if (selected?.kind !== 'playlist') return;
-    const moving = filteredItems[index];
-    const neighbor = filteredItems[index + dir];
-    if (!moving || !neighbor) return;
-    const next = items.filter((it) => it.videoId !== moving.videoId);
-    const neighborIndex = next.findIndex((it) => it.videoId === neighbor.videoId);
-    if (neighborIndex < 0) return;
-    next.splice(dir === 1 ? neighborIndex + 1 : neighborIndex, 0, moving);
     setItems(next);
     const playlistId = selected.playlist.id;
     window.nndd
@@ -877,6 +872,44 @@ export function MyListView(): JSX.Element {
           loadPlaylistItems(playlistId, itemsSeqRef.current).catch(() => undefined);
         }
       });
+  };
+
+  /** 表示中の一覧 (絞り込み後) の from 番目を、to 番目の位置へ移す。隠れている動画どうしの順番は変えない */
+  const moveItemTo = (from: number, to: number): void => {
+    const moving = filteredItems[from];
+    const target = filteredItems[to];
+    if (!moving || !target || from === to) return;
+    const fromIndex = items.findIndex((it) => it.videoId === moving.videoId);
+    const toIndex = items.findIndex((it) => it.videoId === target.videoId);
+    if (fromIndex < 0 || toIndex < 0) return;
+    saveOrder(moveInList(items, fromIndex, toIndex));
+  };
+  const moveItem = (index: number, dir: -1 | 1): void => moveItemTo(index, index + dir);
+
+  /** ドラッグ中の動画の位置 (表示中の一覧での番号) */
+  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+
+  const handleShufflePlaylist = (): void => {
+    if (!window.confirm('プレイリストの並び順をばらばらにして保存します。元の並び順には戻せません。よろしいですか?')) return;
+    saveOrder(shuffleList(items));
+  };
+
+  const handleClearPlaylist = async (): Promise<void> => {
+    if (selected?.kind !== 'playlist') return;
+    const pl = selected.playlist;
+    const message =
+      `「${pl.name}」から ${items.length} 件の動画をすべて外します。元に戻せません。よろしいですか?` +
+      (pl.serverMylistId ? '\n\nニコニコと同期しているため、ニコニコのマイリストからも外れます。' : '');
+    if (!window.confirm(message)) return;
+    try {
+      await window.nndd.invoke(IpcChannel.PLAYLIST_CLEAR, pl.id);
+    } catch (e) {
+      showFailure('動画を外せませんでした', e);
+    }
+    const cur = selectedRef.current;
+    if (cur?.kind !== 'playlist' || cur.playlist.id !== pl.id) return;
+    setSelectedIds(new Set());
+    await loadPlaylistItems(pl.id, itemsSeqRef.current).catch(() => undefined);
   };
 
   const handleExportM3u = async (pl: Playlist): Promise<void> => {
@@ -1202,7 +1235,17 @@ export function MyListView(): JSX.Element {
                 totalItems={totalItems}
                 sort={sortable ? currentSort : undefined}
                 onSortChange={sortable ? handleSortChange : undefined}
-              />
+              >
+                {isPlaylistSelected && (
+                  <PlaylistOrderButtons
+                    canReorder={!loading && !searchText.trim() && items.length > 1}
+                    canClear={!loading}
+                    onShuffle={handleShufflePlaylist}
+                    onReverse={() => saveOrder([...items].reverse())}
+                    onClear={() => void handleClearPlaylist()}
+                  />
+                )}
+              </MyListFilterBar>
             )}
 
             {/* ページネーションバー (固定、マイリストのみ)。並べ替え中は全件を1つの一覧に出すが、全件が揃うまではページ単位で見られるようにする */}
@@ -1247,6 +1290,15 @@ export function MyListView(): JSX.Element {
                       isWatched={watchedIds.has(it.videoId)}
                       onItemClick={handleItemClick}
                       onMove={moveItem}
+                      drag={isPlaylistSelected ? {
+                        draggingIndex,
+                        onStart: setDraggingIndex,
+                        onDrop: (to) => {
+                          if (draggingIndex !== null) moveItemTo(draggingIndex, to);
+                          setDraggingIndex(null);
+                        },
+                        onEnd: () => setDraggingIndex(null)
+                      } : undefined}
                       onPlay={handlePlay}
                       onDownload={handleDownload}
                       onNiconico={handleNiconico}

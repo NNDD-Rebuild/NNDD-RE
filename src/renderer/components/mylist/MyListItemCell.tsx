@@ -1,10 +1,11 @@
+import { useState } from 'react';
 import type { DownloadKind } from '@shared/types/download';
 import { VideoCard, type VideoCardData } from '../common/VideoCard';
 
 /**
  * 右ペイン一覧の 1 アイテム (グリッド / リスト両対応)。
  * クリックで選択 (Shift/Ctrl は親の onItemClick が処理)。
- * プレイリスト表示中のみ ▲▼ 並び替えボタンを出す。
+ * プレイリスト表示中のみ、▲▼ ボタンとドラッグで並び替えられる。
  */
 export function MyListItemCell({
   item: it,
@@ -17,6 +18,7 @@ export function MyListItemCell({
   isWatched,
   onItemClick,
   onMove,
+  drag,
   onPlay,
   onDownload,
   onNiconico,
@@ -34,6 +36,13 @@ export function MyListItemCell({
   isWatched: boolean;
   onItemClick: (videoId: string, e: React.MouseEvent) => void;
   onMove: (index: number, dir: -1 | 1) => void;
+  /** 指定時のみドラッグで並び替えられる。draggingIndex はドラッグ中の動画の位置 */
+  drag?: {
+    draggingIndex: number | null;
+    onStart: (index: number) => void;
+    onDrop: (index: number) => void;
+    onEnd: () => void;
+  };
   onPlay: (videoId: string) => void;
   onDownload: (videoId: string, kind?: DownloadKind) => void;
   onNiconico: (videoId: string) => void;
@@ -45,12 +54,42 @@ export function MyListItemCell({
     if ((e.target as Element).closest('button')) return;
     onItemClick(it.videoId, e);
   };
+  const [isDragOver, setIsDragOver] = useState(false);
+  const isDropTarget = isDragOver && !!drag && drag.draggingIndex !== null && drag.draggingIndex !== idx;
+  const dragProps: React.HTMLAttributes<HTMLDivElement> | undefined = drag && {
+    draggable: true,
+    onDragStart: (e) => {
+      e.dataTransfer.effectAllowed = 'move';
+      drag.onStart(idx);
+    },
+    onDragOver: (e) => {
+      if (drag.draggingIndex === null) return;
+      e.preventDefault();
+      setIsDragOver(true);
+    },
+    onDragLeave: (e) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsDragOver(false);
+    },
+    onDrop: (e) => {
+      setIsDragOver(false);
+      if (drag.draggingIndex === null) return;
+      e.preventDefault();
+      drag.onDrop(idx);
+    },
+    onDragEnd: drag.onEnd
+  };
+  const stateClass = [
+    isDropTarget ? 'outline outline-2 outline-dashed outline-nndd-accent' : '',
+    drag?.draggingIndex === idx ? 'opacity-40' : ''
+  ].join(' ');
   if (displayMode === 'grid') {
     return (
       <div
+        {...dragProps}
         onClick={handleClick}
         className={[
           'relative rounded cursor-pointer',
+          stateClass,
           isSelected ? 'ring-2 ring-nndd-accent' : ''
         ].join(' ')}
       >
@@ -85,8 +124,10 @@ export function MyListItemCell({
   }
   return (
     <div
+      {...dragProps}
       className={[
         'flex items-center gap-1 rounded',
+        stateClass,
         isSelected ? 'ring-2 ring-nndd-accent' : ''
       ].join(' ')}
     >

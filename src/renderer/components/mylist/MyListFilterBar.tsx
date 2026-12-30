@@ -18,7 +18,8 @@ export function MyListFilterBar({
   onRetryLoadAll,
   totalItems,
   sort,
-  onSortChange
+  onSortChange,
+  children
 }: {
   loading: boolean;
   filteredItems: VideoCardData[];
@@ -35,6 +36,8 @@ export function MyListFilterBar({
   /** 指定時のみ並び順の選択を出す (マイリスト用。プレイリストは手動の並びなので出さない) */
   sort?: MylistSort;
   onSortChange?: (sort: MylistSort) => void;
+  /** 絞り込み欄の右に足すボタン (プレイリストの並べ替えなど) */
+  children?: React.ReactNode;
 }): JSX.Element {
   return (
     <div className="shrink-0 flex items-center gap-2 px-3 py-1.5 border-b border-nndd-border bg-nndd-panel text-xs">
@@ -82,6 +85,7 @@ export function MyListFilterBar({
           </button>
         </>
       )}
+      {children}
       {loadingAll && (
         <span className="text-nndd-subtext animate-pulse">
           全件読込中… ({loadedCount.toLocaleString()}/{totalItems.toLocaleString()}件)

@@ -183,6 +183,8 @@ export const IpcChannel = {
   PLAYLIST_ADD_VIDEO: 'nndd:playlist:addVideo',
   PLAYLIST_REMOVE_VIDEO: 'nndd:playlist:removeVideo',
   PLAYLIST_REORDER: 'nndd:playlist:reorder',
+  /** プレイリストの動画をすべて外す (id)。同期中ならニコニコ側のマイリストからも外す */
+  PLAYLIST_CLEAR: 'nndd:playlist:clear',
   /** 保存先を選ばせて m3u に書き出す (id) → 保存したパス。キャンセルなら null */
   PLAYLIST_EXPORT_M3U: 'nndd:playlist:exportM3u',
   /** m3u を選ばせて、新しいプレイリストとして取り込む → PlaylistM3uImportResult。キャンセルなら null */

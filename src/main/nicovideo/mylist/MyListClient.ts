@@ -10,6 +10,9 @@ import type { NicoNvapiMylistResponse } from '../apiTypes';
 
 const log = createLogger('MyListClient');
 
+/** マイリストから 1 回の要求で削除する件数の上限 */
+const DELETE_CHUNK_SIZE = 100;
+
 /**
  * マイリスト API クライアント (V2)。
  *
@@ -219,8 +222,13 @@ export class MyListClient {
    * DELETE /v1/users/me/mylists/{id}/items?itemIds=a,b
    */
   static async removeItems(mylistId: string, itemIds: number[]): Promise<void> {
-    if (itemIds.length === 0) return;
-    await NicoContext.get().http.send('DELETE', NicoEndpoint.myMylistDeleteItems(mylistId, itemIds));
+    // ID は URL に並べるので、長くなりすぎないように分けて送る
+    for (let i = 0; i < itemIds.length; i += DELETE_CHUNK_SIZE) {
+      await NicoContext.get().http.send(
+        'DELETE',
+        NicoEndpoint.myMylistDeleteItems(mylistId, itemIds.slice(i, i + DELETE_CHUNK_SIZE))
+      );
+    }
   }
 
   /**

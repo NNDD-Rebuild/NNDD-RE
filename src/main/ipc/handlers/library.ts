@@ -25,6 +25,7 @@ import { randomUUID } from 'node:crypto';
 import {
   mergePlaylistWithServer,
   pushPlaylistAdd,
+  pushPlaylistClear,
   pushPlaylistRemove,
   type LocalPlaylistStore
 } from '../../nicovideo/mylist/PlaylistServerSync';
@@ -289,13 +290,16 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
   });
 
   /** 同期中のプレイリストなら、ローカルの変更を (同期と並走しないように) ニコニコ側へ反映する */
-  const pushToServer = (playlistId: number, push: typeof pushPlaylistAdd, videoId: string): void => {
+  const pushToServer = (
+    playlistId: number,
+    push: (store: LocalPlaylistStore, mylistId: string) => Promise<void>
+  ): void => {
     if (!library.playlistDao.getServerMylistId(playlistId)) return;
     const account = AccountManager.key;
     void runExclusive(`playlist-sync:${playlistId}`, async () => {
       const mylistId = library.playlistDao.getServerMylistId(playlistId);
       if (!mylistId || !(await NicoContext.get().isLoggedIn()) || AccountManager.key !== account) return;
-      await push(playlistStore(playlistId), mylistId, videoId);
+      await push(playlistStore(playlistId), mylistId);
     }).catch((e) => log.warn('playlist push failed:', e));
   };
 
@@ -308,7 +312,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       assertOwnPlaylist(args.playlistId);
       library.playlistDao.addVideo(args.playlistId, args);
       // 同期中ならニコニコ側にも即時反映 (ローカルを先に確定し、失敗はログのみ)
-      pushToServer(args.playlistId, pushPlaylistAdd, args.videoId);
+      pushToServer(args.playlistId, (store, mylistId) => pushPlaylistAdd(store, mylistId, args.videoId));
       return true;
     }
   );
@@ -318,7 +322,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     (_e, args: { playlistId: number; videoId: string }) => {
       assertOwnPlaylist(args.playlistId);
       library.playlistDao.removeVideo(args.playlistId, args.videoId);
-      pushToServer(args.playlistId, pushPlaylistRemove, args.videoId);
+      pushToServer(args.playlistId, (store, mylistId) => pushPlaylistRemove(store, mylistId, args.videoId));
       return true;
     }
   );
@@ -330,6 +334,15 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       return true;
     }
   );
+
+  ipcMain.handle(IpcChannel.PLAYLIST_CLEAR, (_e, id: number) => {
+    assertOwnPlaylist(id);
+    const videoIds = library.playlistDao.getItems(id).map((it) => it.videoId);
+    if (videoIds.length === 0) return true;
+    library.playlistDao.clearItems(id);
+    pushToServer(id, (store, mylistId) => pushPlaylistClear(store, mylistId, videoIds));
+    return true;
+  });
 
   const M3U_FILTERS = [{ name: 'プレイリスト (m3u)', extensions: ['m3u', 'm3u8'] }];
 

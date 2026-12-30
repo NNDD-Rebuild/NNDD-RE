@@ -159,3 +159,18 @@ export async function pushPlaylistRemove(local: PlaylistBaseStore, mylistId: str
     log.warn('playlist push (remove) failed:', e);
   }
 }
+
+/** 同期中のプレイリストを空にしたとき、外した動画をサーバーからもまとめて削除する。失敗した分は基準に残り、次回の同期で削除される */
+export async function pushPlaylistClear(local: PlaylistBaseStore, mylistId: string, videoIds: string[]): Promise<void> {
+  const cleared = new Set(videoIds);
+  local.setBase([...new Set([...local.getBase(), ...videoIds])]);
+  try {
+    const itemIds = (await MyListClient.fetchOwnMylistAll(mylistId))
+      .filter((s) => cleared.has(s.videoId))
+      .map((s) => s.itemId);
+    if (itemIds.length > 0) await MyListClient.removeItems(mylistId, itemIds);
+    local.setBase(local.getBase().filter((id) => !cleared.has(id)));
+  } catch (e) {
+    log.warn('playlist push (clear) failed:', e);
+  }
+}
