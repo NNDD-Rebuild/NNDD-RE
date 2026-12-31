@@ -1402,6 +1402,7 @@ export class DownloadManager extends EventEmitter {
     status: DownloadStatusTypeValue
   ): void {
     item.status = status;
+    if (status === DownloadStatusType.CANCELED) item.message = ''; // 途中経過の「45.0% (…)」などを残さない
     if (FINISHED_STATUSES.has(status)) this.forget(item);
     this.emit('change', item);
   }
