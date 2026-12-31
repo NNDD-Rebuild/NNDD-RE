@@ -88,7 +88,7 @@ export class VideoDownloader {
 
       opts.onPhaseChange?.('master_playlist');
       const ctx = NicoContext.get();
-      const masterText = await ctx.http.getText(sessionResult.contentUrl);
+      const masterText = await ctx.http.getText(sessionResult.contentUrl, { signal: opts.signal });
       const master = M3U8Parser.parseMaster(masterText, sessionResult.contentUrl);
 
       if (opts.audioOnly) {
@@ -129,13 +129,13 @@ export class VideoDownloader {
     let audioVariantUrl: string;
     if (master.audios.length > 0) {
       const chosenAudio = master.audios[0];
-      audioVariantText = await ctx.http.getText(chosenAudio.url);
+      audioVariantText = await ctx.http.getText(chosenAudio.url, { signal: opts.signal });
       audioVariantUrl = chosenAudio.url;
     } else if (master.streams.length > 0) {
       // DMS が音声トラックを #EXT-X-STREAM-INF (video用と同じタグ) で提供する場合
       log.info('master playlistのSTREAM-INFを音声トラックとして解釈します');
       const chosenStream = master.streams[0];
-      audioVariantText = await ctx.http.getText(chosenStream.url);
+      audioVariantText = await ctx.http.getText(chosenStream.url, { signal: opts.signal });
       audioVariantUrl = chosenStream.url;
     } else {
       // DMS は音声トラック単体指定 (outputs=[[audio.id]]) の場合、
@@ -163,7 +163,7 @@ export class VideoDownloader {
     fs.mkdirSync(audioDir, { recursive: true });
     const audioInitPath = path.join(audioDir, audioVariant.mapFilename!);
     if (!fs.existsSync(audioInitPath)) {
-      const buf = await ctx.http.getBinary(audioVariant.mapUrl);
+      const buf = await ctx.http.getBinary(audioVariant.mapUrl, { signal: opts.signal });
       await this.writeAtomic(audioInitPath, buf);
     }
 
