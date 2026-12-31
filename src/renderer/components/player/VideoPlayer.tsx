@@ -136,11 +136,14 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
   // 映像とコメント canvas を1枚の canvas へ毎フレーム合成し、captureStream した
   // 非表示 <video> を Chromium 標準の PiP に載せる。音声は元の video がそのまま鳴らす。
   const pipCleanupRef = useRef<(() => void) | null>(null);
+  const pipStartingRef = useRef(false);
 
   useImperativeHandle(
     ref,
     () => ({
       togglePip: async () => {
+        // 準備中にもう一度押されても、始めかけの PiP を途中で片付けない
+        if (pipStartingRef.current) return;
         if (pipCleanupRef.current) {
           // 終了は proxy の leavepictureinpicture で後始末される
           if (document.pictureInPictureElement) await document.exitPictureInPicture();
@@ -222,6 +225,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           onPipChangeRef.current?.(false);
         };
         pipCleanupRef.current = cleanup;
+        pipStartingRef.current = true;
 
         try {
           // メイン窓を最小化しても合成・コメント描画が止まらないようにする
@@ -237,6 +241,13 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           console.warn(`Picture-in-Picture failed: ${err.name}: ${err.message}`);
           cleanup();
           throw e;
+        } finally {
+          pipStartingRef.current = false;
+        }
+        // 準備の間にプレイヤーが片付けられた
+        if (stopped) {
+          if (document.pictureInPictureElement) await document.exitPictureInPicture().catch(() => {});
+          return;
         }
 
         // PiP 窓の再生/一時停止ボタンを元の video に繋ぐ
