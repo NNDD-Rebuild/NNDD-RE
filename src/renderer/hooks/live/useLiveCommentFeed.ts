@@ -141,7 +141,16 @@ export function useLiveCommentFeed({
       if (done) setArchiveLoading(false);
       addListItems(comments.map((c) => ({ key: commentKey(c), vposMs: c.vposMs, comment: c })));
       // ページ毎に届くので、まとめてからエンジンへ渡す (setComments は毎回作り直しになる)
-      if (archiveFlushTimer.current !== null) window.clearTimeout(archiveFlushTimer.current);
+      const delay = done
+        ? 0
+        : commentFetchModeRef.current === 'seek' || droppedBeforeRef.current > -Infinity
+          ? 300
+          : ARCHIVE_APPLY_INTERVAL_MS;
+      if (archiveFlushTimer.current !== null) {
+        // 全件取得では、届くたびに待ち時間を数え直さない (数え直すと、取り終わるまで一度も反映されない)
+        if (delay === ARCHIVE_APPLY_INTERVAL_MS) return;
+        window.clearTimeout(archiveFlushTimer.current);
+      }
       archiveFlushTimer.current = window.setTimeout(() => {
         archiveFlushTimer.current = null;
         // 周辺取得では同じ範囲を重ねて取得することがあるので重複を除く
@@ -169,7 +178,7 @@ export function useLiveCommentFeed({
         } else {
           applyLive();
         }
-      }, done ? 0 : commentFetchModeRef.current === 'seek' || droppedBeforeRef.current > -Infinity ? 300 : ARCHIVE_APPLY_INTERVAL_MS);
+      }, delay);
     },
     [
       setArchiveLoading,
