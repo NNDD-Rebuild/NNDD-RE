@@ -1175,10 +1175,10 @@ export default function PlayerApp(): JSX.Element {
     };
   };
 
-  /** 「プレイリスト」タブに出す、連続再生中の一覧 */
+  /** 「プレイリスト」タブに出す、連続再生中の一覧。一覧から再生していないときは undefined (タブを出さない) */
   const isFolderQueue = searchPlaylist.length === 0 && isLocal && folderVideos.length > 0;
   const queueEntries = isFolderQueue ? folderVideos : searchPlaylist;
-  const playQueue: PlayQueueControls | undefined = isWebPlayer ? undefined : {
+  const playQueue: PlayQueueControls | undefined = isWebPlayer || (searchPlaylist.length === 0 && !(isLocal && autoNextFolder)) ? undefined : {
     queue: {
       kind: isFolderQueue ? 'folder' : 'list',
       entries: queueEntries,

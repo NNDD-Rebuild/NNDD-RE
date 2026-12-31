@@ -59,7 +59,7 @@ interface Props {
   onAutoNextRelatedChange?: (v: boolean) => void;
   /** 関連動画一覧読み込み完了 */
   onRelatedLoaded?: (items: MyListItem[]) => void;
-  /** 連続再生中の一覧。指定したときだけ「プレイリスト」タブを出す (ブラウザ版では渡さない) */
+  /** 連続再生中の一覧。指定したときだけ「プレイリスト」タブを出す (一覧から再生していないときと、ブラウザ版では渡さない) */
   playQueue?: PlayQueueControls;
   /** 動画の読み込み元。指定したときだけ「接続情報」タブを出す (ブラウザ版では渡さない) */
   playbackSource?: PlaybackSource;
@@ -170,6 +170,12 @@ export function VideoInfoView({
     if (!showCommentTab && (tab === 'comments' || tab === 'pastComments')) setTab('info');
     if (isLiveVideo && tab === 'pastComments') setTab('comments');
   }, [showCommentTab, isLiveVideo, tab]);
+
+  // 連続再生の一覧が無くなった時、プレイリストタブを 'info' に戻す
+  const hasPlayQueue = playQueue !== undefined;
+  useEffect(() => {
+    if (!hasPlayQueue) setTab((t) => (t === 'playlist' ? 'info' : t));
+  }, [hasPlayQueue]);
 
   // シリーズ無しの動画に切り替わった時、シリーズタブを 'info' に戻す
   useEffect(() => {
