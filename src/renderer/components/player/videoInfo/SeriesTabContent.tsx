@@ -101,7 +101,7 @@ export function SeriesTabContent({
 
   const handleAddToMylist = (): void => {
     window.nndd
-      .invoke(IpcChannel.MYLIST_ADD, {
+      .invoke<{ existing: string | null }>(IpcChannel.MYLIST_ADD, {
         myListUrl: seriesUrl(seriesId),
         myListName: seriesTitle,
         isDir: false,
@@ -109,7 +109,7 @@ export function SeriesTabContent({
         type: 'series',
         myListVideoIds: {}
       })
-      .then(() => showToast('マイリストに追加しました'))
+      .then(({ existing }) => showToast(existing === null ? 'マイリストに追加しました' : 'すでにマイリストに登録されています'))
       .catch((e: unknown) => showToast(`追加できませんでした: ${toUserFriendlyErrorMessage(e)}`));
   };
 

@@ -107,7 +107,11 @@ export function useMylistAddForm({
       myListVideoIds: {},
     };
     try {
-      await window.nndd.invoke(IpcChannel.MYLIST_ADD, ml);
+      const { existing } = await window.nndd.invoke<{ existing: string | null }>(IpcChannel.MYLIST_ADD, ml);
+      if (existing !== null) {
+        setUrlError(`「${existing}」として、すでに登録されています`);
+        return;
+      }
     } catch (e) {
       setUrlError(`マイリストを追加できませんでした: ${toUserFriendlyErrorMessage(e)}`);
       return;

@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain } from 'electron';
 import { IpcChannel, RssType } from '@shared/types';
 import { extractMylistLikeId, parseMylistSource } from '@shared/utils/parseMylistUrl';
 import { mylistUrl, seriesUrl } from '@shared/utils/nicoUrl';
-import type { RssTypeValue } from '@shared/types';
+import type { MyList, RssTypeValue } from '@shared/types';
 import { NicoApi, NicoEndpoint, NicoHeaders } from '@shared/constants';
 import { getConfigStore } from '../../config/ConfigStore';
 import {
@@ -51,9 +51,25 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
     return MyListClient.fetchPublicMylist(mylistId);
   });
 
-  ipcMain.handle(IpcChannel.MYLIST_ADD, (_e, myList: import('@shared/types').MyList) => {
-    library.myListDao.upsert(AccountManager.key, myList);
-    return true;
+  /** 同じマイリストの登録を探す。登録した経路によって URL の書き方が違うことがあるので、種別と ID で比べる */
+  const findSameMylist = (url: string, type: RssTypeValue, exceptUrl?: string): MyList | undefined => {
+    const id = extractMylistLikeId(url, type);
+    return library.myListDao
+      .list(AccountManager.key)
+      .find(
+        (m) =>
+          !m.isDir &&
+          m.type === type &&
+          m.myListUrl !== exceptUrl &&
+          (m.myListUrl === url || (id !== null && extractMylistLikeId(m.myListUrl, m.type) === id))
+      );
+  };
+
+  // 登録済みなら何も変えない (付けた名前・アイコン・フォルダを失わないため)。戻り値は、登録済みだったものの名前
+  ipcMain.handle(IpcChannel.MYLIST_ADD, (_e, myList: MyList): { existing: string | null } => {
+    const existing = myList.isDir ? undefined : findSameMylist(myList.myListUrl, myList.type);
+    if (!existing) library.myListDao.upsert(AccountManager.key, myList);
+    return { existing: existing?.myListName ?? null };
   });
 
   ipcMain.handle(IpcChannel.MYLIST_REMOVE, (_e, url: string) => {
@@ -83,11 +99,7 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
     const name = args.name.trim();
     if (!parsed || !name) throw new Error('マイリストの URL か表示名が正しくありません');
     const next = { url: parsed.normalizedUrl, name, type: parsed.type };
-    // 同じマイリストでも、登録した経路によって URL の書き方が違うことがあるので、種別と ID で比べる
-    const id = extractMylistLikeId(next.url, next.type);
-    const duplicate = library.myListDao
-      .list(AccountManager.key)
-      .find((m) => !m.isDir && m.myListUrl !== args.url && m.type === next.type && extractMylistLikeId(m.myListUrl, m.type) === id);
+    const duplicate = findSameMylist(next.url, next.type, args.url);
     if (duplicate) throw new Error(`変更後の URL は、「${duplicate.myListName}」としてすでに登録されています`);
     library.myListDao.updateSource(AccountManager.key, args.url, next);
     return { url: next.url, type: next.type };
