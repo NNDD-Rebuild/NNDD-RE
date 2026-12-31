@@ -721,7 +721,9 @@ export default function LivePlayerApp(): JSX.Element {
       : undefined,
     volumeUp: () => {
       const v = videoRef.current;
-      if (v) v.volume = Math.min(1, v.volume + 0.05);
+      if (!v) return;
+      v.muted = false;
+      v.volume = Math.min(1, v.volume + 0.05);
     },
     volumeDown: () => {
       const v = videoRef.current;

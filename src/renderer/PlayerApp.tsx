@@ -1162,6 +1162,7 @@ export default function PlayerApp(): JSX.Element {
     },
     volumeUp: () => {
       if (!video) return;
+      video.muted = false;
       video.volume = Math.min(1, video.volume + 0.05);
     },
     volumeDown: () => {
