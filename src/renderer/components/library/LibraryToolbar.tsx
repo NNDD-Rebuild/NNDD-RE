@@ -1,6 +1,5 @@
 import type { LibraryScanProgress } from '@shared/types';
 import { ContinuousPlayButton } from '../common/ContinuousPlayButton';
-import { ThumbScaleSlider } from '../common/ThumbScaleSlider';
 import type { LibraryDisplayMode } from './libraryUtils';
 
 /** 右ペイン (ローカルライブラリ) 上部のツールバー */
@@ -77,7 +76,6 @@ export function LibraryToolbar({
           ⚠ {moveError}
         </span>
       )}
-      <ThumbScaleSlider />
       <button
         onClick={() => onToggleDisplayMode()}
         title={displayMode === 'table' ? 'グリッド表示に切り替え' : 'リスト表示に切り替え'}

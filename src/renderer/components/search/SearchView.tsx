@@ -13,7 +13,7 @@ import { VirtualizedItemList } from '../common/VirtualizedItemList';
 import { ContinuousPlayButton } from '../common/ContinuousPlayButton';
 import { BulkDownloadButton } from '../common/BulkDownloadButton';
 import { SelectableCard } from '../common/SelectableCard';
-import { ThumbScaleSlider } from '../common/ThumbScaleSlider';
+import { ListFooter } from '../common/ListFooter';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { useWatchedIds } from '@renderer/hooks/useWatchedIds';
@@ -461,20 +461,17 @@ export function SearchView(): JSX.Element {
           </label>
 
           {/* 表示切替 */}
-          <div className="justify-self-end flex items-center gap-2">
-            <ThumbScaleSlider />
-            <div className="flex border border-nndd-border rounded overflow-hidden">
-              <button
-                onClick={() => setDisplayMode('grid')}
-                className={`text-xs px-2 py-1 ${displayMode === 'grid' ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}
-                title="グリッド表示"
-              >⊞</button>
-              <button
-                onClick={() => setDisplayMode('list')}
-                className={`text-xs px-2 py-1 ${displayMode === 'list' ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}
-                title="リスト表示"
-              >☰</button>
-            </div>
+          <div className="justify-self-end flex border border-nndd-border rounded overflow-hidden">
+            <button
+              onClick={() => setDisplayMode('grid')}
+              className={`text-xs px-2 py-1 ${displayMode === 'grid' ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}
+              title="グリッド表示"
+            >⊞</button>
+            <button
+              onClick={() => setDisplayMode('list')}
+              className={`text-xs px-2 py-1 ${displayMode === 'list' ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}
+              title="リスト表示"
+            >☰</button>
           </div>
         </div>
 
@@ -595,6 +592,7 @@ export function SearchView(): JSX.Element {
             />
           )}
         </div>
+        <ListFooter />
       </main>
     </div>
   );

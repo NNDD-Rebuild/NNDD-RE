@@ -31,6 +31,7 @@ import {
 } from './libraryUtils';
 import { FolderCreateArea, LibraryFolderList, LibraryTagList, ROOT_DROP, TabBtn } from './LibrarySidebarParts';
 import { LanLibraryPane } from './LanLibraryPane';
+import { ListFooter } from '../common/ListFooter';
 import { LibraryToolbar } from './LibraryToolbar';
 import { LibraryGridView } from './LibraryGridView';
 import { LibraryTableView } from './LibraryTableView';
@@ -729,13 +730,13 @@ function LibraryPane(): JSX.Element {
               )}
             </div>
             {/* 下部の状態表示 (本家と同じ: 項目数と保存先ドライブの空き容量) */}
-            <div className="shrink-0 px-3 py-1 border-t border-nndd-border bg-nndd-panel text-xs text-nndd-subtext">
+            <ListFooter>
               {mode === 'commentOnly' ? commentOnlyVideos.length : videos.length} 項目
               {filtered.length !== (mode === 'commentOnly' ? commentOnlyVideos.length : videos.length)
                 ? ` (表示中 ${filtered.length} 項目)`
                 : ''}
               {freeSpace ? `, ${freeSpace}` : ''}
-            </div>
+            </ListFooter>
           </>
         )}
       </main>

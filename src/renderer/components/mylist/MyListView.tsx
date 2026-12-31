@@ -5,6 +5,7 @@ import { IpcChannel, RssType } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { seriesUrl, watchUrl } from '@shared/utils/nicoUrl';
 import type { VideoCardData } from '../common/VideoCard';
+import { ListFooter } from '../common/ListFooter';
 import { VirtualizedItemList } from '../common/VirtualizedItemList';
 import { ErrorNotice } from '../common/ErrorNotice';
 import { ContextMenuPopup, MenuItem } from '../common/VideoCard';
@@ -1461,6 +1462,7 @@ export function MyListView(): JSX.Element {
                 />
               )}
             </div>
+            <ListFooter />
           </>
         )}
       </main>

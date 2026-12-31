@@ -6,7 +6,7 @@ import { ErrorNotice } from '../common/ErrorNotice';
 import { VirtualizedItemList } from '../common/VirtualizedItemList';
 import { BulkDownloadButton } from '../common/BulkDownloadButton';
 import { SelectableCard } from '../common/SelectableCard';
-import { ThumbScaleSlider } from '../common/ThumbScaleSlider';
+import { ListFooter } from '../common/ListFooter';
 import { useAppStore } from '@renderer/store/useAppStore';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { watchUrl } from '@shared/utils/nicoUrl';
@@ -187,9 +187,7 @@ export function RankingView(): JSX.Element {
           onClearSelection={selection.clear}
           disabled={loading}
         />
-        <span className="ml-auto" />
-        <ThumbScaleSlider />
-        <div className="flex border border-nndd-border rounded overflow-hidden">
+        <div className="flex border border-nndd-border rounded overflow-hidden ml-auto">
           <button
             onClick={() => setDisplayMode('grid')}
             className={`text-xs px-2 py-1 ${displayMode === 'grid' ? 'bg-nndd-accent text-white' : 'hover:bg-nndd-border'}`}
@@ -253,6 +251,7 @@ export function RankingView(): JSX.Element {
           />
         )}
       </div>
+      <ListFooter />
     </div>
   );
 }
