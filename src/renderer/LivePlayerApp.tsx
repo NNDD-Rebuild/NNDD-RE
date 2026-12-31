@@ -544,7 +544,7 @@ export default function LivePlayerApp(): JSX.Element {
   });
 
   // ---- Discord Rich Presence ----
-  useLiveDiscordPresence({ program, state, isTimeshift, currentVposRef });
+  useLiveDiscordPresence({ program, state, isTimeshift, currentVposRef, video: videoEl });
 
   // ---- コメントウィンドウ (フロート) ----
   const { commentDisplay, setCommentDisplay } = useLiveCommentWindow({
