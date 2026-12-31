@@ -108,8 +108,9 @@ export function HttpServerSection(): JSX.Element {
   const exposure = httpStatus.exposure;
   // QR・共有用のURL。Tailscale の URL があればそれ、なければ LAN の URL
   const shareUrl =
-    exposure?.urls[0] ?? `http://${httpStatus.lanIp ?? 'localhost'}:${httpStatus.port}/library`;
-  const qrAvailable = !exposure || exposure.state === 'running';
+    exposure?.urls[0] ?? `http://${httpStatus.lanIp}:${httpStatus.port}/library`;
+  // 「このPCのみ」のときは、ほかの機器からつながる URL が無い
+  const qrAvailable = exposure ? exposure.state === 'running' : httpStatus.lanIp !== undefined;
 
   return (
     <Section title="内蔵HTTPサーバー">
@@ -180,12 +181,14 @@ export function HttpServerSection(): JSX.Element {
                 )}
               </div>
               <div className="mt-2">
-                <button
-                  onClick={() => setShowQr((v) => !v)}
-                  className="text-xs underline text-nndd-subtext"
-                >
-                  {showQr ? 'QRコードを隠す' : 'QRコードを表示'}
-                </button>
+                {qrAvailable && (
+                  <button
+                    onClick={() => setShowQr((v) => !v)}
+                    className="text-xs underline text-nndd-subtext"
+                  >
+                    {showQr ? 'QRコードを隠す' : 'QRコードを表示'}
+                  </button>
+                )}
                 {showQr && qrAvailable && (
                   <>
                     <div className="mt-2 inline-block bg-white p-3">
