@@ -427,7 +427,11 @@
       });
       this.sessions.push(c);
       this.notifyActive();
-      c.start().catch((e) => log('error', 'child start: ' + String((e && e.stack) || e)));
+      c.start().catch((e) => {
+        log('error', 'child start: ' + String((e && e.stack) || e));
+        // 動いていないゲームの層を残すと、映像の上のクリックを受け取り続ける
+        this.exitSession(p.sessionId);
+      });
     }
 
     exitSession(sid) {
