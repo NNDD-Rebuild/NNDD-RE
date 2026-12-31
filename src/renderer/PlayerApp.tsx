@@ -1544,7 +1544,7 @@ export default function PlayerApp(): JSX.Element {
         />
       )}
       {showOpenDialog && createPortal(<OpenVideoDialog onClose={() => setShowOpenDialog(false)} />, overlayRoot())}
-      {pendingJump && (
+      {pendingJump && createPortal(
         <JumpConfirmDialog
           videoId={pendingJump.videoId}
           msg={pendingJump.msg}
@@ -1558,10 +1558,12 @@ export default function PlayerApp(): JSX.Element {
             setPendingJump(null);
             if (resumeAfterJumpRef.current) videoElementRef.current?.play().catch(() => {});
           }}
-        />
+        />,
+        overlayRoot()
       )}
-      {showHistoryBlockedDialog && (
-        <HistoryBlockedDialog onChoice={(allow, remember) => { handleHistoryBlockedChoice(allow, remember).catch(console.error); }} />
+      {showHistoryBlockedDialog && createPortal(
+        <HistoryBlockedDialog onChoice={(allow, remember) => { handleHistoryBlockedChoice(allow, remember).catch(console.error); }} />,
+        overlayRoot()
       )}
     </div>
   );
