@@ -143,7 +143,7 @@ function buildSidebar(){
 function buildFolderList(){
   var folderCount = {};
   videos.forEach(function(v){
-    var f = v.folder || '(不明)';
+    var f = folderOf(v);
     folderCount[f] = (folderCount[f]||0)+1;
   });
   var sorted = Object.keys(folderCount).sort();
@@ -163,6 +163,11 @@ function buildFolderList(){
     li.onclick = function(){ selectFolder(folder); };
     list.appendChild(li);
   });
+}
+
+/** 同じ名前の別のフォルダを混ぜないよう、保存先からのパスで分ける */
+function folderOf(v){
+  return v.folderPath || v.folder || '(不明)';
 }
 
 function buildTagList(){
@@ -234,7 +239,7 @@ function selectTag(tag){
 // ---- render ----
 function getFiltered(){
   return videos.filter(function(v){
-    if(sidebarMode==='folder' && selectedFolder && (v.folder||'(不明)')!==selectedFolder) return false;
+    if(sidebarMode==='folder' && selectedFolder && folderOf(v)!==selectedFolder) return false;
     if(sidebarMode==='tag' && selectedTag && !(v.tags||[]).includes(selectedTag)) return false;
     if(searchText.trim()){
       var q = searchText.toLowerCase();

@@ -712,6 +712,7 @@ export class NnddHttpServer {
       pubDate: v.pubDate,
       uri: v.uri,
       folder: path.basename(path.dirname(v.uri)),
+      folderPath: this.folderPathOf(v.uri),
       description: thumbInfo?.description ?? null,
       viewCount: thumbInfo?.viewCount ?? null,
       commentCount: thumbInfo?.commentCount ?? null,
@@ -719,6 +720,14 @@ export class NnddHttpServer {
       ownerNickname: thumbInfo?.ownerNickname ?? null,
       ownerIconUrl: thumbInfo?.ownerIconUrl ?? null,
     };
+  }
+
+  /** 動画の保存先から見たフォルダ (区切りは /)。同じ名前の別のフォルダを見分けるために使う。保存先の直下と、保存先の外では、フォルダ名だけ */
+  private folderPathOf(uri: string): string {
+    const dir = path.dirname(uri);
+    return isInsideDir(this.library.videoDir, dir)
+      ? path.relative(this.library.videoDir, dir).split(path.sep).join('/')
+      : path.basename(dir);
   }
 
   private extractVideoId(uri: string): string | null {
