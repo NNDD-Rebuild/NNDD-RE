@@ -666,7 +666,8 @@ export class CommentRenderer {
   private filterComments(comments: NNDDREComment[]): NNDDREComment[] {
     const strength = this.config.ngStrength ?? 'medium';
     const compiledNg = this.compiledNgFor(this.config.ngList);
-    const spamUserIds = strength === 'strong' ? detectSpamUsers(comments) : null;
+    // 追加で届いた分だけを絞り込むときも、連投かどうかは手元のコメント全体で判定する
+    const spamUserIds = strength === 'strong' ? detectSpamUsers(this.comments) : null;
     return comments.filter((c) => {
       if (!c.isShow) return false;
       if (isSpamComment(c, spamUserIds)) return false;
