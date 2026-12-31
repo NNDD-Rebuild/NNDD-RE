@@ -324,6 +324,11 @@ export class LibraryScanner {
         if (state === 'missing') missing.push(row);
         else if (state === 'unknown') result.removalSkipped = 'unreadable';
       });
+      if (folder !== undefined && missing.length > 0) {
+        // 別のフォルダへ移しただけのことがある。ここで消すと再生回数などが失われるので、全体を調べて移った先を反映する
+        const all = await this.scan(library, { signal, onProgress });
+        return { ...all, added: result.added + all.added, updated: result.updated + all.updated };
+      }
       library.videoDao.runInTransaction(() => {
         for (const row of missing) {
           library.videoDao.delete(row.id);
