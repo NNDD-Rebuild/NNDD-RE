@@ -59,10 +59,14 @@ export function useWheelControl({
       };
 
       if (action === 'volume') {
-        const base = video.muted ? 0 : video.volume;
+        if (video.muted && dir < 0) {
+          // ミュートを解除したときに戻る音量を変えない
+          showLabel('ミュート中');
+          return;
+        }
+        video.muted = false;
         // 足し引きを繰り返しても端数がたまらないよう、% 単位に丸める
-        video.volume = Math.max(0, Math.min(1, Math.round((base + dir * VOLUME_STEP) * 100) / 100));
-        if (dir > 0) video.muted = false;
+        video.volume = Math.max(0, Math.min(1, Math.round((video.volume + dir * VOLUME_STEP) * 100) / 100));
         showLabel(`音量 ${Math.round(video.volume * 100)}%`);
         return;
       }
