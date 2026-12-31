@@ -191,7 +191,7 @@ function LibraryPane(): JSX.Element {
       }
       if (favoriteOnly && !v.isFavorite) return false;
       if (searchText.trim()) {
-        const q = searchText.toLowerCase();
+        const q = searchText.trim().toLowerCase();
         const hit =
           v.videoName.toLowerCase().includes(q) ||
           v.description.toLowerCase().includes(q) ||
