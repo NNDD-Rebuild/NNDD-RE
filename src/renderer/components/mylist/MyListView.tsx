@@ -307,8 +307,14 @@ export function MyListView(): JSX.Element {
 
   const fetchItems = async (ml: MyList, page = 1): Promise<void> => {
     const seq = ++itemsSeqRef.current;
+    const cur = selectedRef.current;
     setLoading(true);
     setError(null);
+    if (cur?.kind !== 'mylist' || cur.mylist.myListUrl !== ml.myListUrl) {
+      // 読み込みが終わる前の操作 (検索・一括DLなど) が、前のリストの動画を対象にしないようにする
+      setItems([]);
+      setTotalItems(0);
+    }
     setSelected({ kind: 'mylist', mylist: ml });
     if (page === 1) setDescription(undefined);
     setFolderLoad(null);
@@ -1353,7 +1359,7 @@ export function MyListView(): JSX.Element {
               bulkMenuOpen={bulkMenuOpen}
               setBulkMenuOpen={setBulkMenuOpen}
               bulkDling={bulkDling}
-              bulkDisabled={items.length === 0 || folderLoading}
+              bulkDisabled={items.length === 0 || loading || folderLoading}
               bulkLabel={bulkLabel}
               onBulkDownload={handleBulkDownload}
               displayMode={displayMode}
