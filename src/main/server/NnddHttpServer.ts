@@ -793,7 +793,8 @@ export class NnddHttpServer {
   private buildNnddMyListByIdXml(videos: NNDDREVideo[]): string {
     const lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<nnddResponse>', '  <channel>'];
     for (const v of videos) {
-      const vid = this.extractVideoId(v.uri) ?? '';
+      const vid = this.extractVideoId(v.uri);
+      if (!vid) continue;
       const played = !v.yetReading ? 'true' : 'false';
       lines.push('    <item>');
       lines.push(`      <title>${esc(v.videoName)}</title>`);
@@ -811,7 +812,9 @@ export class NnddHttpServer {
     lines.push('<?xml version="1.0" encoding="UTF-8"?>');
     lines.push('<NNDDServer><response status="success"><videos>');
     for (const v of videos) {
-      const vid = this.extractVideoId(v.uri) ?? '';
+      // 動画IDの無い動画は、相手側で開けないので載せない
+      const vid = this.extractVideoId(v.uri);
+      if (!vid) continue;
       lines.push(
         `  <video id="${esc(vid)}" name="${esc(v.videoName)}" time="${v.time}" economy="0">`
       );
