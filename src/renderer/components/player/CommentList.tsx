@@ -274,22 +274,6 @@ export function CommentList({
     });
   }, [filtered, sortKey, sortDir]);
 
-  // 現在位置に最も近い行 index (sorted 内)。並び順によらず、現在位置を過ぎていない中で最も後の時間の行
-  const activeIndex = useMemo(() => {
-    if (currentTimeMs == null || sorted.length === 0) return -1;
-    let best = -1;
-    let earliest = 0;
-    for (let i = 0; i < sorted.length; i++) {
-      const v = sorted[i].vposMs;
-      if (v <= currentTimeMs && (best < 0 || v >= sorted[best].vposMs)) best = i;
-      if (v < sorted[earliest].vposMs) earliest = i;
-    }
-    return best >= 0 ? best : earliest;
-  }, [sorted, currentTimeMs]);
-
-  // activeComment を O(1) で参照
-  const activeComment = activeIndex >= 0 ? sorted[activeIndex] : null;
-
   const compiledNg = useMemo(() => compileNgList(ngList), [ngList]);
   // 流れるコメント (CommentRenderer) と同じ強度で照合する
   const [ngStrength] = useConfig('player.ngStrength');
@@ -324,11 +308,20 @@ export function CommentList({
     [sorted, isNgComment, showNg]
   );
 
-  // visibleRows 内での activeComment の行番号
+  // 現在位置に最も近い行の番号 (見えている行の中から選ぶ)。並び順によらず、現在位置を過ぎていない中で最も後の時間の行
   const visibleActiveIdx = useMemo(() => {
-    if (!activeComment) return -1;
-    return visibleRows.indexOf(activeComment);
-  }, [activeComment, visibleRows]);
+    if (currentTimeMs == null || visibleRows.length === 0) return -1;
+    let best = -1;
+    let earliest = 0;
+    for (let i = 0; i < visibleRows.length; i++) {
+      const v = visibleRows[i].vposMs;
+      if (v <= currentTimeMs && (best < 0 || v >= visibleRows[best].vposMs)) best = i;
+      if (v < visibleRows[earliest].vposMs) earliest = i;
+    }
+    return best >= 0 ? best : earliest;
+  }, [visibleRows, currentTimeMs]);
+
+  const activeRow = visibleActiveIdx >= 0 ? visibleRows[visibleActiveIdx] : null;
 
   // 番号順・日時順では、再生位置の行が一覧のあちこちに飛ぶため追従しない
   const canFollow = sortKey === 'vposMs';
@@ -547,7 +540,7 @@ export function CommentList({
             )}
             {/* 表示行 */}
             {rowsSlice.map((c) => {
-              const isActive = c === activeComment;
+              const isActive = c === activeRow;
               const reason = ngReason(c);
               const replaced = ngUpEnabled ? c.ngUpText : undefined;
               const key = commentKey(c);
