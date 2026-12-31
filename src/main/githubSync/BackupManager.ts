@@ -271,7 +271,8 @@ export class BackupManager {
         name: m.myListName,
         type: m.type,
         isDir: m.isDir,
-        parentUrl: m.parentUrl ?? null
+        parentUrl: m.parentUrl ?? null,
+        icon: m.icon ?? null
       }));
     }
     if (scope.schedule) {
@@ -314,7 +315,9 @@ export class BackupManager {
     if (scope.myList && data.myList) {
       // 残るものは消さずに上書きする (消すと、中の動画の記録がなくなり未再生の件数が出なくなる)
       const urls = new Set(data.myList.map((m) => m.url));
+      const icons = new Map<string, string | null | undefined>();
       for (const m of this.library.myListDao.list(account)) {
+        icons.set(m.myListUrl, m.icon);
         if (!urls.has(m.myListUrl)) this.library.myListDao.remove(account, m.myListUrl);
       }
       for (const m of data.myList) {
@@ -324,6 +327,8 @@ export class BackupManager {
           type: m.type,
           isDir: m.isDir,
           parentUrl: m.parentUrl ?? null,
+          // アイコンの入っていないバックアップ (古いアプリで作成) では、今のアイコンを残す
+          icon: m.icon === undefined ? icons.get(m.url) : m.icon,
           unPlayVideoCount: 0,
           myListVideoIds: {}
         });

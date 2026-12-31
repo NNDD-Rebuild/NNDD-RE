@@ -82,6 +82,8 @@ export interface BackupAccountData {
     type: RssTypeValue;
     isDir: boolean;
     parentUrl?: string | null;
+    /** 無いのは、これを知らない古いアプリで作ったとき */
+    icon?: string | null;
   }>;
   schedule?: Array<{
     id: string;
@@ -141,6 +143,8 @@ export interface BackupPayload {
     type: RssTypeValue;
     isDir: boolean;
     parentUrl?: string | null;
+    /** 無いのは、これを知らない古いアプリで作ったとき */
+    icon?: string | null;
   }>;
   schedule?: Array<{
     id: string;
