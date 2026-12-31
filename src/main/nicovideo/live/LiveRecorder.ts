@@ -16,6 +16,8 @@ const POLL_MAX_MS = 3000;
 const SEGMENT_CONCURRENCY = 4;
 /** 通信が切れても、この時間までは回復を待って録画を続ける */
 const MAX_OUTAGE_MS = 30 * 60_000;
+/** 最初の取得に失敗しているとき、あきらめるまでの時間 */
+const MAX_START_OUTAGE_MS = 2 * 60_000;
 /** 失敗が続いている間の、取り直す間隔の上限 */
 const FAILURE_RETRY_MAX_MS = 10_000;
 /** この回数続けて失敗するたびに、映像・音声の URL を取り直す */
@@ -240,7 +242,18 @@ export class LiveRecorder {
       urls.audio = audio.url;
       log.info(`record variants: bandwidth=${video.bandwidth} resolution=${video.resolution}`);
     };
-    await refreshUrls();
+    // 録画を始めた直後の短い通信エラーで、録画全体を失敗にしない
+    const startedAt = Date.now();
+    for (let failures = 1; ; failures++) {
+      try {
+        await refreshUrls();
+        break;
+      } catch (e) {
+        if (ctx.signal.aborted || ctx.stopSignal.aborted || Date.now() - startedAt >= MAX_START_OUTAGE_MS) throw e;
+        log.warn(`first playlist failed (${failures}):`, e);
+        await sleep(Math.min(FAILURE_RETRY_MAX_MS, failures * 1000), ctx.signal, ctx.stopSignal);
+      }
+    }
     // 再接続で stream が送り直されたら、新しい URL に差し替える (失敗しても今の URL で続ける)
     ctx.onStreamUriChange(() => {
       refreshUrls().catch((e) => log.warn('refresh variant urls failed:', e));
