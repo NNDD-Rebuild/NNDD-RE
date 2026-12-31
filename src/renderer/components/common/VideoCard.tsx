@@ -424,7 +424,8 @@ function Title({
         data-play-on-click
         onClick={(e) => {
           e.stopPropagation();
-          onPlay?.(data.videoId);
+          // ダブルクリックの 2 回目では開かない (開き直して読み込みが最初からになる)
+          if (e.detail <= 1) onPlay?.(data.videoId);
         }}
       >
         {data.title}
