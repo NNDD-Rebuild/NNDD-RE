@@ -388,17 +388,16 @@ export class DownloadManager extends EventEmitter {
       endTime: null,
       errorMessage: null
     };
-    // 同じ内容がまだ終わっていなければ、重ねて登録しない (同じファイルへ同時に書いて壊さないため)
+    // 同じ内容がまだ終わっていなければ、重ねて登録しない
     const duplicate = this.queue.find(
       (q) =>
         !FINISHED_STATUSES.has(q.status) &&
         !this.isEnding(q) &&
         q.videoId === item.videoId &&
         Boolean(q.isRecording) === Boolean(item.isRecording) &&
-        // 同じ番組は同時に 1 つしか視聴できないので、録画は保存先が違っても重複とみなす
+        // ライブラリには 1 つの動画につき 1 ファイルしか登録できないので、保存先が違っても重複とみなす
         (item.isRecording ||
-          (q.saveDir === item.saveDir &&
-            Boolean(q.isCommentOnly) === Boolean(item.isCommentOnly) &&
+          (Boolean(q.isCommentOnly) === Boolean(item.isCommentOnly) &&
             Boolean(q.isCommentDiff) === Boolean(item.isCommentDiff) &&
             Boolean(q.isVideoOnly) === Boolean(item.isVideoOnly) &&
             Boolean(q.skipComments) === Boolean(item.skipComments) &&
