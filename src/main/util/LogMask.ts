@@ -4,6 +4,8 @@
  * 冪等 (二重に掛けても結果が変わらない) になるよう、置換後は `***` に統一する。
  */
 
+import { VIDEO_ID_PREFIXES } from '@shared/utils/videoId';
+
 const MASK = '***';
 
 /** `name=value` / `name: value` / `"name":"value"` 形式で値を伏せるキー */
@@ -208,6 +210,9 @@ export function maskSensitive(text: string): string {
     .replace(EMAIL, MASK);
 }
 
+const START_LINE = new RegExp(`(\\bstart \\S+ (?:lv|${VIDEO_ID_PREFIXES})\\d+: ).*`, 'g');
+const PREFIXED_ID = new RegExp(`\\b(lv|${VIDEO_ID_PREFIXES})\\d+\\b`, 'g');
+
 /**
  * 送る人が選べる追加のマスク。ログ中の定型的な書式に対するもので、
  * 自由文に混ざったタイトルや名前までは拾えない (プレビューで確認してもらう)。
@@ -222,8 +227,10 @@ export function maskOptional(
       // ChannelWatcher: "new video detected: <名前> → sm123 <タイトル>"
       .replace(/(new video detected: .*? → \S+) .*/g, `$1 ${MASK}`)
       // LiveDownloader: "start <mode> lv123: <タイトル>"
-      .replace(/(\bstart \S+ (?:lv|so|sm|nm|ss|nl)\d+: ).*/g, `$1${MASK}`)
-      .replace(/\b(sm|so|nm|ss|lv|nl)\d+\b/g, `$1${MASK}`)
+      .replace(START_LINE, `$1${MASK}`)
+      .replace(PREFIXED_ID, `$1${MASK}`)
+      // 数字だけの動画ID (スレッドID)。同じ桁数の時刻 (UNIX秒) と区別できないので、まとめて伏せる
+      .replace(/(?<![\d.-])\d{10}(?![\d.])/g, MASK)
       .replace(/(\/watch\/)\d+/g, `$1${MASK}`)
       // サムネイル URL (.../thumbnails/<数字の動画ID>/<数字の動画ID>.<サフィックス>)
       .replace(/(thumbnails\/)\d+\/\d+(?:\.\d+)?/g, `$1${MASK}/${MASK}`)

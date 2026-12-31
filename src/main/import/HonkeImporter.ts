@@ -26,14 +26,14 @@ import {
   NNDDRESearchSortType,
   NNDDRESearchType
 } from '@shared/types';
-import { extractVideoIdFromPath } from '@shared/utils/videoId';
+import { extractVideoIdFromPath, findVideoIdInText } from '@shared/utils/videoId';
 import { parseMylistSource } from '@shared/utils/parseMylistUrl';
 import type { MyListHistoryEntry } from '@shared/utils/inputHistory';
 import type { LibraryManager } from '../db/LibraryManager';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
-import { m3uToPlaylistEntries, toPlaylistVideo, VIDEO_ID_IN_TEXT } from '../library/PlaylistM3u';
+import { m3uToPlaylistEntries, toPlaylistVideo } from '../library/PlaylistM3u';
 import {
   extractInputHistory,
   parseConfigXml,
@@ -777,7 +777,7 @@ export class HonkeImporter {
     const items: HistoryItem[] = [];
     let noId = 0;
     for (const h of list) {
-      const videoId = h.url.match(VIDEO_ID_IN_TEXT)?.[1];
+      const videoId = findVideoIdInText(h.url);
       if (!videoId) {
         noId++;
         continue;
@@ -1101,7 +1101,7 @@ export class HonkeImporter {
     const ids = new Set<string>();
     let noId = 0;
     for (const d of list) {
-      const id = d.videoUrl.match(VIDEO_ID_IN_TEXT)?.[1];
+      const id = findVideoIdInText(d.videoUrl);
       if (id) ids.add(id);
       else noId++;
     }

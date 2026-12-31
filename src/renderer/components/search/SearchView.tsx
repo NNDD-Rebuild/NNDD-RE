@@ -20,7 +20,7 @@ import { useWatchedIds } from '@renderer/hooks/useWatchedIds';
 import { useListSelection, useSelectionKeys } from '@renderer/hooks/useListSelection';
 import { useLibraryCheck } from '@renderer/hooks/useLibraryCheck';
 import { extractLiveIdFromInput } from '@shared/utils/liveId';
-import { extractVideoIdFromInput } from '@shared/utils/videoId';
+import { extractVideoIdFromSearchWord } from '@shared/utils/videoId';
 import type { DownloadKind } from '@shared/types/download';
 import { enqueueDownload } from '../../util/enqueueDownload';
 import { useSearchHistory } from '@renderer/hooks/useInputHistory';
@@ -265,7 +265,7 @@ export function SearchView(): JSX.Element {
       applyResponse(r, targetPage, exclude, cond);
       scrollRef.current?.scrollTo({ top: 0 });
       // 動画ID/URL を入力した検索で1件だけ見つかった場合は自動で再生する
-      if (targetPage === 1 && !toggled && r.items.length === 1 && extractVideoIdFromInput(trimmed)) {
+      if (targetPage === 1 && !toggled && r.items.length === 1 && extractVideoIdFromSearchWord(trimmed)) {
         handlePlay(r.items[0].videoId);
       }
     } catch (e) {

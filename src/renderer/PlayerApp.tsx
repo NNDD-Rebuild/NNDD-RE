@@ -25,7 +25,7 @@ import { commentKey, type CommentSelectRequest } from './util/commentKey';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useConfig } from './hooks/useConfig';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
-import { extractVideoIdFromPath, isVideoId } from '@shared/utils/videoId';
+import { extractVideoIdFromPath, isVideoId, VIDEO_ID_SUFFIX_PATTERN } from '@shared/utils/videoId';
 import { describeAccessRestriction } from '@shared/utils/watchAccess';
 import { isSavedLiveId } from '@shared/utils/liveId';
 import {
@@ -769,10 +769,11 @@ export default function PlayerApp(): JSX.Element {
     resetVideoState(false);
     resumeFinishedRef.current = false;
     pendingSeekRef.current = resumeSec ?? 0;
-    const m = url.match(/\/((?:sm|nm|so|ss|ax|sd|ca|cd|cw|zb|ze|yo)\d+)\/?$/);
+    const last = url.match(/\/([^/]+)\/?$/)?.[1] ?? '';
+    const videoId = isVideoId(last) ? last : '';
     playInfoRef.current = {
-      videoId: m ? m[1] : '',
-      title: m ? m[1] : 'LANライブラリ',
+      videoId,
+      title: videoId || 'LANライブラリ',
       thumbnailUrl: '',
       isLocal: false
     };
@@ -1165,7 +1166,7 @@ export default function PlayerApp(): JSX.Element {
     return {
       videoId,
       // 動画情報が無い DL 済みファイルは、ファイル名 (「タイトル - [sm12345]」) から題名を取る
-      title: watch?.title ?? (info?.title ?? videoId).replace(/\s*-?\s*\[[a-z]{2}\d+\]$/, ''),
+      title: watch?.title ?? (info?.title ?? videoId).replace(new RegExp(`(?:${VIDEO_ID_SUFFIX_PATTERN})$`), ''),
       thumbnailUrl: thumb,
       length: watch?.duration || (video && isFinite(video.duration) ? Math.round(video.duration) : 0),
       viewCount: 0,

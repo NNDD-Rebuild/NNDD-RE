@@ -1,4 +1,6 @@
 /** ライブラリ配信UI (/library) のクライアント JS。libraryPage.ts の <script> に埋め込む */
+import { VIDEO_ID_SUFFIX_PATTERN } from '@shared/utils/videoId';
+
 export const LIBRARY_PAGE_SCRIPT = `(function(){
 'use strict';
 
@@ -103,7 +105,7 @@ function esc(s){
 }
 function cleanTitle(name){
   var t = name.replace(/\\.[^\\.]+$/, '');
-  t = t.replace(/\\s*-?\\s*\\[(?:sm|nm|so|ss|ax|sd|ca|cd|cw|zb|ze|yo)\\d+\\]/,'').trim();
+  t = t.replace(new RegExp(${JSON.stringify(VIDEO_ID_SUFFIX_PATTERN)}),'').trim();
   return t || name;
 }
 function fmtDur(sec){

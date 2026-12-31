@@ -2,14 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { PlaylistItem } from '@shared/types';
 import { buildLocalUrl } from '@shared/constants';
-import { extractBracketedVideoId } from '@shared/utils/videoId';
+import { extractBracketedVideoId, findVideoIdInText } from '@shared/utils/videoId';
 import { isCommentOnlyUri } from '@shared/utils/commentOnly';
 import type { LibraryManager } from '../db/LibraryManager';
 import { thumbImageCandidates } from './thumbImage';
 import { parseM3u, type HonkeM3uEntry } from '../import/honkeParsers';
-
-/** 文字列に含まれる動画ID (前後が英数字のものは除く) */
-export const VIDEO_ID_IN_TEXT = /(?<![A-Za-z0-9])((?:sm|nm|so|ss|ax|sd|ca|cd|cw|zb|ze|yo)\d+)(?![A-Za-z0-9])/;
 
 /** これより大きいファイルは m3u ではないとみなす */
 const MAX_M3U_BYTES = 10 * 1024 * 1024;
@@ -23,7 +20,7 @@ export interface PlaylistEntry {
 /** m3u の 1 項目から動画IDを取り出す。ファイル名 → 題名の順に「[sm12345]」を探し、無ければ URL などに含まれる ID を使う */
 function m3uEntryToPlaylistEntry(e: HonkeM3uEntry): PlaylistEntry | null {
   const base = path.basename(e.path.replace(/\\/g, '/'));
-  const videoId = extractBracketedVideoId(base) ?? extractBracketedVideoId(e.title) ?? base.match(VIDEO_ID_IN_TEXT)?.[1];
+  const videoId = extractBracketedVideoId(base) ?? extractBracketedVideoId(e.title) ?? findVideoIdInText(base);
   if (!videoId) return null;
   return { videoId, title: e.title || base.replace(/\.[^.]+$/, ''), lengthSec: e.lengthSec };
 }

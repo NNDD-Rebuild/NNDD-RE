@@ -7,7 +7,7 @@ import type {
 } from '@shared/types';
 import { NNDDRESearchType } from '@shared/types';
 import { NicoEndpoint } from '@shared/constants';
-import { extractVideoIdFromInput } from '@shared/utils/videoId';
+import { extractVideoIdFromSearchWord } from '@shared/utils/videoId';
 import { NicoContext } from '../NicoContext';
 import { NicoApiError } from '../NicoHttp';
 import { ThumbInfoXmlReader } from '../video/ThumbInfoXmlReader';
@@ -62,7 +62,7 @@ export class SearchClient {
     opts: SearchOptions,
     apiMode: SearchApiMode = 'snapshot'
   ): Promise<SearchResponse> {
-    const videoId = extractVideoIdFromInput(opts.word);
+    const videoId = extractVideoIdFromSearchWord(opts.word);
     if (videoId) {
       // ID/URL で直接指定された動画は除外の対象にしない
       const item = await this.fetchByVideoId(videoId);
