@@ -336,6 +336,10 @@ export function DownloadView(): JSX.Element {
     operate(IpcChannel.DOWNLOAD_CANCEL_ALL);
   };
   const hasPausedItems = items.some((it) => it.status === DownloadStatusType.PAUSED);
+  // 録画は一時停止できない
+  const hasPausableItems = items.some(
+    (it) => !it.isRecording && (it.status === DownloadStatusType.WAIT || isRunning(it.status))
+  );
   // 下部の状態表示 (本家と同じ: DL済み N 項目, 未DL N 項目, X GB 空き)。完了数が変わったら空き容量を取り直す
   const doneCount = items.filter(
     (it) => it.status === DownloadStatusType.SUCCESS
@@ -405,13 +409,23 @@ export function DownloadView(): JSX.Element {
         >
           完了済みをクリア
         </button>
-        <button
-          onClick={hasPausedItems ? handleResumeAll : handlePauseAll}
-          disabled={items.length === 0}
-          className="text-xs px-3 py-1 bg-nndd-border text-nndd-text rounded hover:bg-nndd-accent hover:text-white disabled:opacity-50"
-        >
-          {hasPausedItems ? '全て再開' : '全て一時停止'}
-        </button>
+        {(hasPausableItems || !hasPausedItems) && (
+          <button
+            onClick={handlePauseAll}
+            disabled={!hasPausableItems}
+            className="text-xs px-3 py-1 bg-nndd-border text-nndd-text rounded hover:bg-nndd-accent hover:text-white disabled:opacity-50"
+          >
+            全て一時停止
+          </button>
+        )}
+        {hasPausedItems && (
+          <button
+            onClick={handleResumeAll}
+            className="text-xs px-3 py-1 bg-nndd-border text-nndd-text rounded hover:bg-nndd-accent hover:text-white"
+          >
+            全て再開
+          </button>
+        )}
         <button
           onClick={handleCancelAll}
           disabled={items.length === 0}
