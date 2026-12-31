@@ -24,12 +24,23 @@ export class MovieCache {
    */
   static cacheDir(): string {
     const custom = getConfigStore().get('cacheRoot');
-    const dir = custom
-      ? path.join(custom, 'cache', 'movie')
-      : path.join(app.getPath('userData'), 'nndd-cache', 'movie');
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    if (custom) {
+      const dir = path.join(custom, 'cache', 'movie');
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        return dir;
+      } catch (e) {
+        // ドライブが外れているなど。キャッシュが使えないだけで、再生まで失敗させない
+        if (!this.warnedCustomDir) log.warn('the cache folder is not available, using the default:', dir, e);
+        this.warnedCustomDir = true;
+      }
+    }
+    const dir = path.join(app.getPath('userData'), 'nndd-cache', 'movie');
+    fs.mkdirSync(dir, { recursive: true });
     return dir;
   }
+  /** 保存先を使えないことをログに残したか (再生のたびに残さない) */
+  private static warnedCustomDir = false;
 
   /**
    * 全キャッシュファイルを削除 (ユーザー操作によるキャッシュクリア用)。

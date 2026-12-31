@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { app } from 'electron';
-import { getConfigStore } from '../../config/ConfigStore';
 import { MovieCache } from './MovieCache';
 import { createLogger } from '../../util/Logger';
 
@@ -31,11 +29,8 @@ export class LocalTranscodeCache {
   private static readonly creating = new Map<string, Promise<void>>();
 
   static cacheDir(): string {
-    const custom = getConfigStore().get('cacheRoot');
-    const dir = custom
-      ? path.join(String(custom), 'cache', 'movie', 'transcoded')
-      : path.join(app.getPath('userData'), 'nndd-cache', 'movie', 'transcoded');
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const dir = path.join(MovieCache.cacheDir(), 'transcoded');
+    fs.mkdirSync(dir, { recursive: true });
     return dir;
   }
 
