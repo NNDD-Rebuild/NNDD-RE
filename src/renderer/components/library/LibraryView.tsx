@@ -247,8 +247,10 @@ function LibraryPane(): JSX.Element {
   };
 
   const handleVideoClick = (v: NNDDREVideo, e: React.MouseEvent): void => {
-    setSelected(v.id);
-    if (e.ctrlKey || e.metaKey) {
+    const isMulti = e.ctrlKey || e.metaKey;
+    // Ctrl+クリックで選択を外した動画を、Delete キーなどの対象に残さない
+    setSelected(isMulti && selectedVideoIds.has(v.id) ? null : v.id);
+    if (isMulti) {
       setSelectedVideoIds((prev) => {
         const next = new Set(prev);
         if (next.has(v.id)) next.delete(v.id);
