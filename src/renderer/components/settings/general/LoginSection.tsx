@@ -9,6 +9,7 @@ import { Btn, CheckRow, Hint, Section, StatusText } from '../common';
 /** 設定 > 全般 > ニコニコ動画 ログイン (メール/ブラウザ ログイン、ログアウト、保存済み ID・PASS の削除) */
 export function LoginSection(): JSX.Element {
   const isLoggedIn = useAppStore((s) => s.isLoggedIn);
+  const accounts = useAppStore((s) => s.accounts);
   const setLoggedIn = useAppStore((s) => s.setLoggedIn);
   const [shareCredentials, setShareCredentials] = useConfig('httpServer.shareAccountCookies');
   const [bindMode] = useConfig('httpServer.bindMode');
@@ -32,10 +33,9 @@ export function LoginSection(): JSX.Element {
       .catch(() => setHasSavedCredentials(false));
   };
 
-  useEffect(() => {
-    refreshLoginStatus();
-    refreshHasCredentials();
-  }, []);
+  useEffect(refreshLoginStatus, []);
+  // ログインやアカウントの切り替えのあとは、保存した認証情報の有無も変わる
+  useEffect(refreshHasCredentials, [isLoggedIn, accounts]);
 
   const handleLogin = async (): Promise<void> => {
     setAuthBusy(true);
@@ -133,7 +133,10 @@ export function LoginSection(): JSX.Element {
       {showLoginModal && (
         <LoginModal
           onClose={() => setShowLoginModal(false)}
-          onLoggedIn={refreshLoginStatus}
+          onLoggedIn={() => {
+            refreshLoginStatus();
+            refreshHasCredentials(); // パスワードを保存したかもしれない
+          }}
         />
       )}
     </>
