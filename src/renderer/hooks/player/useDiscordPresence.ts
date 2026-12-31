@@ -10,10 +10,13 @@ import type { PlayInfo } from './playerUtils';
 export function useDiscordPresence({
   video,
   src,
+  embedVideoId,
   playInfoRef
 }: {
   video: HTMLVideoElement | null;
   src: string;
+  /** 公式プレイヤーの埋め込みで開いている動画。埋め込みを使っていなければ null */
+  embedVideoId: string | null;
   playInfoRef: MutableRefObject<PlayInfo | null>;
 }): void {
   // 再生開始時にPresence送信 (src切替のたびに最新化)
@@ -40,6 +43,18 @@ export function useDiscordPresence({
     if (!video.paused) sendActivity();
     return () => video.removeEventListener('play', sendActivity);
   }, [video, src]);
+
+  // 埋め込みでは再生の開始や位置を受け取れないので、開いた時点で動画の名前だけを送る
+  useEffect(() => {
+    const info = playInfoRef.current;
+    if (!embedVideoId || info?.videoId !== embedVideoId) return;
+    window.nndd.send(IpcChannel.DISCORD_RPC_SET_ACTIVITY, {
+      videoId: info.videoId,
+      title: info.title,
+      thumbnailUrl: info.discordThumbnailUrl || undefined,
+      startedAtMs: Date.now()
+    });
+  }, [embedVideoId]);
 
   // ウィンドウを閉じたらPresenceをクリア
   useEffect(() => {

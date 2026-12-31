@@ -1070,7 +1070,7 @@ export default function PlayerApp(): JSX.Element {
   }, [showPostBar, barShown, canPostComment, barSettled]);
 
   useWatchHistory({ currentVideoId, watch, video, playInfoRef });
-  useDiscordPresence({ video, src, playInfoRef });
+  useDiscordPresence({ video, src, embedVideoId: niconicoVideoId, playInfoRef });
   const [jumpCommand] = useConfig('player.jumpCommand');
   const [pendingJump, setPendingJump] = useState<{ videoId: string; msg?: string } | null>(null);
   const [ignoreJumpOnPlaylist] = useConfig('player.ignoreJumpOnPlaylist');
