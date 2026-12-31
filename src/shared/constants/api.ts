@@ -46,6 +46,17 @@ export const NicoApi = {
   /** チャンネルアイコン CDN のオリジン */
   CHANNEL_ICON_BASE: 'https://secure-dcdn.cdn.nimg.jp',
 
+  /** ランキング・タグ検索・キーワード検索のページ (接続診断用) */
+  RANKING_PAGE: 'https://www.nicovideo.jp/ranking',
+  TAG_PAGE: 'https://www.nicovideo.jp/tag/',
+  SEARCH_PAGE: 'https://www.nicovideo.jp/search/',
+
+  /** 動画サーバー (Domand) のオリジン。配信用とファイル用 */
+  DOMAND_DELIVERY_BASE: 'https://delivery.domand.nicovideo.jp/',
+  DOMAND_ASSET_BASE: 'https://asset.domand.nicovideo.jp/',
+  /** 動画のサムネイル画像 */
+  THUMBNAIL_BASE: 'https://nicovideo.cdn.nimg.jp/thumbnails/',
+
   /** サムネイル情報 (旧) API のオリジン */
   EXT_BASE: 'https://ext.nicovideo.jp',
 

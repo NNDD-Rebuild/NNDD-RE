@@ -6,6 +6,9 @@ import { createLogger } from '../util/Logger';
 
 const log = createLogger('ConnectionDiag');
 
+/** 動画ごとの API の確認に使う動画 (削除される見込みの無いもの) */
+const DIAG_VIDEO_ID = 'sm9';
+
 export interface DiagResult {
   name: string;
   url: string;
@@ -30,6 +33,8 @@ export class ConnectionDiag {
       url: string;
       method?: 'HEAD' | 'GET' | 'POST' | 'OPTIONS';
       body?: string;
+      /** Cookie を送らない (視聴履歴に残さないため) */
+      noCookie?: boolean;
     }[] = [
       { name: 'トップページ', url: NicoApi.TOP },
       { name: 'ログインページ', url: NicoApi.LOGIN },
@@ -48,14 +53,23 @@ export class ConnectionDiag {
       {
         name: 'マイリストAPI',
         url: NicoEndpoint.myMylists()
-      }
+      },
+      // ここから下は、本家の「接続診断」にあった確認先
+      { name: 'ランキング', url: NicoApi.RANKING_PAGE },
+      { name: 'タグ検索ページ', url: `${NicoApi.TAG_PAGE}test` },
+      { name: 'キーワード検索ページ', url: `${NicoApi.SEARCH_PAGE}test` },
+      { name: '動画情報API', url: NicoEndpoint.watchApi('v3_guest', DIAG_VIDEO_ID, `nndddiag00_${Date.now()}`), method: 'GET', noCookie: true },
+      { name: '動画情報API (旧)', url: `${NicoApi.EXT_BASE}/api/getthumbinfo/${DIAG_VIDEO_ID}`, method: 'GET' },
+      { name: '動画サーバー (配信)', url: NicoApi.DOMAND_DELIVERY_BASE },
+      { name: '動画サーバー (ファイル)', url: NicoApi.DOMAND_ASSET_BASE },
+      { name: 'サムネイル画像', url: NicoApi.THUMBNAIL_BASE }
     ];
 
-    const results: DiagResult[] = [];
-    for (const t of targets) {
-      results.push(await this.probe(t.name, t.url, t.method, t.body));
-    }
-    const loggedIn = await AuthManager.checkLoggedIn();
+    // 応答しないサーバーがあると順番待ちが長くなるため、同時に確認する
+    const [loggedIn, ...results] = await Promise.all([
+      AuthManager.checkLoggedIn(),
+      ...targets.map((t) => this.probe(t.name, t.url, t.method, t.body, t.noCookie))
+    ]);
     return { loggedIn, results };
   }
 
@@ -63,7 +77,8 @@ export class ConnectionDiag {
     name: string,
     url: string,
     method: 'HEAD' | 'GET' | 'POST' | 'OPTIONS' = 'HEAD',
-    body?: string
+    body?: string,
+    noCookie = false
   ): Promise<DiagResult> {
     const start = Date.now();
     try {
@@ -75,6 +90,7 @@ export class ConnectionDiag {
           ? { 'Content-Type': 'application/json' }
           : undefined,
         timeoutMs: 8000,
+        noCookie,
         noCookieReceive: true
       });
       // 5xx (= サーバー側障害) のみ NG。
