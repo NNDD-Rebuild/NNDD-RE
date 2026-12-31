@@ -41,7 +41,7 @@ npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生�
 | SQLite DB | `~/Documents/NNDD-RE/system/library.db` (設定 `systemFolder` が ON なら `<動画の保存先>/system/library.db`。場所は `db/DbLocation.ts` の `resolveDbLocation` が起動時に決め、変わるときは DB を開く前にコピーする。ネットワーク上では WAL を使わない) |
 | DL動画 | `~/Documents/NNDD-RE/library/Downloads/` |
 | 画像キャッシュ (サムネ・アイコン) | `userData/nndd-cache/image/` (画面にはローカル URL を渡すが、DB・バックアップには `imageOrigin.ts` の `toStorableImageUrl` で元の URL に戻して保存する) |
-| 映像ストリームキャッシュ | `userData/nndd-cache/movie/` (設定 `cacheRoot` 時は `<cacheRoot>/cache/movie/`) |
+| 映像ストリームキャッシュ | `userData/nndd-cache/movie/` (設定 `cacheRoot` 時は `<cacheRoot>/cache/movie/`。使えないときは既定の場所) |
 | 設定 | `userData/nndd-config.json` (electron-store、`name: 'nndd-config'`)。起動時に、保存済みの設定に無い項目の既定値を補う (`fillConfigDefaults`)。JSON として読めなければ `nndd-config.<時刻>.broken.json` に退避し、既定値で起動して知らせる |
 | DLリスト | `userData/download-queue.json` (未完了の項目。`DownloadQueueStore`) |
 | Cookie | `userData/accounts/<ユーザーID>.json` (tough-cookie、アカウント別。旧単一アカウント時代は `userData/cookies.json`) |
@@ -166,10 +166,10 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 ### ダウンロード
 
 - **`DownloadManager`** (`EventEmitter`): キュー・進捗 emit
-  - `enqueue(opts: EnqueueOptions)` (`videoId`・`commentOnly`・`saveDir` など) でキューに追加。同じ動画・種類・保存先の項目が未完了なら、追加せずそれを返す (録画は保存先が違っても重複とみなす)
+  - `enqueue(opts: EnqueueOptions)` (`videoId`・`commentOnly`・`saveDir` など) でキューに追加。同じ動画・種類の項目が未完了なら、追加せずそれを返す (ライブラリには 1 つの動画につき 1 ファイルしか登録できないので、保存先が違っても重複とみなす)。フォルダや動画を移したときは、`relocateFolder` / `relocateVideo` で、まだ始めていない項目の保存先も合わせる
   - 同じ動画を同じフォルダへ書く項目は同時に実行しない
   - 「全て一時停止」は今ある項目を `PAUSED` にする。`PAUSED` が残っている間は、新しい項目も `PAUSED` で追加する。録画は対象外で、常に始まる
-  - 一時停止・セグメントの取得失敗・保存先への置き換えの失敗 (`replace`) では一時フォルダを残し、再開・リトライで続きから取得する (`VideoDownloader.discardOtherStream` が、残っているセグメントと同じストリームかを確かめる)。結合の失敗やキャンセルでは消す。保存し終えたコメントも取り直さない
+  - 一時停止・セグメントの取得失敗・保存先への置き換えの失敗 (`replace`) では一時フォルダを残し、再開・リトライで続きから取得する (`VideoDownloader.discardOtherStream` が、残っているセグメントと同じストリームかを確かめる)。結合の失敗やキャンセルでは消す。タイムシフトも同じ。保存し終えたコメントも取り直さない
   - 自動リトライは `RETRY_DELAYS_SEC` の間隔を空け、削除・非公開 (`VIDEO_DELETED` / `VIDEO_RESTRICTED`) では行わない
   - 未完了の項目は `DownloadQueueStore` が `userData/download-queue.json` に保存し (変更から1秒後と終了時。進捗だけの変化では書かない)、起動時にコンストラクターで戻す。ID を引き継ぐので、一時フォルダの続きから取得できる。実行中だった項目は `WAIT`、`PAUSED` と `FAIL` はそのまま戻し、`SUCCESS`・`CANCELED`・録画は戻さない。戻すときは `change` を出さない (失敗の通知が起動のたびに出るため)。始めるのは `recoverRecordings()`
   - アプリの終了時は `suspendForQuit()` が、実行中の項目を一時停止と同じ方法で止めてから保存する
