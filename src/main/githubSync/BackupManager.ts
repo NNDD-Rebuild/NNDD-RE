@@ -8,7 +8,7 @@ import { LibraryManager } from '../db/LibraryManager';
 import { fillConfigDefaults, getConfigStore, type NnddConfig } from '../config/ConfigStore';
 import { applyConfigToMain } from '../config/applyConfig';
 import { GitHubAuthManager } from '../github/GitHubAuthManager';
-import { GistClient, type GistDetail } from '../github/GistClient';
+import { GistClient, GistNotFoundError, type GistDetail } from '../github/GistClient';
 import { toPortableImageUrl } from '../util/imageOrigin';
 import { runExclusive } from '../util/KeyedMutex';
 import { createLogger } from '../util/Logger';
@@ -501,20 +501,23 @@ export class BackupManager {
     return createHash('sha256').update(JSON.stringify(body)).digest('hex');
   }
 
+  /** @param recreate 紐付いている Gist が GitHub 側で削除されていたら、新しく作って紐付け直すか */
   private async uploadPayload(
     token: string,
     profile: SyncProfile,
     payload: BackupPayload,
-    hash: string
+    hash: string,
+    recreate: boolean
   ): Promise<BackupResult> {
     const content = JSON.stringify(payload, null, 2);
     const client = new GistClient(token);
 
     this.updateProfile(profile.id, { pendingUploadHash: hash });
     try {
-      const gist = profile.gistId
-        ? await client.update(profile.gistId, content)
-        : await client.create(content, this.gistDescription(profile));
+      const gist =
+        profile.gistId && !(recreate && !(await client.exists(profile.gistId)))
+          ? await client.update(profile.gistId, content)
+          : await client.create(content, this.gistDescription(profile));
       this.updateProfile(profile.id, {
         gistId: gist.id,
         lastSyncedAt: new Date().toISOString(),
@@ -532,7 +535,7 @@ export class BackupManager {
     }
   }
 
-  /** 手動アップロード。変更の有無に関わらず常に実行する。 */
+  /** 手動アップロード。変更の有無に関わらず常に実行する。Gist が GitHub 側で削除されていたら、作り直す */
   upload(profileId: string): Promise<BackupResult> {
     return runExclusive(SYNC_LOCK, async () => {
       const token = GitHubAuthManager.getToken();
@@ -548,7 +551,7 @@ export class BackupManager {
       }
       const payload = this.buildPayload(profile.dataScope);
       const hash = this.computeContentHash(payload);
-      return this.uploadPayload(token, profile, payload, hash);
+      return this.uploadPayload(token, profile, payload, hash, true);
     });
   }
 
@@ -601,7 +604,11 @@ export class BackupManager {
         .map((g) => g.id);
     }
     for (const id of ids) {
-      const gist = await client.get(id);
+      const gist = await client.get(id).catch((e: unknown) => {
+        if (e instanceof GistNotFoundError) return null;
+        throw e;
+      });
+      if (!gist) continue;
       const raw = gist.files[GitHubApi.BACKUP_FILE_NAME]?.content;
       try {
         if (raw && this.computeContentHash(parseBackupPayload(raw)) === profile.pendingUploadHash) return gist;
@@ -622,7 +629,14 @@ export class BackupManager {
     if (!profile.lastSyncedAt) {
       return 'この PC ではまだ一度も同期していないため、自動アップロードを止めています。ダウンロードかアップロードを手動で行ってください';
     }
-    const latest = await new GistClient(token).getLatest(profile.gistId);
+    let latest: Pick<GistDetail, 'revision' | 'updatedAt'>;
+    try {
+      latest = await new GistClient(token).getLatest(profile.gistId);
+    } catch (e) {
+      // 利用者が消したのかもしれないので、自動では作り直さない
+      if (e instanceof GistNotFoundError) return `${e.message}。自動アップロードを止めています。手動でアップロードすると、新しく作ります`;
+      throw e;
+    }
     const changed = profile.lastSyncedRevision
       ? latest.revision !== profile.lastSyncedRevision
       : Date.parse(latest.updatedAt) > Date.parse(profile.lastSyncedAt) + CLOCK_SKEW_MS;
@@ -705,7 +719,7 @@ export class BackupManager {
         return;
       }
 
-      const result = await this.uploadPayload(token, profile, payload, hash);
+      const result = await this.uploadPayload(token, profile, payload, hash, false);
       if (result.ok) {
         log.info(`auto upload succeeded: ${profile.name}`);
       } else {
