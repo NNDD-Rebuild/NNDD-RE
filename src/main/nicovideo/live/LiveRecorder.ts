@@ -53,6 +53,8 @@ export interface RecordContext {
   /** セグメント保存用の中間ディレクトリ */
   tempDir: string;
   onProgress?: (p: RecordProgress) => void;
+  /** 録画を書き込むドライブの空きが無くなったとき (true) と、書き込めるようになったとき (false) に呼ぶ */
+  onDiskFull?: (full: boolean) => void;
   /** セグメントを保存するたびに、録画の先頭・終わりの時刻 (unix ms) と長さ (秒) を知らせる */
   onCheckpoint?: (p: { startTimeMs: number; endTimeMs: number; durationSec: number }) => void;
 }
@@ -213,6 +215,15 @@ class TrackRecorder {
   }
 }
 
+/** 書き込み先のドライブの空きが無いことによる失敗か */
+function isDiskFullError(e: unknown): boolean {
+  for (let cur = e; cur instanceof Error; cur = cur.cause) {
+    const { code } = cur as NodeJS.ErrnoException;
+    if (code === 'ENOSPC' || code === 'EDQUOT') return true;
+  }
+  return false;
+}
+
 function segmentFileName(seq: number): string {
   return `${String(seq).padStart(8, '0')}.m4s`;
 }
@@ -288,6 +299,13 @@ export class LiveRecorder {
       }
     };
 
+    let diskFull = false;
+    const setDiskFull = (full: boolean): void => {
+      if (diskFull === full) return;
+      diskFull = full;
+      ctx.onDiskFull?.(full);
+    };
+
     const runTrack = async (t: TrackRecorder): Promise<RecordResult['stopReason']> => {
       let failures = 0;
       let failingSince = 0;
@@ -298,8 +316,10 @@ export class LiveRecorder {
         if (ctx.stopSignal.aborted) return 'stopped';
         let intervalMs = POLL_MIN_MS * 2;
         const pollAt = Date.now();
+        const bytesBefore = t.bytes;
         try {
           const r = await t.poll(() => ctx.stopSignal.aborted, reportProgress);
+          if (t.bytes > bytesBefore) setDiskFull(false);
           failures = 0;
           fetchedAt = pollAt;
           reportProgress();
@@ -313,6 +333,7 @@ export class LiveRecorder {
           if (failures === 1) failingSince = Date.now();
           const outageMs = Date.now() - failingSince;
           log.warn(`${t.name} poll failed (${failures}, ${Math.round(outageMs / 1000)}s):`, e);
+          if (isDiskFullError(e)) setDiskFull(true);
           if (outageMs >= MAX_OUTAGE_MS) return 'error';
           intervalMs = Math.min(FAILURE_RETRY_MAX_MS, failures * 1000);
           if (failures % REFRESH_URLS_EVERY_FAILURES === 0) {

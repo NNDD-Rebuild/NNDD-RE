@@ -1159,6 +1159,7 @@ export class DownloadManager extends EventEmitter {
     let lastMergeEmit = 0;
     let keepTemp = false;
     let succeeded = false;
+    let diskFull = false;
     const meter = new TransferMeter();
     const isFileIdTaken = (fileId: string): boolean => {
       const uri = this.library.videoDao.getByKey(fileId, true)?.uri;
@@ -1210,6 +1211,13 @@ export class DownloadManager extends EventEmitter {
             activateTimeshift: item.activateTimeshift ?? false,
             isWatching,
             onBlockedByViewer: () => this.emit('recordBlocked', item),
+            onDiskFull: (full) => {
+              diskFull = full;
+              if (!full) return; // 録画が進めば、経過の表示に戻る
+              item.message = `ドライブの空きが無いため、録画が止まっています。空きを増やしてください (${path.parse(tempDir).root})`;
+              this.emit('change', item);
+              this.emit('recordDiskFull', item, path.parse(tempDir).root);
+            },
             onProgress: (done, total, bytes) => {
               if (total <= 0) return;
               const pct = done / total;
@@ -1219,7 +1227,8 @@ export class DownloadManager extends EventEmitter {
               this.emit('change', item);
             },
             onRecordProgress: (p) => {
-              if (stop.signal.aborted) return; // 停止要求後は「停止しています」の表示を上書きしない
+              // 停止要求後は「停止しています」、空きが無い間はその知らせの表示を上書きしない
+              if (stop.signal.aborted || diskFull) return;
               // 長さの分からない処理なので進捗バーは動かさず、メッセージで経過を見せる
               item.message = `${LIVE_PHASE_LABEL.recording} ${formatElapsed(p.elapsedSec)} (${(p.bytes / 1024 / 1024).toFixed(0)} MB) コメント${p.comments}件`;
               this.emit('change', item);

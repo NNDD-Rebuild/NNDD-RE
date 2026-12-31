@@ -111,6 +111,8 @@ export interface LiveDownloadOptions {
   isWatching?: () => boolean;
   /** 視聴中のため録画を始められず、待ち始めたとき (1 回だけ)。record のみ */
   onBlockedByViewer?: () => void;
+  /** 録画を書き込むドライブの空きが無くなったとき (true) と、書き込めるようになったとき (false)。空きができるまで録画は進まない */
+  onDiskFull?: (full: boolean) => void;
 }
 
 /** 録画の保存し直し (LiveDownloader.recover) に使う指定 */
@@ -748,6 +750,7 @@ export class LiveDownloader {
       stopSignal,
       tempDir: opts.tempDir,
       onProgress: (p) => opts.onRecordProgress?.({ ...p, comments: comments.size }),
+      onDiskFull: opts.onDiskFull,
       onCheckpoint: checkpoint
     });
     log.info(

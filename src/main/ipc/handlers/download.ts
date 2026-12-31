@@ -58,6 +58,12 @@ export function registerDownloadHandlers(ctx: IpcHandlerContext): void {
       `${item.videoName || item.videoId}: 視聴ウィンドウを閉じると録画を始めます`
     );
   });
+  dlManager.on('recordDiskFull', (item, drive) => {
+    trayManager?.notify(
+      'ドライブの空きが無いため、録画が止まっています',
+      `${item.videoName || item.videoId}: ${drive} の空きを増やすと、続きから録画します。録れた分は残っています`
+    );
+  });
   dlManager.on('changeAll', (items) => {
     for (const wc of webContents.getAllWebContents()) {
       wc.send(IpcChannel.DOWNLOAD_PROGRESS_EVENT, items);
