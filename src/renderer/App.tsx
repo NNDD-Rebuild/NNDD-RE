@@ -194,7 +194,7 @@ export default function App(): JSX.Element {
 
   return (
     <div className="flex flex-col h-screen bg-nndd-bg text-nndd-text">
-      <div className="flex items-center border-b border-nndd-border bg-nndd-panel">
+      <div className="flex flex-wrap items-center border-b border-nndd-border bg-nndd-panel">
         {MAIN_TABS.map((tab) => (
           <button
             key={tab.id}
@@ -203,7 +203,7 @@ export default function App(): JSX.Element {
               setActiveTab(tab.id);
             }}
             className={[
-              'px-4 py-2 text-sm border-r border-nndd-border transition-colors',
+              'px-4 py-2 text-sm whitespace-nowrap border-r border-nndd-border transition-colors',
               activeTab === tab.id
                 ? 'bg-nndd-bg text-nndd-text border-b-2 border-b-nndd-accent -mb-px'
                 : 'text-nndd-subtext hover:bg-nndd-border hover:text-nndd-text'

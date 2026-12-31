@@ -201,7 +201,7 @@ export function LoginArea(): JSX.Element {
   const others = accountsState.accounts.filter((a) => a.id !== accountsState.activeId);
 
   return (
-    <div ref={menuRef} className="ml-auto relative flex items-center gap-3 px-3 text-xs">
+    <div ref={menuRef} className="ml-auto relative flex items-center gap-3 px-3 text-xs [&>span]:whitespace-nowrap [&>button]:whitespace-nowrap">
       {isLoggedIn && active ? (
         <button
           onClick={() => setMenuOpen((v) => !v)}

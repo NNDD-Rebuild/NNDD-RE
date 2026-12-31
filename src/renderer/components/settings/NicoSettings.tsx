@@ -1,6 +1,7 @@
 import { IpcChannel, type IpcChannelValue } from '@shared/types';
 import { useConfig } from '@renderer/hooks/useConfig';
 import { useAppStore } from '@renderer/store/useAppStore';
+import { FontSection } from './general/FontSection';
 import { WatchHistorySection } from './general/PrivacySections';
 import { Btn, CheckRow, Hint, PageTitle, RadioGroup, Row, Section, Select, SettingsPage } from './common';
 
@@ -10,6 +11,7 @@ import { Btn, CheckRow, Hint, PageTitle, RadioGroup, Row, Section, Select, Setti
  *
  *  - 起動時タブ
  *  - テーマ
+ *  - 画面のフォント・文字サイズ
  */
 export function NicoSettings(): JSX.Element {
   const [initialTab, setInitialTab] = useConfig('ui.initialTab');
@@ -40,7 +42,7 @@ export function NicoSettings(): JSX.Element {
   return (
     <SettingsPage>
       <PageTitle title="表示・検索">
-        動画一覧の表示形式、検索の方法と履歴、起動時のタブ、テーマを設定します。
+        動画一覧の表示形式、検索の方法と履歴、起動時のタブ、テーマ、画面の文字を設定します。
       </PageTitle>
 
       <Section title="ランキング・検索・マイリスト 表示形式">
@@ -123,6 +125,8 @@ export function NicoSettings(): JSX.Element {
           </Select>
         </Row>
       </Section>
+
+      <FontSection />
     </SettingsPage>
   );
 }

@@ -14,6 +14,7 @@ import { mylistUrl, watchUrl } from '@shared/utils/nicoUrl';
 import { useContextMenuPosition } from '../../hooks/useMenuPosition';
 import { NgListDialog } from './NgListDialog';
 import { useConfig } from '../../hooks/useConfig';
+import { useRemScale } from '../../hooks/useApplyUiFont';
 import { usePermitOnly } from '../../hooks/player/usePermitOnly';
 
 // ── 列幅型 ──────────────────────────────────────────────
@@ -64,7 +65,7 @@ interface Props {
 }
 
 // ── 仮想スクロール定数 ───────────────────────────────────
-const FONT_SIZE = 12; // px (text-xs)
+const FONT_SIZE = 12; // px (text-xs)。画面の文字の倍率を掛けて使う
 /** 文字サイズに足す、行の高さの余白 (行間と py-0.5 × 2) */
 const ROW_PADDING = 8;
 const OVERSCAN = 20;   // 上下バッファ行数
@@ -118,8 +119,12 @@ export function CommentList({
   /** 投稿者コメントだけを一覧に出す */
   const [ownerOnly, setOwnerOnly] = useState(false);
   const [ownerFontSize] = useConfig('player.ownerCommentFontSize');
-  const fontSize = ownerOnly ? ownerFontSize : FONT_SIZE;
-  const rowHeight = fontSize + ROW_PADDING;
+  /** 文字サイズ・行の高さ・列幅に掛ける。列幅は掛ける前の値を保存する */
+  const remScale = useRemScale();
+  const remScaleRef = useRef(remScale);
+  remScaleRef.current = remScale;
+  const fontSize = (ownerOnly ? ownerFontSize : FONT_SIZE) * remScale;
+  const rowHeight = Math.ceil(fontSize + ROW_PADDING * remScale);
   /** 投稿者フィルターで置き換わったコメントは、映像と同じ本文を出す */
   const [ngUpEnabled] = useConfig('player.ngUpEnabled');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -181,7 +186,7 @@ export function CommentList({
       if (!colDragState.current) return;
       const { col, startX, startW } = colDragState.current;
       const dx = e.clientX - startX;
-      const newW = Math.max(24, startW + dx);
+      const newW = Math.max(24, startW + dx / remScaleRef.current);
       setColWidths((prev) => ({ ...prev, [col]: newW }));
     };
     const onUp = (e: MouseEvent): void => {
@@ -190,7 +195,7 @@ export function CommentList({
       colDragState.current = null;
       setIsDraggingCol(false);
       const dx = e.clientX - startX;
-      const newW = Math.max(24, startW + dx);
+      const newW = Math.max(24, startW + dx / remScaleRef.current);
       const toSave = { ...colWidthsRef.current, [col]: newW };
       window.nndd
         .invoke(IpcChannel.CONFIG_SET, 'player.commentColumnWidths', toSave)
@@ -392,7 +397,7 @@ export function CommentList({
   }, [onRefetchComments, refetching]);
 
   // テーブル幅 = 全列幅の合計
-  const tableWidth = Object.values(colWidths).reduce((a, b) => a + b, 0);
+  const tableWidth = Object.values(colWidths).reduce((a, b) => a + b, 0) * remScale;
 
   return (
     <div className="flex flex-col h-full min-h-0 select-none">
@@ -478,7 +483,7 @@ export function CommentList({
         >
           <colgroup>
             {(Object.keys(colWidths) as ColKey[]).map((col) => (
-              <col key={col} style={{ width: colWidths[col] }} />
+              <col key={col} style={{ width: colWidths[col] * remScale }} />
             ))}
           </colgroup>
           <thead className="sticky top-0 bg-nndd-bg z-10">
@@ -486,7 +491,7 @@ export function CommentList({
               <ResizableTh
                 label="時間"
                 colKey="vposMs"
-                width={colWidths.vposMs}
+                width={colWidths.vposMs * remScale}
                 sortKey={sortKey}
                 sortDir={sortDir}
                 onSort={() => handleHeaderClick('vposMs')}
@@ -495,21 +500,21 @@ export function CommentList({
               <ResizableTh
                 label="コメント"
                 colKey="text"
-                width={colWidths.text}
+                width={colWidths.text * remScale}
                 sortable={false}
                 onResizeStart={onColResizeStart}
               />
               <ResizableTh
                 label="ユーザーID"
                 colKey="userId"
-                width={colWidths.userId}
+                width={colWidths.userId * remScale}
                 sortable={false}
                 onResizeStart={onColResizeStart}
               />
               <ResizableTh
                 label="投稿日時"
                 colKey="date"
-                width={colWidths.date}
+                width={colWidths.date * remScale}
                 sortKey={sortKey}
                 sortDir={sortDir}
                 onSort={() => handleHeaderClick('date')}
@@ -518,7 +523,7 @@ export function CommentList({
               <ResizableTh
                 label="番号"
                 colKey="no"
-                width={colWidths.no}
+                width={colWidths.no * remScale}
                 sortKey={sortKey}
                 sortDir={sortDir}
                 onSort={() => handleHeaderClick('no')}
@@ -527,7 +532,7 @@ export function CommentList({
               <ResizableTh
                 label="オプション"
                 colKey="mail"
-                width={colWidths.mail}
+                width={colWidths.mail * remScale}
                 sortable={false}
                 onResizeStart={onColResizeStart}
               />

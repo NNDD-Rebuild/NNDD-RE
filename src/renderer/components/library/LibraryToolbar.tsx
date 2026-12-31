@@ -43,12 +43,12 @@ export function LibraryToolbar({
   onScanCancel: () => void;
 }): JSX.Element {
   return (
-    <div className="flex items-center gap-2 p-2 border-b border-nndd-border bg-nndd-panel">
+    <div className="flex flex-wrap items-center gap-2 p-2 border-b border-nndd-border bg-nndd-panel whitespace-nowrap">
       <input
         value={searchText}
         onChange={(e) => onSearchTextChange(e.target.value)}
         placeholder="タイトル・説明文・タグで絞り込み"
-        className="flex-1 bg-nndd-bg border border-nndd-border px-2 py-1 text-sm"
+        className="flex-1 min-w-[10rem] bg-nndd-bg border border-nndd-border px-2 py-1 text-sm"
       />
       <button
         onClick={() => onToggleFavoriteOnly()}

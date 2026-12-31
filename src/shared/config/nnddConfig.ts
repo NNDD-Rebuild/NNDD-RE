@@ -21,6 +21,9 @@ export function resolveBindMode(cfg: { bindMode?: HttpBindMode; allowExternal?: 
 /** 動画一覧の表示サイズ (倍率) の範囲 */
 export const THUMB_SCALE = { min: 0.5, max: 2, step: 0.1 } as const;
 
+/** 画面の文字サイズ (倍率) の範囲 */
+export const UI_FONT_SCALE = { min: 0.8, max: 1.5 } as const;
+
 /** 関連動画の並び順 (recommend = ニコニコのオススメ度) */
 export interface RelatedSort {
   key: 'recommend' | 'commentCount' | 'viewCount' | 'pubDate';
@@ -328,6 +331,10 @@ export interface NnddConfig {
   ui: {
     /** ダーク/ライト */
     theme: 'dark' | 'light';
+    /** 画面のフォント (カンマ区切りで複数可)。空なら既定。コメントの描画には使わない (player.commentFontFamily) */
+    fontFamily: string;
+    /** 画面の文字サイズの倍率 (1 = 標準。範囲は UI_FONT_SCALE) */
+    fontScale: number;
     /** 起動時のタブ index */
     initialTab: number;
     /** ウィンドウ位置・サイズ */
@@ -653,6 +660,8 @@ export const DEFAULT_CONFIG: NnddConfig = {
   },
   ui: {
     theme: 'dark',
+    fontFamily: '',
+    fontScale: 1,
     initialTab: 0,
     window: {
       width: 1280,

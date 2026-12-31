@@ -54,18 +54,23 @@ body,
 
 body {
   -webkit-font-smoothing: antialiased;
-  font-size: 13px;
+  font-size: calc(13px * var(--nndd-font-scale, 1));
   user-select: none;
+}
+
+/* --nndd-font-scale は設定「文字サイズ」の倍率 (useApplyUiFont が設定する) */
+html {
+  font-size: calc(100% * var(--nndd-font-scale, 1));
 }
 
 /* Linux は日本語UIフォントの字面がWindows想定フォントより小さく見えるため底上げ。
    html 側は Tailwind の rem 系ユーティリティ (px-2/text-xs/w-52等) の基準なので、
    ここを上げるとボタンの padding 等も含めて連動して拡大する */
 html.platform-linux {
-  font-size: 19px;
+  font-size: calc(19px * var(--nndd-font-scale, 1));
 }
 .platform-linux body {
-  font-size: 15px;
+  font-size: calc(15px * var(--nndd-font-scale, 1));
 }
 
 /* VideoCard の操作ボタン群: html font-size 拡大でカード幅内に収まらなくなるため
@@ -140,4 +145,15 @@ html.platform-linux {
 }
 .nndd-datagrid tr.selected {
   background: var(--nndd-datagrid-selected);
+}
+
+/* px で大きさを決めている小さな文字も、設定「文字サイズ」に合わせる */
+.text-\[9px\] {
+  font-size: calc(9px * var(--nndd-font-scale, 1));
+}
+.text-\[10px\] {
+  font-size: calc(10px * var(--nndd-font-scale, 1));
+}
+.text-\[11px\] {
+  font-size: calc(11px * var(--nndd-font-scale, 1));
 }
