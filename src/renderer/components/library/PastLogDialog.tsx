@@ -54,6 +54,7 @@ export function PastLogDialog({ video, onClose }: { video: NNDDREVideo; onClose:
     try {
       const r = await window.nndd.invoke<PastLogResult>(IpcChannel.LIBRARY_PAST_LOG_FETCH, req);
       if (r.cancelled) setResult('中止しました。保存済みのコメントは変わっていません。');
+      else if (r.fetched === 0 && r.incomplete) setError('通信エラーなどで、取得できませんでした。もう一度試してください。');
       else if (r.fetched === 0) setResult('この日時より前のコメントはありませんでした。');
       else {
         const lines = [
