@@ -217,6 +217,8 @@ export class MyListClient {
    */
   static async addItem(mylistId: string, videoId: string): Promise<void> {
     await NicoContext.get().http.send('POST', NicoEndpoint.myMylistAddItem(mylistId, videoId));
+    // 外してから入れ直した動画は、itemId が前と変わる
+    this.ownItemIdCache.get(mylistId)?.delete(videoId);
   }
 
   /**
@@ -231,6 +233,10 @@ export class MyListClient {
         NicoEndpoint.myMylistDeleteItems(mylistId, itemIds.slice(i, i + DELETE_CHUNK_SIZE))
       );
     }
+    const known = this.ownItemIdCache.get(mylistId);
+    if (!known) return;
+    const removed = new Set(itemIds);
+    for (const [videoId, itemId] of known) if (removed.has(itemId)) known.delete(videoId);
   }
 
   /**
