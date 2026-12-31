@@ -51,7 +51,8 @@ export default defineConfig({
           'live-player': resolve(__dirname, 'src/renderer/live-player.html'),
           'live-comment': resolve(__dirname, 'src/renderer/live-comment.html'),
           'web-app': resolve(__dirname, 'src/renderer/web-app.html'),
-          comment: resolve(__dirname, 'src/renderer/comment.html')
+          comment: resolve(__dirname, 'src/renderer/comment.html'),
+          'comment-xml': resolve(__dirname, 'src/renderer/comment-xml.html')
         }
       }
     }

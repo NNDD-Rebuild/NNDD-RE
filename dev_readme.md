@@ -193,6 +193,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - **HLS の復旧**: 復号エラーは `VideoPlayer` が hls.js を作り直す。通信エラーは `onStreamError` で `PlayerApp` に任せ、視聴情報と URL を取り直して同じ位置から再開する (`handleStreamError`)
 - **`util/httpRange.ts` / `util/pathInside.ts`**: Range ヘッダーの解釈と「フォルダの配下か」の判定。配信系 (`StreamServer` / `LocalVideoProtocol` / `NnddHttpServer`) とファイル操作はこれを使い、`startsWith` で判定しない
 - **`CommentWindowManager`**: コメント別ウィンドウの管理
+- **`CommentXmlWindowManager`**: コメントファイル (XML) の中身をそのまま一覧で見るウィンドウ (`comment-xml.html` / `CommentXmlApp.tsx`)。「動画を開く」で `.xml` を指定すると開く
 - **`LivePlayerManager`** / **`LiveCommentWindowManager`**: 生放送プレイヤー / コメントリスト浮動ウィンドウ (下記「ニコニコ生放送」)
 - **`ExternalPlayer`**: 外部プレイヤー起動
 - **`src/main/protocol/CmdProtocol.ts`** (`nndd-re-cmd://`): 外部起動用 (ブラウザ拡張等)。`app.setAsDefaultProtocolClient` で登録。`play/videoId` / `download/videoId` / `mylist/mylistId` / `live/programId` / `liveRecord/programId` / `sendLogin/code[/accountId]` に対応

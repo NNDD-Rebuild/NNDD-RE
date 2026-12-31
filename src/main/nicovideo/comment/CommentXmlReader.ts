@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { XMLParser } from 'fast-xml-parser';
 import {
+  type CommentXmlRow,
   type NNDDREComment,
   type NgUpReplacement,
   CommentPosition,
@@ -64,6 +65,32 @@ export class CommentXmlReader {
       if (ngWord) out.push({ ngWord, changeValue: decode(o['@_changeValue']) });
     }
     return out;
+  }
+
+  /** コメントXMLの <chat> を、属性も本文も書かれているままで返す (ビューア用)。コメントのファイルでなければ例外 */
+  static parseRaw(xml: string): CommentXmlRow[] {
+    const parser = new XMLParser({
+      ignoreAttributes: false,
+      attributeNamePrefix: '@_',
+      cdataPropName: '__cdata',
+      trimValues: false,
+      parseTagValue: false,
+      processEntities: PROCESS_ENTITIES
+    });
+    const doc = parser.parse(xml) as Record<string, unknown> | undefined;
+    // 空の <packet></packet> は '' になる
+    if (!doc || !('packet' in doc)) throw new Error('コメントのファイルではありません');
+    const packet = doc.packet as { chat?: unknown } | string | undefined;
+    const chats = typeof packet === 'object' && packet ? packet.chat : undefined;
+    const list = Array.isArray(chats) ? chats : chats !== undefined ? [chats] : [];
+    return list.map((ch: unknown) => {
+      // 属性の無い <chat>本文</chat> は文字列になる
+      if (typeof ch !== 'object' || ch === null) return { attrs: {}, text: String(ch ?? '') };
+      const obj = ch as Record<string, unknown>;
+      const attrs: Record<string, string> = {};
+      for (const [k, v] of Object.entries(obj)) if (k.startsWith('@_')) attrs[k.slice(2)] = String(v);
+      return { attrs, text: String(obj['#text'] ?? obj['__cdata'] ?? '') };
+    });
   }
 
   static parse(xml: string): NNDDREComment[] {

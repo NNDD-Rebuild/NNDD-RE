@@ -1,4 +1,6 @@
 import { ipcMain, BrowserWindow } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
 import { IpcChannel } from '@shared/types';
 import type { NgListItem, NNDDREComment, PlayerLocalFiles, PostVideoCommentRequest, WatchPageInfo } from '@shared/types';
 import type { NowCommentId } from '@shared/utils/nowComment';
@@ -6,6 +8,7 @@ import { getConfigStore } from '../../config/ConfigStore';
 import { WatchInfoHandler, CommentClient, CommentXmlReader, CommentDiffUpdater, NicoContext } from '../../nicovideo';
 import { mergeNgWithServer, pullNgFromServer, pushNgAdd, pushNgRemove } from '../../nicovideo/ng/NgServerSync';
 import { PlayerManager } from '../../player/PlayerManager';
+import { CommentXmlWindowManager } from '../../player/CommentXmlWindowManager';
 import { CommentWindowManager, type CommentWindowInitData } from '../../player/CommentWindowManager';
 import { AccountManager } from '../../nicovideo/auth/AccountManager';
 import { createLogger } from '../../util/Logger';
@@ -203,6 +206,25 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
       return { ...result, files: PlayerManager.get().resolveLocalFiles(xmlPath) };
     }
   );
+
+  // --- コメントファイル (XML) ビューア ---
+  const xmlWinMgr = CommentXmlWindowManager.get();
+  const checkXmlPath = (filePath: unknown): string => {
+    if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || !fs.existsSync(filePath)) {
+      throw new Error('ファイルが見つかりません');
+    }
+    if (path.extname(filePath).toLowerCase() !== '.xml') throw new Error('コメントのファイルではありません');
+    return path.resolve(filePath);
+  };
+  ipcMain.handle(IpcChannel.COMMENT_XML_OPEN, (_e, filePath: unknown) => {
+    xmlWinMgr.open(checkXmlPath(filePath));
+    return true;
+  });
+  ipcMain.handle(IpcChannel.COMMENT_XML_CURRENT, () => xmlWinMgr.currentFile);
+  ipcMain.handle(IpcChannel.COMMENT_XML_READ, async (_e, filePath: unknown) =>
+    CommentXmlReader.parseRaw(await fs.promises.readFile(checkXmlPath(filePath), 'utf-8'))
+  );
+  ipcMain.handle(IpcChannel.COMMENT_XML_PARSE, (_e, xml: unknown) => CommentXmlReader.parseRaw(String(xml)));
 
   // --- コメントウィンドウ ---
   const commentWinMgr = CommentWindowManager.get();

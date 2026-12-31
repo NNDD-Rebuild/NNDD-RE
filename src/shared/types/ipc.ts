@@ -401,6 +401,18 @@ export const IpcChannel = {
   UPDATE_INSTALL: 'nndd:update:install',
   UPDATE_EVENT: 'nndd:update:event',
 
+  // コメントファイル (XML) ビューア (別 BrowserWindow)
+  /** ビューアでファイルを開く。args: (絶対パス) */
+  COMMENT_XML_OPEN: 'nndd:commentXml:open',
+  /** ビューアが、開くよう指定されているファイルを取りに来る → 絶対パス (無ければ null) */
+  COMMENT_XML_CURRENT: 'nndd:commentXml:current',
+  /** Main→ビューア: 別のファイルを表示する */
+  COMMENT_XML_SHOW: 'nndd:commentXml:show',
+  /** ファイルの中身を CommentXmlRow[] で返す。args: (絶対パス) */
+  COMMENT_XML_READ: 'nndd:commentXml:read',
+  /** ドロップされたファイルの文字列を CommentXmlRow[] にする */
+  COMMENT_XML_PARSE: 'nndd:commentXml:parse',
+
   // コメントウィンドウ (別 BrowserWindow)
   /** Player→Main: コメントウィンドウを開く/フォーカス */
   COMMENT_WINDOW_OPEN: 'nndd:comment:window:open',

@@ -25,6 +25,12 @@ export const CommentSize = {
 export type CommentSizeValue =
   typeof CommentSize[keyof typeof CommentSize];
 
+/** コメントファイル (XML) の <chat> 1つ分。属性は書かれているまま */
+export interface CommentXmlRow {
+  attrs: Record<string, string>;
+  text: string;
+}
+
 /**
  * NNDDREComment - 再生時のコメント表現
  * 元: src/org/mineap/nndd/model/NNDDREComment.as と nicovideo4as の Comment.as

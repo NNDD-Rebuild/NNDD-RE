@@ -7,6 +7,7 @@ import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 
 const VIDEO_FILTERS = [
   { name: '動画', extensions: ['mp4', 'm4a', 'flv', 'webm', 'mkv', 'avi', 'mov', 'swf'] },
+  { name: 'コメントファイル', extensions: ['xml'] },
   { name: 'すべてのファイル', extensions: ['*'] }
 ];
 
@@ -15,6 +16,7 @@ const ABSOLUTE_PATH = /^(?:[a-zA-Z]:[\\/]|\\\\|\/)/;
 
 /**
  * 「動画を開く」ダイアログ。動画ID/URL またはローカルの動画ファイルを指定して再生する。
+ * コメントファイル (.xml) なら、中身を一覧で見るウィンドウを開く。
  * 元: VideoSourceSelectWindow.mxml
  */
 export function OpenVideoDialog({ onClose }: { onClose: () => void }): JSX.Element {
@@ -40,8 +42,9 @@ export function OpenVideoDialog({ onClose }: { onClose: () => void }): JSX.Eleme
     const input = source.trim().replace(/^"(.*)"$/, '$1');
     if (!input) return;
     if (ABSOLUTE_PATH.test(input)) {
+      const isXml = /\.xml$/i.test(input);
       try {
-        await window.nndd.invoke(IpcChannel.VIDEO_OPEN_FILE, input);
+        await window.nndd.invoke(isXml ? IpcChannel.COMMENT_XML_OPEN : IpcChannel.VIDEO_OPEN_FILE, input);
         onClose();
       } catch (e) {
         setError(toUserFriendlyErrorMessage(e));
@@ -86,7 +89,7 @@ export function OpenVideoDialog({ onClose }: { onClose: () => void }): JSX.Eleme
       >
         <div className="text-sm font-semibold">動画を開く</div>
         <label className="block text-xs text-nndd-subtext">
-          動画のソースまたは動画IDを入力 (URLのドロップも可)
+          動画のソースまたは動画IDを入力 (URLのドロップも可)。コメントファイル (.xml) は中身を一覧で表示
         </label>
         <div className="flex gap-2">
           <input
@@ -119,7 +122,7 @@ export function OpenVideoDialog({ onClose }: { onClose: () => void }): JSX.Eleme
             onClick={() => void handlePlay()}
             className="text-xs px-4 py-1 bg-nndd-accent text-white rounded hover:opacity-80"
           >
-            再生
+            {/\.xml"?$/i.test(source.trim()) ? 'コメントを表示' : '再生'}
           </button>
         </div>
       </div>
