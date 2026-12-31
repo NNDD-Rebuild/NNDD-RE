@@ -264,7 +264,6 @@ export default function PlayerApp(): JSX.Element {
   } = usePlaylist({
     watchVideoId: watch?.videoId,
     currentVideoId,
-    isLocal,
     isLocalRef,
     watchRef,
     playInfoRef,
@@ -560,7 +559,7 @@ export default function PlayerApp(): JSX.Element {
     await window.nndd.invoke(window.nndd.channels.VIDEO_DELETE_CACHE, vid);
     if (seq !== initSeqRef.current) return;
     try {
-      await initStreaming(vid, audioOnlyRef.current, resumeSec);
+      await initStreaming(vid, audioOnlyRef.current, resumeSec, undefined, getFolderVideos());
     } catch (e) {
       if (seq !== initSeqRef.current) return;
       giveUpPlayback(vid, toUserFriendlyErrorMessage(e));
@@ -600,11 +599,13 @@ export default function PlayerApp(): JSX.Element {
     return true;
   };
 
+  /** @param folderPlaylist 壊れたローカルファイルの代わりに再生するとき、続けて再生するフォルダの一覧 */
   const initStreaming = async (
     videoId: string,
     isAudioOnly?: boolean,
     resumeSec?: number,
-    forceAllowHistory?: boolean
+    forceAllowHistory?: boolean,
+    folderPlaylist: string[] = []
   ): Promise<void> => {
     const seq = initSeqRef.current;
     const preloaded = preloadRef.current;
@@ -613,6 +614,7 @@ export default function PlayerApp(): JSX.Element {
     preloadRef.current = null;
 
     resetVideoState(false);
+    updateFolderVideos(folderPlaylist);
     forceAllowHistoryRef.current = !!forceAllowHistory;
     playInfoRef.current = { videoId, title: videoId, thumbnailUrl: '', isLocal: false, isNiconicoVideo: true };
     // 1. WatchPageInfo を取得（プリロードキャッシュ優先）
@@ -1191,9 +1193,9 @@ export default function PlayerApp(): JSX.Element {
   };
 
   /** 「プレイリスト」タブに出す、連続再生中の一覧。一覧から再生していないときは undefined (タブを出さない) */
-  const isFolderQueue = searchPlaylist.length === 0 && isLocal && folderVideos.length > 0;
+  const isFolderQueue = searchPlaylist.length === 0 && folderVideos.length > 0;
   const queueEntries = isFolderQueue ? folderVideos : searchPlaylist;
-  const playQueue: PlayQueueControls | undefined = isWebPlayer || (searchPlaylist.length === 0 && !(isLocal && autoNextFolder)) ? undefined : {
+  const playQueue: PlayQueueControls | undefined = isWebPlayer || (searchPlaylist.length === 0 && !((isLocal || isFolderQueue) && autoNextFolder)) ? undefined : {
     queue: {
       kind: isFolderQueue ? 'folder' : 'list',
       entries: queueEntries,
@@ -1457,7 +1459,7 @@ export default function PlayerApp(): JSX.Element {
                   : 'opacity-0 pointer-events-none'
               ].join(' ')}
             >
-              {(!isWebPlayer || !isFullscreen || (isLocal && folderVideos.length > 1) || canPostComment) && (
+              {(!isWebPlayer || !isFullscreen || folderVideos.length > 1 || canPostComment) && (
                 <div
                   className={[
                     'absolute right-0 bottom-full transition-opacity duration-200',
@@ -1465,7 +1467,7 @@ export default function PlayerApp(): JSX.Element {
                   ].join(' ')}
                 >
                   <div className="flex items-center justify-end gap-2 px-2 py-0.5 rounded-tl bg-black/70" style={{ zoom: controlZoom }}>
-                    {isLocal && folderVideos.length > 1 && (
+                    {folderVideos.length > 1 && (
                       <label className="flex items-center gap-1 text-xs text-nndd-subtext cursor-pointer select-none hover:text-nndd-text">
                         <input
                           type="checkbox"
