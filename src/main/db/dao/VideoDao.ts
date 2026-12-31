@@ -216,6 +216,10 @@ export class VideoDao {
     // 動画IDの無い動画はパスをキーにしているので、キーと、パスで残している再生位置・再生履歴も新しいパスにする
     const newKey = row.key === row.uri ? newUri : row.key;
     if (newKey !== row.key) {
+      // 移動先に、もう無いファイルの登録が残っていることがある (キーは重複できない)
+      for (const stale of this.db.prepare('SELECT id FROM NNDDREVideo WHERE key = ? AND id <> ?').all(newKey, row.id) as { id: number }[]) {
+        this.delete(stale.id);
+      }
       this.db.prepare('UPDATE OR REPLACE resume_position SET videoKey = ? WHERE videoKey = ?').run(newKey, row.key);
       this.db.prepare('UPDATE history SET videoId = ? WHERE videoId = ?').run(newKey, row.key);
     }
