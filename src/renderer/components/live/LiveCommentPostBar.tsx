@@ -62,6 +62,8 @@ export function LiveCommentPostBar({ isLoggedIn, accountType, getVpos, onPosted 
     const body = text.trim();
     if (!body || sending) return;
     setSending(true);
+    // 送信を待つ間も次のコメントを打てるように、先に空にする
+    setText('');
     try {
       const req: LivePostCommentRequest = {
         text: body,
@@ -74,9 +76,9 @@ export function LiveCommentPostBar({ isLoggedIn, accountType, getVpos, onPosted 
       // 自分のコメントが先に配信側から流れてくることがあるので、応答を待たずに知らせる
       onPosted?.(body, anonymous);
       await window.nndd.invoke<LivePostCommentResult>(IpcChannel.LIVE_POST_COMMENT, req);
-      setText('');
       flash('投稿しました');
     } catch (e) {
+      setText((t) => t || body);
       flash(`投稿に失敗しました: ${toUserFriendlyErrorMessage(e)}`);
     } finally {
       setSending(false);
@@ -140,7 +142,7 @@ export function LiveCommentPostBar({ isLoggedIn, accountType, getVpos, onPosted 
           type="text"
           value={text}
           maxLength={LIVE_COMMENT_MAX_LENGTH}
-          disabled={disabled || sending}
+          disabled={disabled}
           placeholder={disabled ? 'コメント投稿にはログインが必要です' : 'コメントを入力 (Enter で投稿)'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

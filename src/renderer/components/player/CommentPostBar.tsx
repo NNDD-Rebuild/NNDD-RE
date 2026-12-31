@@ -102,6 +102,8 @@ export function CommentPostBar({ watch, video, onPosted }: Props): JSX.Element {
     const commands = [...new Set([color, size, position, font, ...parseCommandInput(freeCommands)].filter(Boolean))];
     const vposMs = Math.round((video?.currentTime ?? 0) * 1000);
     setSending(true);
+    // 送信を待つ間も次のコメントを打てるように、先に空にする
+    setText('');
     try {
       const req: PostVideoCommentRequest = { body, vposMs, commands, anonymous };
       const res = await window.nndd.invoke<PostVideoCommentResult>(IpcChannel.VIDEO_POST_COMMENT, watch, req);
@@ -125,9 +127,9 @@ export function CommentPostBar({ watch, video, onPosted }: Props): JSX.Element {
         strokeColor: parsed.strokeColor,
         fork: 'main'
       });
-      setText('');
       flash('投稿しました');
     } catch (e) {
+      setText((t) => t || body);
       flash(`投稿に失敗しました: ${toUserFriendlyErrorMessage(e)}`);
     } finally {
       setSending(false);
@@ -207,7 +209,7 @@ export function CommentPostBar({ watch, video, onPosted }: Props): JSX.Element {
           type="text"
           value={text}
           maxLength={VIDEO_COMMENT_MAX_LENGTH}
-          disabled={disabled || sending}
+          disabled={disabled}
           placeholder={loggedIn === false ? 'コメント投稿にはログインが必要です' : 'コメントを入力 (Enter で投稿)'}
           onChange={(e) => setText(e.target.value)}
           // プレイヤーのショートカット (スペース・矢印など) に奪われないようにする
