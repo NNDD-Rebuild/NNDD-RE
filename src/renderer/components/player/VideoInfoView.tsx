@@ -114,7 +114,12 @@ export function VideoInfoView({
   onAddNg,
   onRemoveNg
 }: Props): JSX.Element {
-  const [tab, setTab] = useState<Tab>('info');
+  /** 選ばれているタブ。今の動画で出せないものなら 'info' を出し、出せる動画になったら戻す (動画の読み込み中は、いったん動画情報が空になるため) */
+  const [selectedTab, setTab] = useState<Tab>('info');
+  // 関連動画は、連続再生ON中はDL済み動画を経由してもタブ・取得を止めない (でないと2本目以降で連続再生が止まる)
+  const canShowRelated = !!watch?.videoId && (!isLocal || autoNextRelated);
+  const tab: Tab =
+    (selectedTab === 'series' && !watch?.series) || (selectedTab === 'related' && !canShowRelated) ? 'info' : selectedTab;
   // 生放送は過去コメ/今コメの区別がなく、コメントリストに全件出すので過去コメントタブは出さない
   const isLiveVideo = !!videoId && isSavedLiveId(videoId);
   const [controlUiSize] = useConfig('player.controlUiSize');
@@ -176,19 +181,6 @@ export function VideoInfoView({
   useEffect(() => {
     if (!hasPlayQueue) setTab((t) => (t === 'playlist' ? 'info' : t));
   }, [hasPlayQueue]);
-
-  // シリーズ無しの動画に切り替わった時、シリーズタブを 'info' に戻す
-  useEffect(() => {
-    if (!watch?.series && tab === 'series') setTab('info');
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- タブ切替では発火させず、動画のシリーズ有無が変わった時だけ判定する
-  }, [watch?.series]);
-
-  // videoId不明、またはローカル再生(連続再生OFF時)に切り替わった時、関連動画タブを 'info' に戻す。
-  // 連続再生ON中はDL済み動画を経由してもタブ・取得を止めない (でないと2本目以降で連続再生が止まる)
-  useEffect(() => {
-    if ((!watch?.videoId || (isLocal && !autoNextRelated)) && tab === 'related') setTab('info');
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- タブ切替では発火させず、動画・再生元・連続再生設定が変わった時だけ判定する
-  }, [watch?.videoId, isLocal, autoNextRelated]);
 
   // タブ変更時に過去コメントタブのアクティブ状態を親に通知
   const prevTabRef = useRef<Tab>(tab);
@@ -395,7 +387,7 @@ export function VideoInfoView({
               onClick={() => setTab('series')}
             />
           )}
-          {watch?.videoId && (!isLocal || autoNextRelated) && (
+          {canShowRelated && (
             <TabButton
               label="関連動画"
               active={tab === 'related'}
@@ -432,7 +424,7 @@ export function VideoInfoView({
             onAutoNextChange={onAutoNextChange}
             onPageLoaded={onSeriesPageLoaded}
           />
-        ) : tab === 'related' && watch?.videoId && (!isLocal || autoNextRelated) ? (
+        ) : tab === 'related' && watch?.videoId ? (
           <RelatedTabContent
             videoId={watch.videoId}
             autoNext={autoNextRelated}
