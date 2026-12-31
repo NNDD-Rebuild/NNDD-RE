@@ -97,11 +97,19 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     return library.videoDao.getById(id);
   });
 
+  /** 取得中の動画か。取得したファイルは、始めたときのフォルダと名前で保存されるので、終わるまで移動・削除・名前の変更をさせない */
+  const isDownloading = (uri: string): boolean => {
+    const videoId = extractVideoIdFromPath(uri);
+    return !!videoId && ctx.dlManager.isRunning(videoId);
+  };
+  const DOWNLOADING_MESSAGE = 'この動画はダウンロード中です。終わってから、もう一度試してください';
+
   /** 動画を付属ファイルごと削除して、一覧から外す。動画ファイルを消せなければ、何も変えずに例外にする */
   const deleteVideo = async (id: number): Promise<void> => {
     const fsmod = await import('node:fs');
     const pmod = await import('node:path');
     const video = library.videoDao.getById(id);
+    if (video && isDownloading(video.uri)) throw new Error(DOWNLOADING_MESSAGE);
     if (video) {
       const dir = pmod.dirname(video.uri);
       const base = pmod.basename(video.uri).replace(/\.[^.]+$/, '');
@@ -155,11 +163,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
 
   ipcMain.handle(IpcChannel.LIBRARY_VIDEO_EDIT, async (e, req: VideoEditRequest) => {
     const uri = library.videoDao.getById(req.id)?.uri;
-    const videoId = uri ? extractVideoIdFromPath(uri) : null;
-    // 取得中のファイルは、始めたときの名前で保存される
-    if (videoId && ctx.dlManager.isRunning(videoId)) {
-      throw new Error('この動画はダウンロード中です。終わってから、もう一度試してください');
-    }
+    if (uri && isDownloading(uri)) throw new Error(DOWNLOADING_MESSAGE);
     await editVideo(library, req, async () => {
       const options: MessageBoxOptions = {
         type: 'warning',
@@ -193,9 +197,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     };
     const videoId = extractVideoIdFromPath(uriOf());
     if (!videoId || !isVideoId(videoId)) throw new Error('この動画の過去ログは取得できません');
-    if (ctx.dlManager.isRunning(videoId)) {
-      throw new Error('この動画はダウンロード中です。終わってから、もう一度試してください');
-    }
+    if (ctx.dlManager.isRunning(videoId)) throw new Error(DOWNLOADING_MESSAGE);
     const controller = new AbortController();
     pastLogRun = controller;
     const cancelled: PastLogResult = { cancelled: true, fetched: 0, added: 0, oldestUnixSec: null, incomplete: false };
@@ -747,6 +749,10 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
         if (!video) continue;
         const newUri = pmod.join(targetFolder, pmod.basename(video.uri));
         if (pmod.relative(video.uri, newUri) === '') continue; // もう移動先にある
+        if (isDownloading(video.uri)) {
+          failed.push(`${video.videoName}: ダウンロード中のため移動できません`);
+          continue;
+        }
         const dir = pmod.dirname(video.uri);
         const base = pmod.basename(video.uri).replace(/\.[^.]+$/, '');
         const videoId = LibraryScanner.extractVideoId(base);
@@ -773,6 +779,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
           const dest = pmod.join(targetFolder, pmod.basename(src));
           try { fsmod.renameSync(src, dest); } catch (e) { log.warn('move error:', src, '->', dest, e); }
         }
+        if (videoId) ctx.dlManager.relocateVideo(videoId, dir, targetFolder);
         const movedThumb = video.thumbUrl ? pmod.join(targetFolder, pmod.basename(video.thumbUrl)) : '';
         library.videoDao.relocateVideo(id, newUri, movedThumb && fsmod.existsSync(movedThumb) ? movedThumb : video.thumbUrl);
       }
@@ -882,6 +889,9 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     if (!isInsideDir(library.videoDir, folderPath)) throw new Error('ライブラリの外のフォルダは削除できません');
     assertNoDatabaseIn(folderPath);
     if (!fsmod.existsSync(library.videoDir)) throw new Error('動画の保存先を開けません。ドライブの接続を確認してください');
+    if (ctx.dlManager.isRunningIn(folderPath)) {
+      throw new Error('このフォルダへダウンロード中です。終わってから、もう一度試してください');
+    }
     let failure: unknown = null;
     try {
       fsmod.rmSync(folderPath, { recursive: true, force: true });

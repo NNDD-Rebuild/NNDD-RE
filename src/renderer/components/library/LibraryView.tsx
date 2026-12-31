@@ -354,7 +354,7 @@ function LibraryPane(): JSX.Element {
     try {
       const r = await window.nndd.invoke<LibraryDeleteResult>(IpcChannel.LIBRARY_DELETE_MANY, targets.map((v) => v.id));
       if (r.failed.length > 0) {
-        setMoveError(`${r.failed.length} 件を削除できませんでした。再生中なら閉じてから、もう一度試してください: ${r.failed.join('、')}`);
+        setMoveError(`${r.failed.length} 件を削除できませんでした。再生中・ダウンロード中なら終わってから、もう一度試してください: ${r.failed.join('、')}`);
       } else if (r.notFound > 0) {
         setMoveError(`${r.notFound} 件は、一覧の内容が変わっていたため削除していません。もう一度選んで削除してください`);
       } else showToast(`${r.deleted}件を削除しました`);

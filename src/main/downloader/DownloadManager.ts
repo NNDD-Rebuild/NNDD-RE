@@ -326,6 +326,11 @@ export class DownloadManager extends EventEmitter {
     this.relocateItems((q) => (isSameOrInsideDir(src, q.saveDir) ? path.join(dest, path.relative(src, q.saveDir)) : null));
   }
 
+  /** 動画を別のフォルダへ移したとき、同じ動画のまだ始めていない項目の保存先も合わせる (2つのフォルダに分かれないように) */
+  relocateVideo(videoId: string, from: string, to: string): void {
+    this.relocateItems((q) => (q.videoId === videoId && path.relative(from, q.saveDir) === '' ? to : null));
+  }
+
   /** @param destOf 新しい保存先。変えないものは null */
   private relocateItems(destOf: (item: DownloadQueueItem) => string | null): void {
     let changed = false;
