@@ -694,11 +694,26 @@ export default function PlayerApp(): JSX.Element {
     const vid = watchRef.current?.videoId ?? playInfoRef.current?.videoId;
     const w = watchRef.current;
     if (!vid || !w) return;
-    const stream = await window.nndd
-      .invoke<StreamUrlResult>(window.nndd.channels.VIDEO_GET_STREAM_URL, vid, w, audioOnlyRef.current, qualityId)
-      .catch((e: unknown): Partial<StreamUrlResult> => ({ error: toUserFriendlyErrorMessage(e) }));
+    const fetchStream = (info: WatchPageInfo): Promise<Partial<StreamUrlResult>> =>
+      window.nndd
+        .invoke<StreamUrlResult>(window.nndd.channels.VIDEO_GET_STREAM_URL, vid, info, audioOnlyRef.current, qualityId)
+        .catch((e: unknown) => ({ error: toUserFriendlyErrorMessage(e) }));
     // 待っている間に、別の動画や別の画質が選ばれた
-    if (seq !== initSeqRef.current || selectedQualityIdRef.current !== qualityId) return;
+    const isStale = (): boolean => seq !== initSeqRef.current || selectedQualityIdRef.current !== qualityId;
+    let stream = await fetchStream(w);
+    if (isStale()) return;
+    if (stream.error || !stream.contentUrl) {
+      // 視聴情報に入っている配信用の鍵は約 10 分で切れるので、取り直してもう一度だけ試す
+      const fresh = await window.nndd
+        .invoke<WatchPageInfo>(window.nndd.channels.VIDEO_GET_WATCH_INFO, vid, forceAllowHistoryRef.current)
+        .catch(() => null);
+      if (isStale()) return;
+      if (fresh) {
+        stream = await fetchStream(fresh);
+        if (isStale()) return;
+        if (stream.contentUrl) setWatch(fresh);
+      }
+    }
     if (stream.error || !stream.contentUrl) {
       setSelectedQualityId(playingQualityIdRef.current);
       setNotice(`画質を変更できませんでした。${stream.error ? toUserFriendlyErrorMessage(stream.error) : ''}`);

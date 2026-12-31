@@ -134,6 +134,9 @@ const videoTempRoot = (): string => path.join(os.tmpdir(), 'nndd-video-dl');
 /** 自動リトライまでの待ち時間 (秒)。回数がこれを超えたら最後の値を使う */
 const RETRY_DELAYS_SEC = [5, 15, 30, 60];
 
+/** 視聴情報を使い回してよい時間 (ms)。中に入っている配信用の鍵は、約 10 分で切れる */
+const WATCH_KEY_REUSE_MS = 5 * 60_000;
+
 /** やり直しても直らない失敗か (削除・非公開など) */
 function isPermanentError(message: string): boolean {
   return /^VIDEO_(DELETED|RESTRICTED):/.test(message);
@@ -825,6 +828,7 @@ export class DownloadManager extends EventEmitter {
       // ログイン経由 (v3) で取得する。ゲスト経由 (v3_guest) の threadKey は
       // nvComment API 側で INVALID_TOKEN 扱いされ、過去コメント全量取得に失敗するため。
       const watch = await WatchInfoHandler.fetchWatchInfoRaw(item.videoId, true);
+      const watchFetchedAt = Date.now();
       item.videoName = watch.title;
       this.emit('change', item);
 
@@ -960,7 +964,11 @@ export class DownloadManager extends EventEmitter {
         );
 
         this.updateStatus(item, DownloadStatusType.VIDEO);
-        await this.downloadVideoWithFallback(item, watch, outputPath, ac.signal);
+        // コメントの取得が長引くと、視聴情報に入っている配信用の鍵が切れている
+        const videoWatch =
+          Date.now() - watchFetchedAt > WATCH_KEY_REUSE_MS ? await WatchInfoHandler.fetchWatchInfoRaw(item.videoId, true) : watch;
+        if (ac.signal.aborted) throw new Error('aborted');
+        await this.downloadVideoWithFallback(item, videoWatch, outputPath, ac.signal);
         // ファイルが無いのに登録すると「DL済み」と表示され、自動DLの対象からも外れてしまう
         if (!fs.existsSync(outputPath)) {
           throw new Error(`ダウンロードした動画ファイルが見つかりません: ${outputPath}`);
