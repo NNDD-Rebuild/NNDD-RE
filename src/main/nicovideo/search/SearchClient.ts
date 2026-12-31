@@ -66,7 +66,7 @@ export class SearchClient {
     if (videoId) {
       // ID/URL で直接指定された動画は除外の対象にしない
       const item = await this.fetchByVideoId(videoId);
-      if (item) return { items: [item], totalCount: 1, nextOffset: 1, excludedCount: 0 };
+      if (item) return { items: [item], totalCount: 1, nextOffset: 1, excludedCount: 0, foundById: true };
     }
     try {
       return await this.searchWith(opts, apiMode);

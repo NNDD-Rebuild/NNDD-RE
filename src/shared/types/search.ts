@@ -85,6 +85,8 @@ export interface SearchResponse {
   excludedCount: number;
   /** スナップショット検索につながらず、nvapi で検索し直した結果か */
   fellBack?: boolean;
+  /** 検索語の動画ID (または URL) で見つかった、その動画だけの結果か */
+  foundById?: boolean;
 }
 
 /**
