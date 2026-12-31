@@ -158,6 +158,7 @@ export function LogSendPanel({ onClose }: { onClose: () => void }): JSX.Element 
         setSentId(res.id);
         setPreview(null);
         loadHistory();
+        if (res.notRecorded) setError('ログは送信できましたが、送信の履歴を保存できませんでした。このログは、アプリからは削除できません');
       } else {
         setError(res.error);
       }

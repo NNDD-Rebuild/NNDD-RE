@@ -159,14 +159,20 @@ export async function sendLogExport(previewId: string): Promise<LogExportSendRes
     if (!json.id) return { ok: false, error: '送信先から正しい応答がなかったため、送信できたか確認できませんでした。もう一度試してください' };
     // 送信中にプレビューを作り直していたら、そちらは残す
     if (cached?.id === previewId) cached = null;
-    addLogUpload({
-      id: json.id,
-      deleteToken: json.deleteToken ?? null,
-      uploadedAt: new Date().toISOString(),
-      bytes: body.length,
-      range: meta.range
-    });
     log.info('log uploaded:', json.id, `${body.length} bytes`);
+    try {
+      addLogUpload({
+        id: json.id,
+        deleteToken: json.deleteToken ?? null,
+        uploadedAt: new Date().toISOString(),
+        bytes: body.length,
+        range: meta.range
+      });
+    } catch (e) {
+      // 送信は済んでいるので、失敗とは伝えない (もう一度送らせない)
+      log.warn('could not record the upload:', e);
+      return { ok: true, id: json.id, notRecorded: true };
+    }
     return { ok: true, id: json.id };
   } catch (e) {
     log.warn('log upload error:', e);

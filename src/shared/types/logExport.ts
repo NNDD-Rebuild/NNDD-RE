@@ -28,7 +28,8 @@ export interface LogExportPreview {
   truncated: boolean;
 }
 
-export type LogExportSendResult = { ok: true; id: string } | { ok: false; error: string };
+/** notRecorded: 送信はできたが、送信の履歴を残せなかった (アプリからは削除できない) */
+export type LogExportSendResult = { ok: true; id: string; notRecorded?: boolean } | { ok: false; error: string };
 
 /** 送信済みログの履歴 (削除トークンは含めない) */
 export interface LogExportHistoryItem {
