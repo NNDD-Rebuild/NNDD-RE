@@ -456,7 +456,7 @@ export class DownloadManager extends EventEmitter {
     if (idx < 0) return false;
     const item = this.queue[idx];
     if (this.running.has(id)) return false; // 実行中は削除不可
-    if (item.hasUnsavedRecording || (item.isLive && !item.isRecording)) void this.removeLiveTemp(item.id);
+    if (item.hasUnsavedRecording) void this.removeLiveTemp(item.id);
     this.forget(item);
     this.queue.splice(idx, 1);
     this.emit('change', { ...item, status: DownloadStatusType.CANCELED });
@@ -642,15 +642,13 @@ export class DownloadManager extends EventEmitter {
     return path.join(recordingTempRoot(), id);
   }
 
-  private async removeLiveTemp(id: string): Promise<void> {
+  private removeLiveTemp(id: string): Promise<void> {
     const dir = this.liveTempDir(id);
-    try {
+    return this.removeTemp(id, async () => {
       // 先に録画の情報を消す。大きなフォルダの削除中に終了しても、次回起動時に同じ録画を保存し直さない
       await fs.promises.rm(path.join(dir, RECORDING_MANIFEST_FILE), { force: true });
       await fs.promises.rm(dir, { recursive: true, force: true });
-    } catch (e) {
-      log.warn('live download tempDir cleanup failed:', e);
-    }
+    });
   }
 
   /** 実行中のジョブを止める。録画は破棄せず、ここまでの録画を保存して終わらせる */
@@ -751,6 +749,7 @@ export class DownloadManager extends EventEmitter {
     this.retryAt.delete(item.id);
     this.commentsDone.delete(item.id);
     if (!item.isLive) void this.removeVideoTemp(item.id);
+    else if (!item.isRecording) void this.removeLiveTemp(item.id);
   }
 
   private videoTempDir(id: string): string {
@@ -758,8 +757,13 @@ export class DownloadManager extends EventEmitter {
   }
 
   private removeVideoTemp(id: string): Promise<void> {
+    return this.removeTemp(id, () => fs.promises.rm(this.videoTempDir(id), { recursive: true, force: true }));
+  }
+
+  /** 一時フォルダを消す。同じアイテムの前の後片付けがまだなら、終わってから行う */
+  private removeTemp(id: string, remove: () => Promise<void>): Promise<void> {
     const job = (this.tempCleanups.get(id) ?? Promise.resolve())
-      .then(() => fs.promises.rm(this.videoTempDir(id), { recursive: true, force: true }))
+      .then(remove)
       .catch((e) => log.warn('download tempDir cleanup failed:', e))
       .finally(() => {
         if (this.tempCleanups.get(id) === job) this.tempCleanups.delete(id);
@@ -1129,6 +1133,8 @@ export class DownloadManager extends EventEmitter {
    */
   private async runLiveItem(item: DownloadQueueItem, ac: AbortController): Promise<void> {
     const signal = ac.signal;
+    // 失敗した項目をすぐリトライしたときなど、前回の後片付けと重ならないようにする
+    await this.tempCleanups.get(item.id);
     const tempDir = this.liveTempDir(item.id);
     const record = item.isRecording ?? false;
     // 録画は終わっているが保存できていないもの。番組には接続せず、結合からやり直す
@@ -1150,6 +1156,7 @@ export class DownloadManager extends EventEmitter {
     if (record) this.recordStops.set(item.id, stop);
     let lastMergeEmit = 0;
     let keepTemp = false;
+    let succeeded = false;
     const meter = new TransferMeter();
     const isFileIdTaken = (fileId: string): boolean => {
       const uri = this.library.videoDao.getByKey(fileId, true)?.uri;
@@ -1237,6 +1244,7 @@ export class DownloadManager extends EventEmitter {
         description: result.program.description
       };
       this.library.videoDao.insertOrUpdate(video, this.library.videoDao.ensureFileDir(item.saveDir));
+      succeeded = true;
       item.hasUnsavedRecording = false;
       const warnings: string[] = [];
       if (result.interruptedReason && !stop.signal.aborted) warnings.push(`途中までの録画です (${result.interruptedReason})`);
@@ -1255,8 +1263,10 @@ export class DownloadManager extends EventEmitter {
       throw e;
     } finally {
       this.recordStops.delete(item.id);
-      // アプリの終了で止めたタイムシフトは、次回の起動時に続きから取得する
-      if (!keepTemp && !this.quitIds.has(item.id)) await this.removeLiveTemp(item.id);
+      // 一時停止・アプリの終了・取得の失敗で止まったタイムシフトは、取得済みの分を残して続きから始める。結合の失敗は最初からやり直す
+      const paused = this.pausingIds.has(item.id) || this.resumingIds.has(item.id);
+      const fetchFailed = !signal.aborted && phase !== 'merge' && phase !== 'done' && !succeeded;
+      if (!keepTemp && (record || (!paused && !fetchFailed))) await this.removeLiveTemp(item.id);
     }
   }
 
