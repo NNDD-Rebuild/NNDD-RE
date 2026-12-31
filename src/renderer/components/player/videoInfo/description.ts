@@ -13,10 +13,8 @@ export function descriptionLinkUrl(e: React.MouseEvent<HTMLElement>): string | n
  * 動画は設定 player.openVideoLinkInPlayer が ON ならプレイヤー、それ以外は外部ブラウザで開く
  */
 export function openDescriptionUrl(url: string, openVideoLinkInPlayer: boolean): void {
-  const mylistMatch =
-    url.match(/nicovideo\.jp\/my\/mylist\/(\d+)/) ??
-    url.match(/nicovideo\.jp\/mylist\/(\d+)/);
-  const seriesMatch = url.match(/nicovideo\.jp\/series\/(\d+)/);
+  const mylistMatch = url.match(/nicovideo\.jp\/(?:my\/|user\/\d+\/)?mylist\/(\d+)/);
+  const seriesMatch = url.match(/nicovideo\.jp\/(?:user\/\d+\/)?series\/(\d+)/);
   const videoMatch = openVideoLinkInPlayer
     ? url.match(/nicovideo\.jp\/watch\/((?:sm|nm|so|ss)\d+)/)
     : null;
@@ -67,18 +65,26 @@ function createLink(doc: Document, url: string): HTMLElement {
   return a;
 }
 
+/** URL の後ろに続く閉じかっこを外す。URL の中に開きかっこがあれば、URL の一部とみなす */
+function trimClosingParens(url: string): string {
+  let end = url.length;
+  while (url[end - 1] === ')' && url.slice(0, end).split(')').length > url.slice(0, end).split('(').length) end--;
+  return url.slice(0, end);
+}
+
 /** 文字の中の URL・動画ID (sm/nm/so/ss)・mylist/数字 をリンクにして追加する */
 function appendLinkified(doc: Document, text: string, out: Node): void {
   const re = /(https?:\/\/[a-zA-Z0-9\-._~:/?#[\]@!$&'()*+,;=%]+)|\b((?:sm|nm|so|ss)\d+)\b|\bmylist\/(\d+)\b/g;
   let last = 0;
   for (const m of text.matchAll(re)) {
-    const url = safeUrl(m[1] ?? (m[2] ? `${NicoApi.WATCH_PAGE}${m[2]}` : `${NicoApi.MYLIST_PAGE}${m[3]}`));
+    const label = m[1] ? trimClosingParens(m[1]) : m[0];
+    const url = safeUrl(m[1] ? label : (m[2] ? `${NicoApi.WATCH_PAGE}${m[2]}` : `${NicoApi.MYLIST_PAGE}${m[3]}`));
     if (!url) continue;
     out.appendChild(doc.createTextNode(text.slice(last, m.index)));
     const a = createLink(doc, url);
-    a.textContent = m[0];
+    a.textContent = label;
     out.appendChild(a);
-    last = m.index + m[0].length;
+    last = m.index + label.length;
   }
   out.appendChild(doc.createTextNode(text.slice(last)));
 }
