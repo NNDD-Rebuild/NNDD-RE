@@ -79,6 +79,8 @@ export interface SearchResponse {
   items: SearchResultItem[];
   /** API 上の総件数 (除外前) */
   totalCount: number;
+  /** ページを送って取得できる件数。API には、先頭から取得できる件数に上限がある */
+  reachableCount: number;
   /** 次のページの取得開始位置 (API 上の位置) */
   nextOffset: number;
   /** このページを作る途中で除外した件数 */

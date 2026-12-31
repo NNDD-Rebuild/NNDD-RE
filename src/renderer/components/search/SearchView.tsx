@@ -50,6 +50,8 @@ interface PersistedState {
   sortType: NNDDRESearchSortTypeValue;
   results: SearchResultItem[];
   total: number;
+  /** ページを送って取得できる件数 (API の上限があるので、total より少ないことがある) */
+  reachable?: number;
   page: number;
   /** 表示中の結果が除外ありの検索か */
   appliedExclude?: boolean;
@@ -88,6 +90,7 @@ export function SearchView(): JSX.Element {
   );
   const [results, setResults] = useState<SearchResultItem[]>(persisted?.results ?? []);
   const [total, setTotal] = useState(persisted?.total ?? 0);
+  const [reachable, setReachable] = useState(persisted?.reachable ?? persisted?.total ?? 0);
   const [page, setPage] = useState(persisted?.page ?? 1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,12 +142,12 @@ export function SearchView(): JSX.Element {
   // sessionStorage に保存
   useEffect(() => {
     const state: PersistedState = {
-      word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts, applied, fellBack
+      word, type, sortType, results, total, reachable, page, appliedExclude, excludedCount, pageStarts, applied, fellBack
     };
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(state));
     } catch { /* ignore */ }
-  }, [word, type, sortType, results, total, page, appliedExclude, excludedCount, pageStarts, applied, fellBack]);
+  }, [word, type, sortType, results, total, reachable, page, appliedExclude, excludedCount, pageStarts, applied, fellBack]);
 
   /** 検索結果を画面の状態へ反映する */
   const applyResponse = (r: SearchResponse, targetPage: number, exclude: boolean, cond: SearchCondition): void => {
@@ -154,6 +157,7 @@ export function SearchView(): JSX.Element {
     selection.clear();
     setResults(r.items);
     setTotal(r.totalCount);
+    setReachable(r.reachableCount);
     setPage(targetPage);
     setAppliedExclude(exclude);
     setExcludedCount(r.excludedCount);
@@ -365,9 +369,9 @@ export function SearchView(): JSX.Element {
     handleSearch(1, { word: s.word, type: s.type, sortType: s.sortType });
   };
 
-  // 除外ありだと総ページ数は分からないので、次のページの開始位置が総件数の手前かで判断する
-  const totalPages = total > 0 ? Math.ceil(total / LIMIT) : 0;
-  const hasNext = appliedExclude ? (pageStarts[page] ?? total) < total : page < totalPages;
+  // 除外ありだと総ページ数は分からないので、次のページの開始位置が取得できる件数の手前かで判断する
+  const totalPages = Math.ceil(reachable / LIMIT);
+  const hasNext = appliedExclude ? (pageStarts[page] ?? reachable) < reachable : page < totalPages;
 
   return (
     <div className="h-full flex">

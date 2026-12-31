@@ -35,6 +35,8 @@ export interface SearchOptions {
 
 /** 除外ありの検索で1回に取得する件数 (両 API の上限) */
 const EXCLUDE_CHUNK = 100;
+/** 先頭から取得できる件数の上限。これより後のページを頼むと、エラー (HTTP 400) になる */
+const MAX_REACHABLE: Record<SearchApiMode, number> = { snapshot: 100_000, nvapi: 5_000 };
 /** 除外ありの検索で1ページあたりに投げるリクエストの上限 */
 const MAX_EXCLUDE_REQUESTS = 10;
 
@@ -66,7 +68,7 @@ export class SearchClient {
     if (videoId) {
       // ID/URL で直接指定された動画は除外の対象にしない
       const item = await this.fetchByVideoId(videoId);
-      if (item) return { items: [item], totalCount: 1, nextOffset: 1, excludedCount: 0, foundById: true };
+      if (item) return { items: [item], totalCount: 1, reachableCount: 1, nextOffset: 1, excludedCount: 0, foundById: true };
     }
     try {
       return await this.searchWith(opts, apiMode);
@@ -86,10 +88,13 @@ export class SearchClient {
   private static async searchWith(opts: SearchOptions, apiMode: SearchApiMode): Promise<SearchResponse> {
     if (opts.excludePaid) return this.searchExcludingPaid(opts, apiMode);
     const res = await this.fetchPage(opts, apiMode);
+    const limit = opts.limit ?? 32;
     return {
       items: this.applyCachedThumbs(res.items),
       totalCount: res.totalCount,
-      nextOffset: (opts.offset ?? 0) + (opts.limit ?? 32),
+      // 上限をまたぐページも取得できない
+      reachableCount: Math.min(res.totalCount, Math.floor(MAX_REACHABLE[apiMode] / limit) * limit),
+      nextOffset: (opts.offset ?? 0) + limit,
       excludedCount: 0
     };
   }
@@ -128,11 +133,12 @@ export class SearchClient {
       }
       // チャンクを読み切った (100件に満たない応答でも次のチャンクへ進む)
       if (items.size < limit) offset = chunkStart + EXCLUDE_CHUNK;
-      if (offset >= totalCount) break;
+      if (offset >= Math.min(totalCount, MAX_REACHABLE[apiMode])) break;
     }
     return {
       items: this.applyCachedThumbs([...items.values()]),
       totalCount,
+      reachableCount: Math.min(totalCount, MAX_REACHABLE[apiMode]),
       nextOffset: offset,
       excludedCount
     };
