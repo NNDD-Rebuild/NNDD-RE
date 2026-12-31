@@ -328,6 +328,8 @@ export const IpcChannel = {
   LIVE_RECORD_UNRESERVE: 'nndd:live:recordUnreserve',
   /** 録画予約の一覧 (LiveProgramListResult) */
   LIVE_RECORD_RESERVATIONS: 'nndd:live:recordReservations',
+  /** 録画を始めた・放送が終わっていたため、録画予約が一覧から外れた (main → renderer) */
+  LIVE_RECORD_RESERVATIONS_CHANGED: 'nndd:live:recordReservationsChanged',
   /** ニコ生ゲーム (akashic) の external.api: HTTP 要求を Cookie 付きで代理送信 → LiveAkashicApiResponse */
   LIVE_AKASHIC_API: 'nndd:live:akashicApi',
   /** フォロー中の番組一覧 ({ status: 'onair' | 'reserved', offset }) → LiveProgramListResult */

@@ -324,6 +324,8 @@ function ProgramCard({
  */
 export function LiveView(): JSX.Element {
   const [subTab, setSubTab] = useState<SubTab>('followOnair');
+  const subTabRef = useRef(subTab);
+  subTabRef.current = subTab;
   const isLoggedIn = useAppStore((s) => s.isLoggedIn);
   const activeAccountId = useAppStore((s) => s.accounts.activeId);
   const importRevision = useAppStore((s) => s.importRevision);
@@ -622,10 +624,20 @@ export function LiveView(): JSX.Element {
   /** 録画予約済みの番組ID */
   const [reservedIds, setReservedIds] = useState<Set<string>>(new Set());
   useEffect(() => {
-    window.nndd
-      .invoke<LiveProgramListResult>(IpcChannel.LIVE_RECORD_RESERVATIONS)
-      .then((r) => setReservedIds(new Set(r.programs.map((x) => x.programId))))
-      .catch(() => {});
+    const loadReserved = (): Promise<void> =>
+      window.nndd
+        .invoke<LiveProgramListResult>(IpcChannel.LIVE_RECORD_RESERVATIONS)
+        .then((r) => {
+          const ids = new Set(r.programs.map((x) => x.programId));
+          setReservedIds(ids);
+          if (subTabRef.current !== 'recordReservations') return;
+          setPrograms((prev) => prev.filter((x) => ids.has(x.programId)));
+          setTotal(r.total);
+        })
+        .catch(() => {});
+    void loadReserved();
+    // 録画が始まるなどして予約が外れたら、「予約済み」の表示も外す
+    return window.nndd.on(IpcChannel.LIVE_RECORD_RESERVATIONS_CHANGED, () => void loadReserved());
     // 録画予約はアカウントごと。切り替えやデータ移動のあとは読み込み直す
   }, [activeAccountId, importRevision]);
 

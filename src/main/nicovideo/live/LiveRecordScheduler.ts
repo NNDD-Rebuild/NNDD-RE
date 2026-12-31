@@ -35,7 +35,9 @@ export class LiveRecordScheduler {
 
   constructor(
     private readonly dlManager: DownloadManager,
-    private readonly trayManager: TrayManager | null | undefined
+    private readonly trayManager: TrayManager | null | undefined,
+    /** 利用者の操作によらずに、予約が一覧から外れたときに呼ぶ */
+    private readonly onTaken: () => void
   ) {}
 
   start(): void {
@@ -126,6 +128,7 @@ export class LiveRecordScheduler {
     const next = all.filter((x) => !(x.programId === r.programId && x.account === r.account));
     if (next.length === all.length) return false;
     getConfigStore().set('liveRecordReservations', next);
+    this.onTaken();
     return true;
   }
 

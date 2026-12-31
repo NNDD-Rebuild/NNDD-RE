@@ -1,6 +1,6 @@
 import type { BrowserWindow } from 'electron';
 import type { LibraryManager } from '../db/LibraryManager';
-import type { NgListItem } from '@shared/types';
+import { IpcChannel, type NgListItem } from '@shared/types';
 import { createLogger } from '../util/Logger';
 import { getConfigStore } from '../config/ConfigStore';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
@@ -125,7 +125,10 @@ export function registerIpcHandlers(
   channelWatcher.start();
   const liveFollowNotifier = new LiveFollowNotifier();
   liveFollowNotifier.apply();
-  const liveRecordScheduler = new LiveRecordScheduler(dlManager, trayManager);
+  const liveRecordScheduler = new LiveRecordScheduler(dlManager, trayManager, () => {
+    const win = mainWindowGetter?.();
+    if (win && !win.isDestroyed()) win.webContents.send(IpcChannel.LIVE_RECORD_RESERVATIONS_CHANGED);
+  });
   liveRecordScheduler.start();
 
   const ctx: IpcHandlerContext = {
