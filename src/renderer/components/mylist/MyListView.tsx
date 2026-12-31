@@ -319,7 +319,7 @@ export function MyListView(): JSX.Element {
     try {
       if (ml.type === RssType.SERIES) {
         const seriesId = ml.myListUrl.match(/series\/(\d+)/)?.[1] ?? ml.myListUrl;
-        const result = await window.nndd.invoke<SeriesFetchResult>(IpcChannel.SERIES_FETCH, seriesId);
+        const result = await window.nndd.invoke<SeriesFetchResult>(IpcChannel.SERIES_FETCH_ALL, seriesId);
         if (seq !== itemsSeqRef.current) return;
         if (!result) { setItems([]); setTotalItems(0); return; }
         setDescription(result.description);
@@ -490,7 +490,7 @@ export function MyListView(): JSX.Element {
     }
   };
 
-  /** pendingSeriesId で指定されたシリーズを一時表示 (SERIES_FETCH → 直接setItems) */
+  /** pendingSeriesId で指定されたシリーズを一時表示 (SERIES_FETCH_ALL → 直接setItems) */
   const showSeries = async (seriesId: string): Promise<void> => {
     const seq = ++itemsSeqRef.current;
     setLoading(true);
@@ -498,7 +498,7 @@ export function MyListView(): JSX.Element {
     try {
       let failure = 'シリーズの情報を取得できませんでした';
       const result = await window.nndd
-        .invoke<SeriesFetchResult>(IpcChannel.SERIES_FETCH, seriesId)
+        .invoke<SeriesFetchResult>(IpcChannel.SERIES_FETCH_ALL, seriesId)
         .catch((e: unknown) => {
           failure = toUserFriendlyErrorMessage(e);
           return null;

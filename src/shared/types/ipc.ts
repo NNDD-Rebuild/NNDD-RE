@@ -124,8 +124,10 @@ export const IpcChannel = {
   MYLIST_FETCH_INFO: 'nndd:mylist:fetchInfo',
   /** {url, type, page, pageSize} から動画一覧をページ指定で取得 → {items: MyListItem[], total: number, description?: string} */
   MYLIST_FETCH_PAGE: 'nndd:mylist:fetchPage',
-  /** シリーズIDからアイテム一覧を取得 → {name: string, items: {videoId:string,title:string}[]} */
+  /** シリーズIDから1ページ分 (100件) の一覧を取得 (プレイヤー用。再生中の動画があるページを探す) */
   SERIES_FETCH: 'nndd:series:fetch',
+  /** シリーズIDから全ページ分の一覧を取得 → {name, description, items} */
+  SERIES_FETCH_ALL: 'nndd:series:fetchAll',
   /** マイリストの表示名を更新 */
   MYLIST_UPDATE_NAME: 'nndd:mylist:updateName',
   /** マイリストの登録先を変える ({url, newUrl, name}) → 変更後の {url, type}。このアプリの登録だけで、ニコニコ側は変えない */

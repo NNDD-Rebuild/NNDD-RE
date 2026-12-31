@@ -70,7 +70,7 @@ export function usePendingMylistNavigation({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchItems は呼び出し側で安定化されていないため、pending ID が来た時だけ処理する
   }, [pendingMylistId]);
 
-  // pendingSeriesId 処理: シリーズを一時表示 (SERIES_FETCH → 直接setItems)
+  // pendingSeriesId 処理: シリーズを一時表示 (SERIES_FETCH_ALL → 直接setItems)
   useEffect(() => {
     if (!pendingSeriesId) return;
     const seriesId = pendingSeriesId;

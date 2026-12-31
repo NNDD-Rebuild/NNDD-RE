@@ -216,6 +216,14 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
     return res;
   });
 
+  ipcMain.handle(IpcChannel.SERIES_FETCH_ALL, async (_e, seriesId: string) => {
+    const account = AccountManager.key;
+    const res = await SeriesClient.fetchAllVideos(seriesId);
+    const id = SeriesClient.extractSeriesId(seriesId);
+    if (id) library.myListDao.setVideoIds(account, seriesUrl(id), res.items.map((it) => it.videoId));
+    return res;
+  });
+
   ipcMain.handle(IpcChannel.VIDEO_GET_RELATED, async (_e, videoId: string) => {
     const ctx = NicoContext.get();
     interface RecommendContent {

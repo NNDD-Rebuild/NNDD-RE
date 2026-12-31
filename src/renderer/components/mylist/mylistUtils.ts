@@ -32,7 +32,7 @@ export function selectedName(selected: Selected): string {
 /** マイリストのページサイズ (ページネーションはマイリストのみ) */
 export const PAGE_SIZE = 100;
 
-/** SERIES_FETCH の戻り値 */
+/** SERIES_FETCH_ALL の戻り値 */
 export type SeriesFetchResult = {
   name: string;
   description?: string;

@@ -136,16 +136,16 @@ export class SeriesClient {
     return mkResult(firstItems, name, 1, totalPages, description);
   }
 
-  /** シリーズ全体の動画一覧を全ページ分まとめて取得 (自動DL用) */
+  /** シリーズ全体の動画一覧を全ページ分まとめて取得 */
   static async fetchAllVideos(
     seriesIdOrUrl: string
-  ): Promise<{ name: string; items: SeriesVideoItem[] }> {
+  ): Promise<Pick<SeriesFetchResult, 'name' | 'description' | 'items'>> {
     const first = await this.fetchPage(seriesIdOrUrl, 1);
     const items = [...first.items];
     for (let p = 2; p <= first.totalPages; p++) {
       const res = await this.fetchPage(seriesIdOrUrl, p);
       items.push(...res.items);
     }
-    return { name: first.name, items };
+    return { name: first.name, description: first.description, items };
   }
 }

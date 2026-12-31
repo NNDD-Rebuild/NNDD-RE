@@ -455,6 +455,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 | `RANKING_FETCH` | ランキング取得 |
 | `MYLIST_LIST` / `MYLIST_GET` | マイリスト一覧 / 個別取得 |
 | `MYLIST_RENEW` | マイリストの新着を再取得 |
+| `SERIES_FETCH` / `SERIES_FETCH_ALL` | シリーズの動画一覧。1ページ分 (プレイヤー用) / 全件 (マイリストタブ用) |
 | `MYLIST_UNPLAYED` / `MYLIST_UNPLAYED_CHANGED` | 未再生の件数 (URL → 件数) / 変わったことの通知 (main → 全ウィンドウ) |
 | `MYLIST_UPDATE_SOURCE` | 登録したマイリストの URL・種別・表示名の変更 |
 | `PLAYLIST_CLEAR` / `PLAYLIST_EXPORT_M3U` / `PLAYLIST_IMPORT_M3U` | 自作プレイリストを空にする / m3u の書き出し・取り込み (ファイルの選択も main で行う) |
