@@ -414,7 +414,8 @@ async function ensureStreamSession(
     if (!relogin.ok) throw e;
 
     log.info('auto relogin succeeded, retrying stream session:', videoId);
-    const freshInfo = await WatchInfoHandler.fetchWatchInfo(videoId);
+    // 「履歴を残して再生」を選んでログイン扱いで取得していたら、同じ扱いで取り直す
+    const freshInfo = await WatchInfoHandler.fetchWatchInfo(videoId, hideHistory && !info.guestFetched);
     return await new WatchSession(freshInfo).ensure(audioOnly, videoQualityId);
   }
 }

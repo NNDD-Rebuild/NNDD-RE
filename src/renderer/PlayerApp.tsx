@@ -567,7 +567,7 @@ export default function PlayerApp(): JSX.Element {
     await window.nndd.invoke(window.nndd.channels.VIDEO_DELETE_CACHE, vid);
     if (seq !== initSeqRef.current) return;
     try {
-      await initStreaming(vid, audioOnlyRef.current, resumeSec, undefined, getFolderVideos());
+      await initStreaming(vid, audioOnlyRef.current, resumeSec, forceAllowHistoryRef.current, getFolderVideos());
     } catch (e) {
       if (seq !== initSeqRef.current) return;
       giveUpPlayback(vid, toUserFriendlyErrorMessage(e));
