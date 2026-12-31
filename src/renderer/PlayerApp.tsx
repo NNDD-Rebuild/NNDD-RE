@@ -208,7 +208,7 @@ export default function PlayerApp(): JSX.Element {
 
   useEffect(() => { srcRef.current = src; }, [src]);
   useEffect(() => { isLocalRef.current = isLocal; }, [isLocal]);
-  useEffect(() => { watchRef.current = watch; }, [watch]);
+  watchRef.current = watch;
 
   /** ブラウザ版は別ウィンドウを開けないため、window設定でも常にタブ表示にフォールバックする */
   const isWebPlayer = (globalThis as { __NNDD_WEB__?: boolean }).__NNDD_WEB__ === true;
@@ -244,6 +244,7 @@ export default function PlayerApp(): JSX.Element {
     updateSearchPlaylist,
     getSearchPlaylist,
     getFolderVideos,
+    indexOfCurrent,
     updateFolderVideos,
     isRepeatingSingle,
     isAutoPlayActive,
@@ -263,7 +264,6 @@ export default function PlayerApp(): JSX.Element {
     onRelatedLoaded
   } = usePlaylist({
     watchVideoId: watch?.videoId,
-    currentVideoId,
     isLocalRef,
     watchRef,
     playInfoRef,
@@ -1199,10 +1199,10 @@ export default function PlayerApp(): JSX.Element {
     queue: {
       kind: isFolderQueue ? 'folder' : 'list',
       entries: queueEntries,
-      currentIndex: queueEntries.indexOf(isFolderQueue ? currentLocalPathRef.current : currentVideoId ?? ''),
+      currentIndex: isFolderQueue ? queueEntries.indexOf(currentLocalPathRef.current) : indexOfCurrent(queueEntries),
       labelOf: isFolderQueue
         ? (p) => (p.split(/[\\/]/).pop() ?? p).replace(/\.[^.]+$/, '')
-        : (id) => searchTitles[id] ?? (id === currentVideoId ? watch?.title : undefined) ?? id
+        : (id) => searchTitles[id] ?? (indexOfCurrent([id]) === 0 ? watch?.title : undefined) ?? id
     },
     onPlay: (index) => openVideo(isFolderQueue
       ? {

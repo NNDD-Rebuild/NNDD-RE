@@ -29,7 +29,6 @@ function stepIndex(length: number, idx: number, step: 1 | -1, loop: boolean): nu
  */
 export function usePlaylist({
   watchVideoId,
-  currentVideoId,
   isLocalRef,
   watchRef,
   playInfoRef,
@@ -40,8 +39,6 @@ export function usePlaylist({
 }: {
   /** watch?.videoId (関連動画の取得トリガ) */
   watchVideoId: string | undefined;
-  /** watch?.videoId ?? playInfoRef.current?.videoId */
-  currentVideoId: string | undefined;
   isLocalRef: MutableRefObject<boolean>;
   watchRef: MutableRefObject<WatchPageInfo | null>;
   playInfoRef: MutableRefObject<PlayInfo | null>;
@@ -125,6 +122,16 @@ export function usePlaylist({
   const getSearchPlaylist = (): string[] => searchPlaylistRef.current;
   const getFolderVideos = (): string[] => folderVideosRef.current;
 
+  /**
+   * 一覧の中で、今の動画がある位置。無ければ -1。
+   * 数字だけの ID で開いたチャンネル動画は、開いた後の動画情報の ID が so… に変わるので、開いたときの ID でも探す
+   */
+  const indexOfCurrent = (ids: readonly string[]): number => {
+    const idx = ids.indexOf(watchRef.current?.videoId ?? '');
+    return idx >= 0 ? idx : ids.indexOf(playInfoRef.current?.videoId ?? '');
+  };
+  const indexInSeries = (items: readonly MyListItem[]): number => indexOfCurrent(items.map((i) => i.videoId));
+
   /** 一覧の中で idx の次 (前) にあたる位置。無ければ -1。全体リピート中は端で反対側へ回る */
   const nextIndex = (list: readonly unknown[], idx: number): number => stepIndex(list.length, idx, 1, repeatAllRef.current);
   const prevIndex = (list: readonly unknown[], idx: number): number => stepIndex(list.length, idx, -1, repeatAllRef.current);
@@ -170,7 +177,7 @@ export function usePlaylist({
     const currentId = watchRef.current?.videoId ?? playInfoRef.current?.videoId;
     if (autoNextSeriesRef.current) {
       const items = seriesItemsRef.current;
-      const idx = items.findIndex((i) => i.videoId === currentId);
+      const idx = indexInSeries(items);
       if (idx >= 0 && idx < items.length - 1) return items[idx + 1].videoId;
     }
     if (autoNextRelatedRef.current) {
@@ -179,7 +186,7 @@ export function usePlaylist({
     }
     const pl = searchPlaylistRef.current;
     if (pl.length > 0) {
-      const next = nextIndex(pl, pl.indexOf(currentId ?? ''));
+      const next = nextIndex(pl, indexOfCurrent(pl));
       if (next >= 0) return pl[next];
     }
     return null;
@@ -191,8 +198,7 @@ export function usePlaylist({
 
     if (autoNextSeriesRef.current) {
       const items = seriesItemsRef.current;
-      const currentId = watchRef.current?.videoId ?? playInfoRef.current?.videoId;
-      const idx = items.findIndex((i) => i.videoId === currentId);
+      const idx = indexInSeries(items);
       if (idx >= 0 && idx < items.length - 1) {
         openVideo({
           videoId: items[idx + 1].videoId, autoNext: true, audioOnly: isAudio,
@@ -245,8 +251,7 @@ export function usePlaylist({
 
     const pl = searchPlaylistRef.current;
     if (pl.length > 0) {
-      const currentId = watchRef.current?.videoId ?? playInfoRef.current?.videoId;
-      const next = nextIndex(pl, pl.indexOf(currentId ?? ''));
+      const next = nextIndex(pl, indexOfCurrent(pl));
       if (next >= 0) {
         openVideo({
           videoId: pl[next], searchPlaylist: pl, autoNext: true, audioOnly: isAudio,
@@ -259,11 +264,9 @@ export function usePlaylist({
   };
 
   const getActivePlaylist = (): ActivePlaylist | null => {
-    const currentId = watchRef.current?.videoId ?? playInfoRef.current?.videoId;
-
     const pl = searchPlaylistRef.current;
-    if (pl.length > 0 && currentId) {
-      const idx = pl.indexOf(currentId);
+    if (pl.length > 0) {
+      const idx = indexOfCurrent(pl);
       if (idx >= 0) return { type: 'search', list: pl, idx };
     }
 
@@ -274,8 +277,8 @@ export function usePlaylist({
     }
 
     const items = seriesItemsRef.current;
-    if (items.length > 0 && currentId) {
-      const idx = items.findIndex((i) => i.videoId === currentId);
+    if (items.length > 0) {
+      const idx = indexInSeries(items);
       if (idx >= 0) return { type: 'series', list: items, idx };
     }
 
@@ -392,11 +395,11 @@ export function usePlaylist({
 
   /** 前後へ飛べるか。今の動画がどの一覧にも無ければ undefined (getActivePlaylist と同じ順に探す) */
   const canSkip = (step: 1 | -1): boolean | undefined => {
-    const searchIdx = currentVideoId ? searchPlaylist.indexOf(currentVideoId) : -1;
+    const searchIdx = indexOfCurrent(searchPlaylist);
     if (searchIdx >= 0) return stepIndex(searchPlaylist.length, searchIdx, step, repeatAll) >= 0;
     const folderIdx = folderVideos.indexOf(currentLocalPathRef.current);
     if (folderIdx >= 0) return stepIndex(folderVideos.length, folderIdx, step, repeatAll) >= 0;
-    const seriesIdx = currentVideoId ? seriesItems.findIndex((i) => i.videoId === currentVideoId) : -1;
+    const seriesIdx = indexInSeries(seriesItems);
     if (seriesIdx < 0) return undefined;
     return step === 1
       ? seriesIdx < seriesItems.length - 1 || seriesPageRef.current < seriesTotalPagesRef.current
@@ -493,6 +496,7 @@ export function usePlaylist({
     onAutoNextSeriesChange,
     onSeriesPageLoaded,
     onAutoNextRelatedChange,
-    onRelatedLoaded
+    onRelatedLoaded,
+    indexOfCurrent
   };
 }
