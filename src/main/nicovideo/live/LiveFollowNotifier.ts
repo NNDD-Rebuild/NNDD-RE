@@ -1,7 +1,7 @@
-import { Notification } from 'electron';
 import { getConfigStore } from '../../config/ConfigStore';
 import { LivePlayerManager } from '../../player/LivePlayerManager';
 import { createLogger } from '../../util/Logger';
+import { showNotification } from '../../util/notify';
 import { NicoContext } from '../NicoContext';
 import { AccountManager } from '../auth/AccountManager';
 import type { LiveProgramSummary } from '@shared/types';
@@ -81,22 +81,11 @@ export class LiveFollowNotifier {
       for (const p of started) seen.add(p.programId);
       if (started.length === 0) return;
       log.info(`follow programs started: ${started.map((p) => p.programId).join(',')}`);
-      if (!Notification.isSupported()) return;
       for (const p of started.slice(0, MAX_INDIVIDUAL)) {
-        const n = new Notification({
-          title: `${p.ownerName || 'フォロー中'} が生放送を開始`,
-          body: p.title,
-          silent: false
-        });
-        n.on('click', () => LivePlayerManager.get().open(p.programId));
-        n.show();
+        showNotification(`${p.ownerName || 'フォロー中'} が生放送を開始`, p.title, () => LivePlayerManager.get().open(p.programId));
       }
       if (started.length > MAX_INDIVIDUAL) {
-        new Notification({
-          title: 'フォロー中の生放送が始まりました',
-          body: `ほか ${started.length - MAX_INDIVIDUAL} 件`,
-          silent: false
-        }).show();
+        showNotification('フォロー中の生放送が始まりました', `ほか ${started.length - MAX_INDIVIDUAL} 件`);
       }
     } catch (e) {
       log.warn('live follow check failed', e);

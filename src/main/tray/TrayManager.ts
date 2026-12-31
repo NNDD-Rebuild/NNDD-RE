@@ -1,10 +1,11 @@
-import { Tray, Menu, BrowserWindow, nativeImage, app, Notification } from 'electron';
+import { Tray, Menu, BrowserWindow, nativeImage, app } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { IpcChannel } from '@shared/types';
 import { getConfigStore } from '../config/ConfigStore';
 import { revealAndSend, revealWindow } from '../util/windowBounds';
 import { createLogger } from '../util/Logger';
+import { showNotification } from '../util/notify';
 
 const log = createLogger('Tray');
 
@@ -108,14 +109,7 @@ export class TrayManager {
 
   /** 通知を表示 (DL完了等)。 */
   notify(title: string, body: string): void {
-    if (!Notification.isSupported()) return;
-    const n = new Notification({
-      title,
-      body,
-      silent: false
-    });
-    n.on('click', () => this.showMain());
-    n.show();
+    showNotification(title, body, () => this.showMain());
   }
 
   destroy(): void {
