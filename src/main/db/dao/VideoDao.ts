@@ -30,6 +30,9 @@ export interface ScanSnapshotRow {
   time: number;
 }
 
+/** 動画IDの無い動画はパスをキーにしているので、場所が変わったらキーも新しいパスにする */
+const MOVE_PATH_KEY = 'key = CASE WHEN key = uri THEN ? ELSE key END';
+
 /**
  * NNDDREVideo DAO
  * 元: src/org/mineap/nndd/library/sqlite/dao/NNDDREVideoDao.as
@@ -200,8 +203,8 @@ export class VideoDao {
    */
   relocateVideo(id: number, newUri: string, thumbUrl: string): void {
     this.db
-      .prepare('UPDATE NNDDREVideo SET uri = ?, thumbUrl = ?, dirpath_id = ? WHERE id = ?')
-      .run(newUri, thumbUrl, this.ensureFileDir(newUri.replace(/[\\/][^\\/]+$/, '')), id);
+      .prepare(`UPDATE NNDDREVideo SET ${MOVE_PATH_KEY}, uri = ?, thumbUrl = ?, dirpath_id = ? WHERE id = ?`)
+      .run(newUri, newUri, thumbUrl, this.ensureFileDir(newUri.replace(/[\\/][^\\/]+$/, '')), id);
   }
 
   /** 動画ファイルの名前や場所が変わったときに、一覧の名前とサムネイルのパスも合わせて更新する */
@@ -234,14 +237,14 @@ export class VideoDao {
         uri: string;
         thumbUrl: string | null;
       }[];
-      const update = this.db.prepare('UPDATE NNDDREVideo SET uri = ?, thumbUrl = ?, dirpath_id = ? WHERE id = ?');
+      const update = this.db.prepare(`UPDATE NNDDREVideo SET ${MOVE_PATH_KEY}, uri = ?, thumbUrl = ?, dirpath_id = ? WHERE id = ?`);
       let count = 0;
       for (const r of rows) {
         const uri = swap(r.uri);
         if (uri === null) continue;
         const thumb = r.thumbUrl ? swap(r.thumbUrl) : null;
         const dir = uri.replace(/[\\/][^\\/]+$/, '');
-        update.run(uri, thumb ?? r.thumbUrl, this.ensureFileDir(dir), r.id);
+        update.run(uri, uri, thumb ?? r.thumbUrl, this.ensureFileDir(dir), r.id);
         count++;
       }
       this.cleanupOrphanFiles();
