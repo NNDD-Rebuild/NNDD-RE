@@ -242,6 +242,9 @@ function FollowUsersPane({ tabs, onShow }: { tabs: React.ReactNode; onShow: () =
 
   // マウント時 + ログイン状態変化時に自動読み込み
   useEffect(() => {
+    // 取得に失敗したとき、前のアカウントの一覧を残さない
+    setAllItems([]);
+    setAllHasNext(false);
     void fetchAll(null);
   }, [isLoggedIn, activeAccountId, fetchAll]);
 
