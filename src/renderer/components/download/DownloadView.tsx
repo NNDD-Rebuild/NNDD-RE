@@ -115,9 +115,9 @@ export function DownloadView(): JSX.Element {
         return 'added';
       }
       // URL のまま登録すると、同じ動画をIDで登録したものと重複していても分からない
-      const res = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, {
-        videoId: extractVideoIdFromInput(id) ?? id
-      });
+      const inputId = extractVideoIdFromInput(id);
+      if (!inputId) throw new Error('動画IDかURLとして読み取れませんでした');
+      const res = await window.nndd.invoke<EnqueueResponse>(window.nndd.channels.DOWNLOAD_ENQUEUE, { videoId: inputId });
       if (res.alreadyQueued) counts.already++;
       else counts.added++;
       return 'added';
