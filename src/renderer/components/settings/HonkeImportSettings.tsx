@@ -19,7 +19,7 @@ const CATEGORY_LABELS: Record<
 > = {
   [HonkeImportCategory.CONFIG]: {
     label: "設定",
-    hint: "音量・コメント表示・画質などRE に対応する項目のみ",
+    hint: "音量・コメント表示・画質などRE に対応する項目のみ。DLの「スケジュール」は、本家が暗号化して保存しているため取り込めません (「ダウンロード」の設定で登録し直してください)",
   },
   [HonkeImportCategory.NG]: {
     label: "NGリスト",

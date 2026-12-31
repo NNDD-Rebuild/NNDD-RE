@@ -405,7 +405,12 @@ export class HonkeImporter {
         unsupported++;
         continue;
       }
-      const value = map.convert(raw);
+      const value = map.convert(raw, cfg);
+      // 本家で設定していないものと、2項目を1つにまとめた設定の2つ目は数えない
+      if (value === undefined || items.some((it) => it.reKey === map.reKey)) {
+        unsupported++;
+        continue;
+      }
       if (value === null) {
         skipped.push(`${k}=${raw}: RE の設定へ変換できません`);
         continue;

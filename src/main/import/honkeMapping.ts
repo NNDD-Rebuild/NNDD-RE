@@ -10,10 +10,13 @@ import {
 } from '@shared/types';
 import type { ConfigKey } from '../config/ConfigStore';
 
-/** 本家 config.xml のキーを RE の設定へ変換する。変換できない値は null */
+/**
+ * 本家 config.xml のキーを RE の設定へ変換する。cfg は config.xml の全項目 (2つの項目を1つにまとめるとき用)。
+ * 変換できない値は null、本家で設定していない (取り込む必要が無い) 値は undefined
+ */
 interface ConfigMapEntry {
   reKey: ConfigKey;
-  convert: (raw: string) => unknown | null;
+  convert: (raw: string, cfg: Record<string, string>) => unknown | null | undefined;
 }
 
 const toBool = (raw: string): boolean | null => {
@@ -30,6 +33,23 @@ const toNumber = (raw: string): number | null => {
 const toPort = (raw: string): number | null => {
   const n = toNumber(raw);
   return n !== null && Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null;
+};
+
+const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n));
+
+/** ジャンプ命令。本家は「有効にする」と「確認する」(どちらも既定はON) の2項目、RE は1項目 */
+const toJumpCommand = (_raw: string, cfg: Record<string, string>): string => {
+  if (toBool(cfg.isEnableJump ?? '') === false) return 'off';
+  return toBool(cfg.isAskToUserOnJump ?? '') === false ? 'auto' : 'ask';
+};
+
+/** 本家のライブラリの列 → RE の並び順。サムネイル・状態・保存場所の列は RE で並べ替えられない */
+const HONKE_LIBRARY_SORT_COLS: Record<string, string> = {
+  dataGridColumn_videoName: 'videoName',
+  dataGridColumn_date: 'creationDate',
+  dataGridColumn_pubdate: 'pubDate',
+  dataGridColumn_count: 'playCount',
+  dataGridColumn_time: 'time'
 };
 
 export const HONKE_CONFIG_MAP: Record<string, ConfigMapEntry> = {
@@ -69,6 +89,64 @@ export const HONKE_CONFIG_MAP: Record<string, ConfigMapEntry> = {
     convert: (raw) => {
       const notPlay = toBool(raw);
       return notPlay === null ? null : !notPlay;
+    }
+  },
+  isEnableJump: { reKey: 'player.jumpCommand', convert: toJumpCommand },
+  isAskToUserOnJump: { reKey: 'player.jumpCommand', convert: toJumpCommand },
+  commentScale: {
+    reKey: 'player.commentSizeScale',
+    convert: (raw) => {
+      const n = toNumber(raw);
+      return n === null ? null : clamp(n, 0.5, 2);
+    }
+  },
+  // 実行ファイルを指定していなければ、有効にしても再生できないため取り込まない
+  isEnableNativePlayer: {
+    reKey: 'externalPlayer.enabled',
+    convert: (raw, cfg) => (cfg.nativePlayerPath ? toBool(raw) : undefined)
+  },
+  nativePlayerPath: { reKey: 'externalPlayer.path', convert: (raw) => raw || undefined },
+  // 本家の「ウィンドウを閉じても終了しない」
+  isDisEnableAutoExit: { reKey: 'tray.minimizeToTray', convert: toBool },
+  isVersionCheckEnable: {
+    reKey: 'update.mode',
+    convert: (raw) => {
+      const enabled = toBool(raw);
+      return enabled === null ? null : enabled ? 'ask' : 'off';
+    }
+  },
+  libraryDataGridSortFieldName: {
+    reKey: 'ui.librarySortCol',
+    convert: (raw) => (raw ? (HONKE_LIBRARY_SORT_COLS[raw] ?? null) : undefined)
+  },
+  libraryDataGridSortDescending: {
+    reKey: 'ui.librarySortDir',
+    convert: (raw, cfg) => {
+      if (!HONKE_LIBRARY_SORT_COLS[cfg.libraryDataGridSortFieldName ?? '']) return undefined;
+      const desc = toBool(raw);
+      return desc === null ? null : desc ? 'desc' : 'asc';
+    }
+  },
+  // マイリストの自動更新。間隔は分、マイリストごとの待ち時間は本家がミリ秒、RE が秒
+  mylistRenewOnScheduleEnable: {
+    reKey: 'mylistRenew.mode',
+    convert: (raw) => {
+      const enabled = toBool(raw);
+      return enabled === null ? null : enabled ? 'interval' : 'off';
+    }
+  },
+  myListRenewScheduleTime: {
+    reKey: 'mylistRenew.intervalMin',
+    convert: (raw) => {
+      const n = toNumber(raw);
+      return n === null ? null : clamp(Math.round(n), 15, 1440);
+    }
+  },
+  myListRenewDelayOfMylist: {
+    reKey: 'mylistRenew.listDelaySec',
+    convert: (raw) => {
+      const n = toNumber(raw);
+      return n === null ? null : clamp(Math.ceil(n / 1000), 1, 600);
     }
   },
   isShowAlwaysNicowariArea: { reKey: 'player.nicowariAreaAlways', convert: toBool },
