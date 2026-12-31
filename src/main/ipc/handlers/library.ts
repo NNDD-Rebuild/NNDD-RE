@@ -104,12 +104,26 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
   };
   const DOWNLOADING_MESSAGE = 'この動画はダウンロード中です。終わってから、もう一度試してください';
 
+  /** 保存先のドライブが外れているか。外れていると、マウント先の空のフォルダだけが見えることがある */
+  const isStorageOffline = (uri: string): boolean => {
+    const root = isInsideDir(library.videoDir, uri) ? library.videoDir : path.parse(path.resolve(uri)).root;
+    try {
+      return fs.readdirSync(root).length === 0;
+    } catch {
+      return true;
+    }
+  };
+
   /** 動画を付属ファイルごと削除して、一覧から外す。動画ファイルを消せなければ、何も変えずに例外にする */
   const deleteVideo = async (id: number): Promise<void> => {
     const fsmod = await import('node:fs');
     const pmod = await import('node:path');
     const video = library.videoDao.getById(id);
     if (video && isDownloading(video.uri)) throw new Error(DOWNLOADING_MESSAGE);
+    // 登録だけを消すと、つなぎ直したあとの更新で、再生回数などが失われた状態で戻ってくる
+    if (video && !fsmod.existsSync(video.uri) && isStorageOffline(video.uri)) {
+      throw new Error('動画の保存先を開けません。ドライブの接続を確認してください');
+    }
     if (video) {
       const dir = pmod.dirname(video.uri);
       const base = pmod.basename(video.uri).replace(/\.[^.]+$/, '');
