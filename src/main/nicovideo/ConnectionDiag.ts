@@ -1,6 +1,6 @@
 import { NicoApi, NicoEndpoint } from '@shared/constants';
 import { NicoContext } from './NicoContext';
-import { AuthManager } from './auth/AuthManager';
+import { AuthManager, type LoginState } from './auth/AuthManager';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { createLogger } from '../util/Logger';
 
@@ -25,7 +25,7 @@ export interface DiagResult {
  */
 export class ConnectionDiag {
   static async runAll(): Promise<{
-    loggedIn: boolean;
+    loginState: LoginState;
     results: DiagResult[];
   }> {
     const targets: {
@@ -66,11 +66,11 @@ export class ConnectionDiag {
     ];
 
     // 応答しないサーバーがあると順番待ちが長くなるため、同時に確認する
-    const [loggedIn, ...results] = await Promise.all([
-      AuthManager.checkLoggedIn(),
+    const [loginState, ...results] = await Promise.all([
+      AuthManager.checkLoginState(),
       ...targets.map((t) => this.probe(t.name, t.url, t.method, t.body, t.noCookie))
     ]);
-    return { loggedIn, results };
+    return { loginState, results };
   }
 
   private static async probe(

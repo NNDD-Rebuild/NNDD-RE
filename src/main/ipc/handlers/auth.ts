@@ -130,7 +130,8 @@ export function startSessionCheck(ctx: IpcHandlerContext): void {
           log.info('session expired, auto relogin succeeded');
           return;
         }
-        if (result.noCredentials) return;
+        // 確認の途中で通信が切れたときも、セッションが切れたかは分からない
+        if (result.noCredentials || result.unreachable) return;
         // 確認中にアカウントが切り替わったら、前のアカウントの期限切れを知らせない
         if (AccountManager.key !== account) return;
         const mainWin = mainWindowGetter?.();

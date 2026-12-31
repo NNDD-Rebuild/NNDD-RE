@@ -13,7 +13,8 @@ interface DiagResult {
 }
 
 interface DiagResponse {
-  loggedIn: boolean;
+  /** ok: ログイン中 / expired: 未ログイン / unreachable: 通信できず確認できない */
+  loginState: 'ok' | 'expired' | 'unreachable';
   results: DiagResult[];
 }
 
@@ -81,8 +82,10 @@ export function ConnectionDiagnostics(): JSX.Element {
         <>
           <div className="mb-3 text-sm">
             ログイン状態:{' '}
-            {data.loggedIn ? (
+            {data.loginState === 'ok' ? (
               <StatusText kind="ok">● ログイン中</StatusText>
+            ) : data.loginState === 'unreachable' ? (
+              <StatusText kind="warn">ニコニコに接続できないため、確認できません</StatusText>
             ) : (
               <StatusText kind="warn">○ 未ログイン</StatusText>
             )}

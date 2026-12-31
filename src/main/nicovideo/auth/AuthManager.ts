@@ -194,6 +194,8 @@ export class AuthManager {
   static async switchAccount(id: string): Promise<{
     ok: boolean;
     needLogin?: boolean;
+    /** 通信できず、ログイン状態を確かめられない (アカウントは切り替わっている) */
+    unreachable?: boolean;
     error?: string;
   }> {
     if (!(await AccountManager.activate(id))) {
@@ -205,6 +207,7 @@ export class AuthManager {
       void AccountManager.refreshActiveProfile();
       return { ok: true };
     }
+    if (result.unreachable) return { ok: false, unreachable: true, error: result.error };
     return {
       ok: false,
       needLogin: true,

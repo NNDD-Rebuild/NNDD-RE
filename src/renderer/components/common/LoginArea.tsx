@@ -12,6 +12,7 @@ const RECHECK_MAX_MS = 5 * 60_000;
 interface SwitchResult {
   ok: boolean;
   needLogin?: boolean;
+  unreachable?: boolean;
   error?: string;
 }
 
@@ -85,6 +86,8 @@ export function LoginArea(): JSX.Element {
     });
   }, [setAccounts]);
 
+  /** もう一度確認する (アカウントを切り替えたとき、通信できなかった場合に使う) */
+  const recheckRef = useRef<() => void>(() => undefined);
   // 起動時: セッション確認 + 期限切れなら自動再ログイン。
   // 通信できなかったときは未ログインと決めつけず、つながるまで間隔を延ばしながら確認し直す
   useEffect(() => {
@@ -124,6 +127,7 @@ export function LoginArea(): JSX.Element {
       if (waiting) void check();
     };
     window.addEventListener('online', onOnline);
+    recheckRef.current = () => void check();
     void check();
     return () => {
       stopped = true;
@@ -176,6 +180,8 @@ export function LoginArea(): JSX.Element {
         setLoggedIn(true);
         return;
       }
+      // 通信が戻ったら、切り替えた先のアカウントでログイン状態を確かめ直す
+      if (res.unreachable) recheckRef.current();
       if (res.needLogin) {
         if (res.error) showToast(res.error, 5000);
         setLoginOpen(true);
