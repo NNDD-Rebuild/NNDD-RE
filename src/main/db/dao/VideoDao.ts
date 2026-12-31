@@ -30,8 +30,11 @@ export interface ScanSnapshotRow {
   time: number;
 }
 
-/** 動画IDの無い動画はパスをキーにしているので、場所が変わったらキーも新しいパスにする */
-const MOVE_PATH_KEY = 'key = CASE WHEN key = uri THEN ? ELSE key END';
+interface MovedRow {
+  id: number;
+  key: string;
+  uri: string;
+}
 
 /**
  * NNDDREVideo DAO
@@ -202,9 +205,23 @@ export class VideoDao {
    * 動画を別のフォルダへ移したときに、場所 (uri / dirpath_id) とサムネイルのパスを更新する。
    */
   relocateVideo(id: number, newUri: string, thumbUrl: string): void {
+    this.db.transaction(() => {
+      const row = this.db.prepare('SELECT id, key, uri FROM NNDDREVideo WHERE id = ?').get(id) as MovedRow | undefined;
+      if (row) this.moveRow(row, newUri, thumbUrl);
+    });
+  }
+
+  /** 1 件の場所を変える。トランザクションの中で呼ぶこと */
+  private moveRow(row: MovedRow, newUri: string, thumbUrl: string | null): void {
+    // 動画IDの無い動画はパスをキーにしているので、キーと、パスで残している再生位置・再生履歴も新しいパスにする
+    const newKey = row.key === row.uri ? newUri : row.key;
+    if (newKey !== row.key) {
+      this.db.prepare('UPDATE OR REPLACE resume_position SET videoKey = ? WHERE videoKey = ?').run(newKey, row.key);
+      this.db.prepare('UPDATE history SET videoId = ? WHERE videoId = ?').run(newKey, row.key);
+    }
     this.db
-      .prepare(`UPDATE NNDDREVideo SET ${MOVE_PATH_KEY}, uri = ?, thumbUrl = ?, dirpath_id = ? WHERE id = ?`)
-      .run(newUri, newUri, thumbUrl, this.ensureFileDir(newUri.replace(/[\\/][^\\/]+$/, '')), id);
+      .prepare('UPDATE NNDDREVideo SET key = ?, uri = ?, thumbUrl = ?, dirpath_id = ? WHERE id = ?')
+      .run(newKey, newUri, thumbUrl, this.ensureFileDir(newUri.replace(/[\\/][^\\/]+$/, '')), row.id);
   }
 
   /** 動画ファイルの名前や場所が変わったときに、一覧の名前とサムネイルのパスも合わせて更新する */
@@ -232,19 +249,15 @@ export class VideoDao {
       return newDir.replace(/[\\/]+$/, '') + rest;
     };
     return this.db.transaction(() => {
-      const rows = this.db.prepare('SELECT id, uri, thumbUrl FROM NNDDREVideo').all() as {
-        id: number;
-        uri: string;
+      const rows = this.db.prepare('SELECT id, key, uri, thumbUrl FROM NNDDREVideo').all() as (MovedRow & {
         thumbUrl: string | null;
-      }[];
-      const update = this.db.prepare(`UPDATE NNDDREVideo SET ${MOVE_PATH_KEY}, uri = ?, thumbUrl = ?, dirpath_id = ? WHERE id = ?`);
+      })[];
       let count = 0;
       for (const r of rows) {
         const uri = swap(r.uri);
         if (uri === null) continue;
         const thumb = r.thumbUrl ? swap(r.thumbUrl) : null;
-        const dir = uri.replace(/[\\/][^\\/]+$/, '');
-        update.run(uri, uri, thumb ?? r.thumbUrl, this.ensureFileDir(dir), r.id);
+        this.moveRow(r, uri, thumb ?? r.thumbUrl);
         count++;
       }
       this.cleanupOrphanFiles();
