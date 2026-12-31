@@ -20,6 +20,7 @@ import { useWheelControl } from './hooks/player/useWheelControl';
 import type { PlaybackSource } from './components/player/videoInfo/ConnectionInfoContent';
 import type { PlayQueueControls } from './components/player/videoInfo/PlaylistTabContent';
 import { overlayRoot } from './util/overlayRoot';
+import { commentKey, type CommentSelectRequest } from './util/commentKey';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useConfig } from './hooks/useConfig';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
@@ -292,6 +293,8 @@ export default function PlayerApp(): JSX.Element {
   const { ngList, addNg, removeNg } = useNgList();
   // 動画上に流れているコメントの右クリックメニュー (NG 追加/解除)
   const [commentMenu, setCommentMenu] = useState<{ comment: NNDDREComment; x: number; y: number } | null>(null);
+  // 映像の上でクリックしたコメント (一覧で選ぶ)
+  const [commentSelect, setCommentSelect] = useState<CommentSelectRequest | null>(null);
   // 映像の、コメントの無い場所の右クリックメニュー
   const [playerMenu, setPlayerMenu] = useState<{ x: number; y: number } | null>(null);
   const [showOpenDialog, setShowOpenDialog] = useState(false);
@@ -1095,6 +1098,13 @@ export default function PlayerApp(): JSX.Element {
     onLocalCommentsRefetched: (files) => void reloadLocalComments(files)
   });
 
+  /** 映像の上でクリックしたコメントを、一覧 (サイドパネルか別ウィンドウ) で選ぶ */
+  const selectCommentInList = (c: NNDDREComment): void => {
+    const request = { key: commentKey(c) };
+    setCommentSelect(request);
+    window.nndd.send(IpcChannel.COMMENT_WINDOW_SELECT, request);
+  };
+
   const { isFullscreen, showControls, toggleFullscreen, handleVideoTap } =
     useFullscreenControls({ containerRef, video });
 
@@ -1390,6 +1400,7 @@ export default function PlayerApp(): JSX.Element {
                   onEnded={handleEnded}
                   onVideoClick={isMobileTouch ? handleVideoTap : undefined}
                   onCommentContextMenu={(comment, x, y) => setCommentMenu({ comment, x, y })}
+                  onCommentClick={selectCommentInList}
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-nndd-subtext">
@@ -1513,6 +1524,7 @@ export default function PlayerApp(): JSX.Element {
             ngList={ngList}
             onAddNg={addNg}
             onRemoveNg={removeNg}
+            commentSelect={commentSelect}
             onCommentsUpdated={(cs) => setComments(cs.map(ensureCommandResolved))}
             onReloadLocalComments={reloadLocalComments}
             onPastCommentsLoaded={(cs) => setPastComments(cs)}

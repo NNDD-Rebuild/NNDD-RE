@@ -204,6 +204,13 @@ export class CommentWindowManager {
     }
   }
 
+  /** 映像の上でクリックしたコメントを、一覧で選ばせる */
+  pushSelect(request: { key: string }): void {
+    if (this.ready && this.win && !this.win.isDestroyed()) {
+      this.win.webContents.send(IpcChannel.COMMENT_WINDOW_SELECT, request);
+    }
+  }
+
   /** コメントウィンドウからのシーク要求をプレイヤーに中継する */
   relaySeek(timeSec: number): void {
     if (this.playerWin && !this.playerWin.isDestroyed()) {

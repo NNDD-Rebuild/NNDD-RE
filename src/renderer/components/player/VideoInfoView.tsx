@@ -5,6 +5,7 @@ import type { RelatedSort } from '@shared/config/nnddConfig';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { IpcChannel } from '@shared/types';
 import { CommentList } from './CommentList';
+import type { CommentSelectRequest } from '../../util/commentKey';
 import { ensureCommandResolved } from '../../util/commentCommands';
 import { TabButton } from './videoInfo/TabButton';
 import { InfoContent } from './videoInfo/InfoContent';
@@ -23,6 +24,8 @@ interface Props {
   /** ログイン中の自分のユーザーID (自分のコメントを強調するため。DL 済み動画では watch が無いので別に受け取る) */
   viewerId?: string;
   comments?: NNDDREComment[];
+  /** 映像の上でクリックしたコメント (一覧で選ぶ) */
+  commentSelect?: CommentSelectRequest | null;
   video?: HTMLVideoElement | null;
   /** 動画ID (コメント再取得・NG保存に使用) */
   videoId?: string;
@@ -84,6 +87,7 @@ export function VideoInfoView({
   watch,
   viewerId,
   comments = [],
+  commentSelect,
   video,
   videoId,
   videoSeq = 0,
@@ -438,6 +442,7 @@ export function VideoInfoView({
         ) : tab === 'comments' ? (
           <CommentList
             comments={comments}
+            selectRequest={commentSelect}
             myUserId={viewerId}
             ngList={ngList}
             onSeek={handleSeek}
@@ -468,6 +473,7 @@ export function VideoInfoView({
             pastError={pastError}
             pastProgressMsg={pastProgressMsg}
             pastComments={pastComments}
+            commentSelect={commentSelect}
             ngList={ngList}
             onSeek={handleSeek}
             currentTimeMs={currentTimeMs}

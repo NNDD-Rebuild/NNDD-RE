@@ -9,6 +9,7 @@ import type { NNDDREComment, NgListItem } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { NgListItemType, IpcChannel } from '@shared/types';
 import { compileNgList, detectSpamUsers, isSpamComment, matchesNg } from '@shared/utils/ngMatch';
+import { commentKey, type CommentSelectRequest } from '../../util/commentKey';
 import { mylistUrl, watchUrl } from '@shared/utils/nicoUrl';
 import { useContextMenuPosition } from '../../hooks/useMenuPosition';
 import { NgListDialog } from './NgListDialog';
@@ -58,6 +59,8 @@ interface Props {
   onRefetchComments?: () => Promise<string | undefined>;
   /** 投稿者コメントだけに絞る欄を隠す (投稿者コメントの無い生放送用) */
   hideOwnerFilter?: boolean;
+  /** 映像の上でクリックしたコメント。一覧にあれば、その行を選んで見える位置へ動かす */
+  selectRequest?: CommentSelectRequest | null;
 }
 
 // ── 仮想スクロール定数 ───────────────────────────────────
@@ -106,7 +109,8 @@ export function CommentList({
   onRemoveNg,
   myUserId,
   onRefetchComments,
-  hideOwnerFilter = false
+  hideOwnerFilter = false,
+  selectRequest = null
 }: Props): JSX.Element {
   const [sortKey, setSortKey] = useState<SortKey>('vposMs');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
@@ -116,6 +120,7 @@ export function CommentList({
   const [ownerFontSize] = useConfig('player.ownerCommentFontSize');
   const fontSize = ownerOnly ? ownerFontSize : FONT_SIZE;
   const rowHeight = fontSize + ROW_PADDING;
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [autoScroll, setAutoScroll] = useState(true);
   const [showNg, setShowNg] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null);
@@ -311,13 +316,32 @@ export function CommentList({
   const canFollow = sortKey === 'vposMs';
 
   // ── 自動スクロール ────────────────────────────────────
+  /** 映像のコメントを選んだときの再生位置。そこから再生が進むまでは、選んだ行が見えるように追従を休む */
+  const followHoldMsRef = useRef<number | null>(null);
   useEffect(() => {
     if (!autoScroll || !canFollow || visibleActiveIdx < 0) return;
     const el = scrollBoxRef.current;
     if (!el) return;
+    if (followHoldMsRef.current !== null) {
+      if (Math.abs((currentTimeMs ?? 0) - followHoldMsRef.current) < 1000) return;
+      followHoldMsRef.current = null;
+    }
     const target = visibleActiveIdx * rowHeight - containerH / 2 + rowHeight / 2;
     el.scrollTop = Math.max(0, target);
   }, [currentTimeMs, autoScroll, canFollow, visibleActiveIdx, containerH, rowHeight]);
+
+  // ── 映像の上でクリックしたコメントを選ぶ ──────────────
+  useEffect(() => {
+    if (!selectRequest) return;
+    const idx = visibleRows.findIndex((c) => commentKey(c) === selectRequest.key);
+    setSelectedKey(idx >= 0 ? selectRequest.key : null);
+    const el = scrollBoxRef.current;
+    if (idx < 0 || !el) return;
+    followHoldMsRef.current = currentTimeMs ?? 0;
+    el.scrollTop = Math.max(0, idx * rowHeight - el.clientHeight / 2 + rowHeight / 2);
+    // 合図が届いたときだけ動かす
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectRequest]);
 
   // ── 仮想ウィンドウ計算 ────────────────────────────────
   const firstIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
@@ -507,16 +531,18 @@ export function CommentList({
             {rowsSlice.map((c) => {
               const isActive = c === activeComment;
               const isNg = isNgComment(c);
+              const key = commentKey(c);
               const isMine = c.isMine === true || (!!myUserId && !c.isAnonymity && c.userId === myUserId);
               return (
                 <tr
-                  key={`${c.thread}-${c.fork ?? ''}-${c.no}`}
+                  key={key}
                   style={{ height: rowHeight }}
                   onClick={() => onSeek?.(c.vposMs / 1000)}
                   onContextMenu={(e) => handleContextMenu(e, c)}
                   className={[
                     'cursor-pointer border-b border-nndd-border/30 hover:bg-nndd-border/40',
                     isActive ? 'bg-nndd-accent/20' : isMine ? 'bg-yellow-400/20' : '',
+                    key === selectedKey ? 'outline outline-1 -outline-offset-1 outline-nndd-accent' : '',
                     isNg ? 'opacity-40 line-through' : ''
                   ].join(' ')}
                   title={`${c.text}\nユーザーID: ${c.userId}\n投稿: ${formatDate(c.date)}`}

@@ -5,6 +5,7 @@ import { IpcChannel } from '@shared/types';
 import { CommentList } from './components/player/CommentList';
 import { isSavedLiveId } from '@shared/utils/liveId';
 import { readLocalComments } from './hooks/player/playerUtils';
+import type { CommentSelectRequest } from './util/commentKey';
 import { ensureCommandResolved } from './util/commentCommands';
 import { useNgList } from './hooks/player/useNgList';
 import { useApplyTheme } from './hooks/useApplyTheme';
@@ -32,6 +33,8 @@ export default function CommentApp(): JSX.Element {
   const [title, setTitle] = useState('コメント一覧');
   const [comments, setComments] = useState<NNDDREComment[]>([]);
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
+  /** プレイヤーの映像の上でクリックしたコメント */
+  const [commentSelect, setCommentSelect] = useState<CommentSelectRequest | null>(null);
   const { ngList, addNg: handleAddNg, removeNg: handleRemoveNg } = useNgList();
   const [tab, setTab] = useState<Tab>('comments');
   const [localXmlPath, setLocalXmlPath] = useState<string | undefined>(undefined);
@@ -113,6 +116,11 @@ export default function CommentApp(): JSX.Element {
   // useEffect 実行より先行することがあるため、能動的な握手で取りこぼしを防ぐ。
   useEffect(() => {
     window.nndd.send(IpcChannel.COMMENT_WINDOW_READY);
+  }, []);
+
+  // 映像の上でクリックしたコメント
+  useEffect(() => {
+    return window.nndd.on(IpcChannel.COMMENT_WINDOW_SELECT, (r: CommentSelectRequest) => setCommentSelect(r));
   }, []);
 
   // 再生位置プッシュ
@@ -315,6 +323,7 @@ export default function CommentApp(): JSX.Element {
         {tab === 'comments' ? (
           <CommentList
             comments={comments}
+            selectRequest={commentSelect}
             ngList={ngList}
             myUserId={viewerId}
             onSeek={handleSeek}
@@ -415,6 +424,7 @@ export default function CommentApp(): JSX.Element {
               {pastComments.length > 0 ? (
                 <CommentList
                   comments={pastComments}
+                  selectRequest={commentSelect}
                   ngList={ngList}
                   myUserId={viewerId}
                   onSeek={handleSeek}

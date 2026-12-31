@@ -404,6 +404,8 @@ export const IpcChannel = {
   COMMENT_WINDOW_PUSH: 'nndd:comment:window:push',
   /** Player→Main(→Comment): 現在再生位置 (秒) */
   COMMENT_WINDOW_TIME: 'nndd:comment:window:time',
+  /** Player→Main(→Comment): 映像の上でクリックしたコメントを一覧で選ぶ。args: ({ key }) */
+  COMMENT_WINDOW_SELECT: 'nndd:comment:window:select',
   /** Comment→Main(→Player): シーク要求 (秒) */
   COMMENT_WINDOW_SEEK: 'nndd:comment:window:seek',
   /** Main→Comment: 初期化データ */

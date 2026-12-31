@@ -1,4 +1,5 @@
 import type { NNDDREComment, NgListItem } from '@shared/types';
+import type { CommentSelectRequest } from '../../../util/commentKey';
 import { CommentList } from '../CommentList';
 
 interface Props {
@@ -22,6 +23,7 @@ interface Props {
   pastError: string | null;
   pastProgressMsg: string | null;
   pastComments: NNDDREComment[];
+  commentSelect?: CommentSelectRequest | null;
   ngList: NgListItem[];
   onSeek: (timeSec: number) => void;
   currentTimeMs: number;
@@ -53,6 +55,7 @@ export function PastCommentsPanel({
   pastError,
   pastProgressMsg,
   pastComments,
+  commentSelect,
   ngList,
   onSeek,
   currentTimeMs,
@@ -153,6 +156,7 @@ export function PastCommentsPanel({
         {pastComments.length > 0 ? (
           <CommentList
             comments={pastComments}
+            selectRequest={commentSelect}
             ngList={ngList}
             onSeek={onSeek}
             currentTimeMs={currentTimeMs}

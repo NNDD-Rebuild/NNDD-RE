@@ -237,6 +237,10 @@ export function registerCommentHandlers(ctx: IpcHandlerContext): {
     }
   );
 
+  ipcMain.on(IpcChannel.COMMENT_WINDOW_SELECT, (_e, request: { key: string }) => {
+    commentWinMgr.pushSelect(request);
+  });
+
   ipcMain.on(
     IpcChannel.COMMENT_WINDOW_SEEK,
     (_e, timeSec: number) => {

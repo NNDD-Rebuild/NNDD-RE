@@ -57,6 +57,8 @@ interface Props {
   onVideoClick?: () => void;
   /** 流れているコメントの上で右クリックされたとき (座標は clientX/Y) */
   onCommentContextMenu?: (comment: NNDDREComment, x: number, y: number) => void;
+  /** 流れているコメントの上でクリックされたとき。再生/一時停止の切り替えも、いつもどおり行う */
+  onCommentClick?: (comment: NNDDREComment) => void;
   /** 同じ動画のまま src を差し替えるとき (画質の変更など) に引き継ぐ再生の状態。別の動画なら null */
   keepPlaybackRef?: React.MutableRefObject<PlaybackState | null>;
   /** 自分のユーザーID。自分の (非184の) コメントを黄色い枠で囲む */
@@ -107,7 +109,8 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
   audioOnly,
   onPipChange,
   onVideoClick,
-  onCommentContextMenu
+  onCommentContextMenu,
+  onCommentClick
 }: Props, ref) {
   const overlayRef = useRef<CommentOverlayHandle>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -564,7 +567,9 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
           e.preventDefault();
           onCommentContextMenu(hit, e.clientX, e.clientY);
         }}
-        onClick={() => {
+        onClick={(e) => {
+          const hit = onCommentClick && overlayRef.current?.hitTest(e.clientX, e.clientY);
+          if (hit) onCommentClick(hit);
           if (onVideoClick) {
             onVideoClick();
             return;
