@@ -151,8 +151,6 @@ export const HONKE_CONFIG_MAP: Record<string, ConfigMapEntry> = {
   },
   isShowAlwaysNicowariArea: { reKey: 'player.nicowariAreaAlways', convert: toBool },
   isShowComment: { reKey: 'player.showComments', convert: toBool },
-  isCommentFontBold: { reKey: 'player.commentBold', convert: toBool },
-  isAntiAlias: { reKey: 'player.commentAntiAlias', convert: toBool },
   showCommentSec: {
     reKey: 'player.commentShowSeconds',
     convert: (raw) => {

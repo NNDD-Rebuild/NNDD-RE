@@ -203,10 +203,6 @@ export interface NnddConfig {
     commentSizeScale: number;
     /** フォント */
     commentFontFamily: string;
-    /** アンチエイリアス */
-    commentAntiAlias: boolean;
-    /** ボールド */
-    commentBold: boolean;
     /** ドロップシャドウ (文字縁取り表示) */
     commentDropShadow: boolean;
     /**
@@ -625,8 +621,6 @@ export const DEFAULT_CONFIG: NnddConfig = {
     commentShowSeconds: 3,
     commentSizeScale: 1.0,
     commentFontFamily: COMMENT_FONT_FAMILY,
-    commentAntiAlias: true,
-    commentBold: false,
     commentDropShadow: true,
     commentOutlineIntensity: 'light',
     playbackRate: 1.0,

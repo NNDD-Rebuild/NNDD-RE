@@ -47,8 +47,6 @@ const GROUPS: Record<string, readonly Entry[]> = {
     ['player.defaultQuality', { enum: ['highest', 1080, 720, 480, 360] }],
     ['player.ngStrength', { enum: ['weak', 'medium', 'strong'] }],
     ['player.showComments', 'bool'],
-    ['player.commentAntiAlias', 'bool'],
-    ['player.commentBold', 'bool'],
     ['player.commentDropShadow', 'bool'],
     ['player.commentOutlineIntensity', { enum: ['light', 'normal'] }],
     ['player.keepPlaybackRate', 'bool'],
