@@ -106,18 +106,11 @@ export class VideoDao {
     return this.rowToVideo(row, tags);
   }
 
+  /** 同じキーの登録があれば上書きする。登録番号 (id) とお気に入りは変えない (画面が持っている番号を使えるままにする) */
   insertOrUpdate(video: NNDDREVideo, dirpathId: number | null): number {
     const key = this.extractKey(video.uri);
     return this.db.transaction(() => {
-      // INSERT OR REPLACE は既存行を丸ごと入れ替えるため、お気に入り状態を
-      // 明示的に引き継がないとライブラリ再スキャンのたびにリセットされてしまう。
-      const existing = this.db.prepare(Q.SELECT_VIDEO_FAVORITE_BY_KEY).get(key) as
-        | { id: number; isFavorite: number }
-        | undefined;
-      // 置換で id が変わるため、旧 id に紐づくタグ関連が孤児として残らないよう先に消す。
-      if (existing) this.db.prepare(Q.DELETE_VIDEO_TAGS).run(existing.id);
-      const stmt = this.db.prepare(Q.INSERT_VIDEO);
-      const info = stmt.run(
+      const { id } = this.db.prepare(Q.INSERT_VIDEO).get(
         key,
         video.uri,
         dirpathId,
@@ -130,10 +123,8 @@ export class VideoDao {
         video.lastPlayDate ? video.lastPlayDate.getTime() / 1000 : null,
         video.yetReading ? 1 : 0,
         video.pubDate ? video.pubDate.getTime() / 1000 : null,
-        existing?.isFavorite ?? 0,
         video.description
-      );
-      const id = Number(info.lastInsertRowid);
+      ) as { id: number };
       this.setTags(id, video.tagStrings);
       return id;
     });

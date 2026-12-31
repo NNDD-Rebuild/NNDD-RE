@@ -102,6 +102,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     const videoId = extractVideoIdFromPath(uri);
     return !!videoId && ctx.dlManager.isRunning(videoId);
   };
+  const NOT_FOUND_MESSAGE = 'この動画は、ライブラリに見つかりませんでした。一覧の内容が変わっているので、もう一度選んでください';
   const DOWNLOADING_MESSAGE = 'この動画はダウンロード中です。終わってから、もう一度試してください';
 
   /** 保存先のドライブが外れているか。外れていると、マウント先の空のフォルダだけが見えることがある */
@@ -119,32 +120,31 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     const fsmod = await import('node:fs');
     const pmod = await import('node:path');
     const video = library.videoDao.getById(id);
-    if (video && isDownloading(video.uri)) throw new Error(DOWNLOADING_MESSAGE);
+    if (!video) throw new Error(NOT_FOUND_MESSAGE);
+    if (isDownloading(video.uri)) throw new Error(DOWNLOADING_MESSAGE);
     // 登録だけを消すと、つなぎ直したあとの更新で、再生回数などが失われた状態で戻ってくる
-    if (video && !fsmod.existsSync(video.uri) && isStorageOffline(video.uri)) {
+    if (!fsmod.existsSync(video.uri) && isStorageOffline(video.uri)) {
       throw new Error('動画の保存先を開けません。ドライブの接続を確認してください');
     }
-    if (video) {
-      const dir = pmod.dirname(video.uri);
-      const base = pmod.basename(video.uri).replace(/\.[^.]+$/, '');
-      const videoId = LibraryScanner.extractVideoId(base);
-      // [IchibaInfo].html は NNDD 互換用として削除しない
-      const targets = (
-        videoId ? LibraryScanner.findRelatedFiles(dir, videoId) : [video.uri]
-      ).filter((p) => !p.endsWith('[IchibaInfo].html'));
-      // 本体を先に消す。再生中などで消せなければ、コメントなども一覧の登録も残して失敗として返す
+    const dir = pmod.dirname(video.uri);
+    const base = pmod.basename(video.uri).replace(/\.[^.]+$/, '');
+    const videoId = LibraryScanner.extractVideoId(base);
+    // [IchibaInfo].html は NNDD 互換用として削除しない
+    const targets = (
+      videoId ? LibraryScanner.findRelatedFiles(dir, videoId) : [video.uri]
+    ).filter((p) => !p.endsWith('[IchibaInfo].html'));
+    // 本体を先に消す。再生中などで消せなければ、コメントなども一覧の登録も残して失敗として返す
+    try {
+      if (fsmod.existsSync(video.uri)) fsmod.unlinkSync(video.uri);
+    } catch (e) {
+      log.warn('failed to delete file', video.uri, e);
+      throw new Error('動画ファイルを削除できませんでした。再生中なら閉じてから、もう一度試してください');
+    }
+    for (const p of targets) {
       try {
-        if (fsmod.existsSync(video.uri)) fsmod.unlinkSync(video.uri);
+        if (fsmod.existsSync(p)) fsmod.unlinkSync(p);
       } catch (e) {
-        log.warn('failed to delete file', video.uri, e);
-        throw new Error('動画ファイルを削除できませんでした。再生中なら閉じてから、もう一度試してください');
-      }
-      for (const p of targets) {
-        try {
-          if (fsmod.existsSync(p)) fsmod.unlinkSync(p);
-        } catch (e) {
-          log.warn('failed to delete file', p, e);
-        }
+        log.warn('failed to delete file', p, e);
       }
     }
     library.videoDao.delete(id);
@@ -760,9 +760,13 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       const failed: string[] = [];
       /** 本体は移せたが、移せなかった付属ファイルがある動画 */
       const leftBehind: string[] = [];
+      let notFound = 0;
       for (const id of videoIds) {
         const video = library.videoDao.getById(id);
-        if (!video) continue;
+        if (!video) {
+          notFound++;
+          continue;
+        }
         const newUri = pmod.join(targetFolder, pmod.basename(video.uri));
         if (pmod.relative(video.uri, newUri) === '') continue; // もう移動先にある
         if (isDownloading(video.uri)) {
@@ -816,6 +820,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
         ...describe(`${failed.length} 件を移動できませんでした`, failed),
         ...describe(`${leftBehind.length} 件で、動画だけを移動しました`, leftBehind)
       ];
+      if (notFound > 0) messages.push(`${notFound} 件は、一覧の内容が変わっていたため移動していません。もう一度選んで移動してください`);
       if (messages.length > 0) throw new Error(messages.join('\n'));
       return true;
     }

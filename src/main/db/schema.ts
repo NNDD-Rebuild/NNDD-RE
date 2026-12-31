@@ -249,18 +249,23 @@ export const Q = {
            playCount, time, lastPlayDate, yetReading, pubDate, isFavorite, description
     FROM NNDDREVideo WHERE id = ?;`,
 
-  SELECT_VIDEO_FAVORITE_BY_KEY: `SELECT id, isFavorite FROM NNDDREVideo WHERE key = ?;`,
-
   /** ライブラリスキャンの差分判定用 (タグ・説明文を読まない軽量版) */
   SELECT_VIDEO_SCAN_SNAPSHOT: `
     SELECT id, key, uri, modificationDate, thumbUrl, time FROM NNDDREVideo;`,
 
   INSERT_VIDEO: `
-    INSERT OR REPLACE INTO NNDDREVideo
+    INSERT INTO NNDDREVideo
       (key, uri, dirpath_id, videoName,
        modificationDate, creationDate, thumbUrl, playCount,
-       time, lastPlayDate, yetReading, pubDate, isFavorite, description)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+       time, lastPlayDate, yetReading, pubDate, description)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET
+      uri = excluded.uri, dirpath_id = excluded.dirpath_id, videoName = excluded.videoName,
+      modificationDate = excluded.modificationDate, creationDate = excluded.creationDate,
+      thumbUrl = excluded.thumbUrl, playCount = excluded.playCount, time = excluded.time,
+      lastPlayDate = excluded.lastPlayDate, yetReading = excluded.yetReading,
+      pubDate = excluded.pubDate, description = excluded.description
+    RETURNING id;`,
 
   UPDATE_VIDEO_FAVORITE: `UPDATE NNDDREVideo SET isFavorite = ? WHERE id = ?;`,
 
