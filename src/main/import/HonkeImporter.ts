@@ -161,7 +161,7 @@ function defaultConfigValue(key: string): unknown {
 }
 
 function applyPathReplace(p: string, from?: string, to?: string): string {
-  if (!from || to === undefined) return p;
+  if (!from || !to) return p;
   const norm = (s: string): string => path.normalize(s);
   const ci = process.platform === 'win32';
   const a = norm(p);

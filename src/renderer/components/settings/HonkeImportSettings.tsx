@@ -173,6 +173,10 @@ export function HonkeImportSettings(): JSX.Element {
 
   const handleApply = async (): Promise<void> => {
     if (!selected || !preview) return;
+    if (states[HonkeImportCategory.LIBRARY]?.policy !== "skip" && !pathFrom.trim() !== !pathTo.trim()) {
+      window.alert("ライブラリ情報のフォルダの付け替えは、本家のライブラリルートと RE での保存先の両方を入力してください (付け替えないときは、両方を空にします)。");
+      return;
+    }
     const replacing = Object.entries(states)
       .filter(([, s]) => s?.policy === "replace")
       .map(([c]) => CATEGORY_LABELS[c as HonkeImportCategoryValue].label);
@@ -206,7 +210,7 @@ export function HonkeImportSettings(): JSX.Element {
           source: selected,
           policies,
           libraryPathFrom: pathFrom.trim() || undefined,
-          libraryPathTo: pathFrom.trim() ? pathTo.trim() : undefined,
+          libraryPathTo: pathTo.trim() || undefined,
         },
       );
       setReport(r);
