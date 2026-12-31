@@ -44,7 +44,9 @@ export function RelatedTabContent({
         onLoaded?.(r);
       })
       .catch((e: unknown) => {
-        if (seq === seqRef.current) setError(toUserFriendlyErrorMessage(e));
+        if (seq !== seqRef.current) return;
+        setItems([]); // 前の動画の関連動画を残さない
+        setError(toUserFriendlyErrorMessage(e));
       })
       .finally(() => {
         if (seq === seqRef.current) setLoading(false);

@@ -84,6 +84,9 @@ export function usePlaylist({
 
   useEffect(() => { searchPlaylistRef.current = searchPlaylist; }, [searchPlaylist]);
 
+  // 取得に失敗したとき、前の動画の関連動画へ進まないようにする
+  useEffect(() => { relatedItemsRef.current = []; }, [watchVideoId]);
+
   // 関連動画の連続再生ON時、動画切り替わりごとに次動画候補をバックグラウンド取得。
   // シリーズと違い関連動画リストは動画ごとに変わるため、関連動画タブを開いていない間も
   // ここで都度取得しないと2本目以降で relatedItemsRef が更新されず連続再生が止まる。
