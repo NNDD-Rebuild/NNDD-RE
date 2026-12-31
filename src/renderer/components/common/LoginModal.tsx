@@ -42,7 +42,9 @@ export function LoginModal({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [savePassword, setSavePassword] = useState(false);
-  const [hasSavedCredentials, setHasSavedCredentials] = useState(false);
+  /** パスワードを保存してあるメールアドレス。これと同じなら、パスワードを入力しなくてもログインできる */
+  const [credentialEmail, setCredentialEmail] = useState<string | null>(null);
+  const hasSavedCredentials = credentialEmail !== null && email.trim() === credentialEmail;
   const [mfaCode, setMfaCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,7 +64,7 @@ export function LoginModal({
         setEmail(savedEmail);
         setSavePassword(true);
       }
-      setHasSavedCredentials(hasCreds);
+      setCredentialEmail(hasCreds ? savedEmail : null);
     })();
   }, [addAccount]);
 
