@@ -73,6 +73,8 @@ export function MyListView(): JSX.Element {
   const [autoDlResult, setAutoDlResult] = useState<string | null>(null);
   // ページネーション (マイリストのみ)
   const [currentPage, setCurrentPage] = useState(1);
+  const currentPageRef = useRef(currentPage);
+  currentPageRef.current = currentPage;
   const [totalItems, setTotalItems] = useState(0);
 
   // マイリストごとの並び順 (リストのURLをキーに設定へ保存)。取得順以外は全ページを取得して並べ替える
@@ -339,6 +341,12 @@ export function MyListView(): JSX.Element {
           { url: ml.myListUrl, type: ml.type, page, pageSize: pageSizeOf(ml.type) }
         );
         if (seq !== itemsSeqRef.current) return;
+        // 動画が減って、開いていたページが無くなったら、最後のページを開く
+        const lastPage = Math.max(1, Math.ceil(data.total / pageSizeOf(ml.type)));
+        if (data.items.length === 0 && data.total > 0 && page > lastPage) {
+          await fetchItems(ml, lastPage);
+          return;
+        }
         setDescription(data.description);
         const mapped = data.items.map((d) => ({ ...d, pubDate: new Date(d.pubDate) }));
         // 同期ONのマイリストは、削除に使う itemId (動画IDとは別) を控えておく。ページ送りでも引き継ぐ
@@ -411,10 +419,10 @@ export function MyListView(): JSX.Element {
     if (failed.length > 0) setError(`${failed.length}件のマイリストを取得できませんでした (${failed.join('、')}): ${lastError}`);
   };
 
-  /** 今開いているマイリスト・フォルダを取得し直す */
+  /** 今開いているマイリスト・フォルダを取得し直す。マイリストは、見ているページのままにする */
   const refetchSelected = async (): Promise<void> => {
     const cur = selectedRef.current;
-    if (cur?.kind === 'mylist') await fetchItems(cur.mylist);
+    if (cur?.kind === 'mylist') await fetchItems(cur.mylist, currentPageRef.current);
     else if (cur?.kind === 'folder') await fetchFolder(cur.mylist);
   };
 
@@ -448,7 +456,7 @@ export function MyListView(): JSX.Element {
     else if (failed > 0) showToast(`「${ml.myListName}」を更新しました (${failed}件のマイリストは取得できませんでした: ${lastError})`);
     else showToast(`「${ml.myListName}」を更新しました (動画 ${count.toLocaleString()} 件)`);
     const now = selectedRef.current;
-    if (now?.kind === 'mylist' && now.mylist.myListUrl === ml.myListUrl) await fetchItems(now.mylist);
+    if (now?.kind === 'mylist' && now.mylist.myListUrl === ml.myListUrl) await fetchItems(now.mylist, currentPageRef.current);
   };
 
   /**
