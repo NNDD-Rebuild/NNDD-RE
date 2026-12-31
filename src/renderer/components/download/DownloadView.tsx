@@ -98,7 +98,7 @@ export function DownloadView(): JSX.Element {
       }
     } else if (seriesMatch) {
       const series = await window.nndd.invoke<{ name: string; items: { videoId: string }[] } | null>(
-        IpcChannel.SERIES_FETCH,
+        IpcChannel.SERIES_FETCH_ALL,
         seriesMatch[1]
       );
       if (!series) throw new Error('シリーズの情報を取得できませんでした');
