@@ -94,7 +94,8 @@ function scanMain() {
       }
     }
 
-    const sendRe = /(?:\.send|\bbroadcast)\s*\(\s*IpcChannel\s*\.\s*([A-Z][A-Z0-9_]*)/g;
+    // revealAndSend は、第1引数がウィンドウ
+    const sendRe = /(?:(?:\.send|\bbroadcast)\s*\(|\brevealAndSend\s*\([^,()]*,)\s*IpcChannel\s*\.\s*([A-Z][A-Z0-9_]*)/g;
     while ((m = sendRe.exec(src))) sent.add(m[1]);
   }
   return { registrations, unresolved, sent };
