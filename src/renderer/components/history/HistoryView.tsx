@@ -9,7 +9,7 @@ import { ContextMenuPopup, MenuItem } from '@renderer/components/common/VideoCar
 import { AddToPlaylistMenuItem } from '@renderer/components/common/AddToPlaylistMenuItem';
 import { useListSelection, useSelectionKeys } from '@renderer/hooks/useListSelection';
 import { enqueueDownload, enqueueNotDownloaded } from '@renderer/util/enqueueDownload';
-import { canPlayStreaming, openVideo, openVideoStreaming } from '@renderer/util/openPlayer';
+import { canPlayStreaming, openVideo, openVideoStreaming, showFailure } from '@renderer/util/openPlayer';
 
 type HistorySource = 'app' | 'nico';
 
@@ -258,7 +258,7 @@ export function HistoryView(): JSX.Element {
 
   const handleCopyUrls = async (targets: HistoryRow[]): Promise<void> => {
     setMenu(null);
-    const urls = [...new Set(targets.filter((r) => r.videoId).map((r) => watchUrl(r.videoId)))];
+    const urls = [...new Set(targets.filter(hasPage).map((r) => watchUrl(r.videoId)))];
     try {
       await navigator.clipboard.writeText(urls.join('\n'));
       showToast(urls.length === 1 ? 'URLをコピーしました' : `${urls.length}件のURLをコピーしました`);
@@ -278,13 +278,14 @@ export function HistoryView(): JSX.Element {
   });
 
   const handlePlay = (videoId: string): void => {
-    openVideo({ videoId });
+    if (!isFilePath(videoId)) return openVideo({ videoId });
+    window.nndd.invoke(IpcChannel.VIDEO_OPEN_FILE, videoId).catch((e: unknown) => showFailure('動画を開けませんでした', e));
   };
 
   const doubleClickAction = useAppStore((s) => s.doubleClickAction);
   const handleDoubleClick = (e: React.MouseEvent, row: HistoryRow): void => {
     if ((e.target as Element).closest('button') || !row.videoId) return;
-    if (doubleClickAction === 'download' && !isSavedLiveId(row.videoId)) void handleEnqueue([row]);
+    if (doubleClickAction === 'download' && onlineIds([row]).length > 0) void handleEnqueue([row]);
     else handlePlay(row.videoId);
   };
 
@@ -396,7 +397,7 @@ export function HistoryView(): JSX.Element {
                         >
                           ▶
                         </button>
-                        {it.videoId && (
+                        {hasPage(it) && (
                           <button
                             onClick={() => handleOpenNiconico(it.videoId)}
                             className="text-xs px-2 py-0.5 bg-nndd-border hover:bg-nndd-accent rounded"
@@ -432,11 +433,11 @@ export function HistoryView(): JSX.Element {
           {menuOnlineIds.length > 0 && (
             <AddToPlaylistMenuItem data={menu.rows.filter((r) => menuOnlineIds.includes(r.videoId))} />
           )}
-          {menu.row.videoId && (
+          {hasPage(menu.row) && (
             <MenuItem onClick={() => { setMenu(null); handleOpenNiconico(menu.row.videoId); }}>🌐 ニコニコ動画で開く</MenuItem>
           )}
-          {menu.rows.some((r) => r.videoId) && (
-            <MenuItem onClick={() => void handleCopyUrls(menu.rows)}>🔗 URLをコピー{countLabel(menu.rows.length)}</MenuItem>
+          {menu.rows.some(hasPage) && (
+            <MenuItem onClick={() => void handleCopyUrls(menu.rows)}>🔗 URLをコピー{countLabel(menu.rows.filter(hasPage).length)}</MenuItem>
           )}
           <MenuItem onClick={() => { setMenu(null); selection.selectAll(); }}>☑ すべて選択</MenuItem>
           <div className="border-t border-nndd-border my-1" />
@@ -453,7 +454,17 @@ export function HistoryView(): JSX.Element {
 
 /** ニコニコの動画として扱える行の動画ID (重複なし)。IDの無いファイルと、保存した生放送は除く */
 function onlineIds(rows: HistoryRow[]): string[] {
-  return [...new Set(rows.map((r) => r.videoId).filter((id) => id && !isSavedLiveId(id)))];
+  return [...new Set(rows.map((r) => r.videoId).filter((id) => id && !isSavedLiveId(id) && !isFilePath(id)))];
+}
+
+/** ファイル名に動画IDが無い動画は、ID の代わりにファイルのパスで記録されている */
+function isFilePath(videoId: string): boolean {
+  return /[\\/]/.test(videoId);
+}
+
+/** ニコニコの動画ページがある行か */
+function hasPage(row: HistoryRow): boolean {
+  return !!row.videoId && !isFilePath(row.videoId);
 }
 
 /** メニューの項目に付ける件数。1件なら付けない */
