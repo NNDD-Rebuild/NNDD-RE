@@ -49,7 +49,8 @@ export class LanLibraryClient {
         signal: AbortSignal.timeout(3000)
       });
       log.verbose(`LAN ping ← status ${resp.status}`);
-      return resp.status < 500;
+      // ほかのサーバーにつながったときと区別するため、NNDD の応答かを確かめる
+      return resp.status < 500 && /<nnddResponse[\s>/]/i.test(await resp.text());
     } catch (e) {
       log.warn(`LAN ping failed: ${e instanceof Error ? e.message : String(e)}`);
       return false;
