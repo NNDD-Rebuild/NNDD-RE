@@ -25,6 +25,8 @@ interface Props {
   pastComments: NNDDREComment[];
   commentSelect?: CommentSelectRequest | null;
   ngList: NgListItem[];
+  /** 自分のユーザーID (自分のコメントの行を塗るため) */
+  myUserId?: string;
   onSeek: (timeSec: number) => void;
   currentTimeMs: number;
   onAddNg: (item: NgListItem) => Promise<void>;
@@ -57,6 +59,7 @@ export function PastCommentsPanel({
   pastComments,
   commentSelect,
   ngList,
+  myUserId,
   onSeek,
   currentTimeMs,
   onAddNg,
@@ -162,6 +165,7 @@ export function PastCommentsPanel({
             currentTimeMs={currentTimeMs}
             onAddNg={onAddNg}
             onRemoveNg={onRemoveNg}
+            myUserId={myUserId}
           />
         ) : (
           <div className="flex items-center justify-center h-full text-nndd-subtext text-sm">

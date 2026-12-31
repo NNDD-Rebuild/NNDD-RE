@@ -465,6 +465,7 @@ export function VideoInfoView({
             pastComments={pastComments}
             commentSelect={commentSelect}
             ngList={ngList}
+            myUserId={viewerId}
             onSeek={handleSeek}
             currentTimeMs={currentTimeMs}
             onAddNg={onAddNg}
