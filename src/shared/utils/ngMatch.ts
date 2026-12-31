@@ -53,44 +53,50 @@ export function compileNgList(ngList: readonly NgListItem[]): CompiledNg[] {
 }
 
 /**
- * コメントが NG にマッチするか。投稿者コメントは、本家と同じく NG の対象にしない。
+ * コメントに当てはまる NG を返す。無ければ null。投稿者コメントは、本家と同じく NG の対象にしない。
  * permitOnly が真なら、許可ID以外のコメントを NG とみなす。弱 (weak) では部分一致の NG ワードも完全一致のときだけ適用する。
  */
-export function matchesNg(
+export function findNg(
   target: NgTarget,
   compiled: readonly CompiledNg[],
   strength: NgStrength = 'medium',
   permitOnly = false
-): boolean {
-  if (target.fork === 'owner' || target.fork === '1') return false;
+): CompiledNg | 'notPermitted' | null {
+  if (target.fork === 'owner' || target.fork === '1') return null;
   if (permitOnly) {
     // 許可IDのみ表示: 許可IDのユーザーと投稿者のコメントだけを残す (通常のNG判定は行わない)
-    return !compiled.some((ng) => ng.type === NgListItemType.PERMIT_ID && ng.value === target.userId);
+    return compiled.some((ng) => ng.type === NgListItemType.PERMIT_ID && ng.value === target.userId)
+      ? null
+      : 'notPermitted';
   }
-  if (compiled.length === 0) return false;
   let text: string | null = null;
   let mail: string[] | null = null;
   for (const ng of compiled) {
     switch (ng.type) {
       case NgListItemType.USER_ID:
-        if (target.userId === ng.value) return true;
+        if (target.userId === ng.value) return ng;
         break;
       case NgListItemType.WORD:
         text ??= normalizeNgText(target.text);
-        if (strength === 'weak' ? text === ng.value : text.includes(ng.value)) return true;
+        if (strength === 'weak' ? text === ng.value : text.includes(ng.value)) return ng;
         break;
       case NgListItemType.WORD_EXACT:
         text ??= normalizeNgText(target.text);
-        if (text === ng.value) return true;
+        if (text === ng.value) return ng;
         break;
       case NgListItemType.COMMAND:
         // 語の完全一致で比べる (部分一致だと ue で blue まで消える)。複数の語はすべて含むときだけ
         mail ??= splitCommands(normalizeNgText(target.mail));
-        if (ng.tokens?.every((t) => mail?.includes(t))) return true;
+        if (ng.tokens?.every((t) => mail?.includes(t))) return ng;
         break;
     }
   }
-  return false;
+  return null;
+}
+
+/** コメントが NG にマッチするか。引数は findNg と同じ */
+export function matchesNg(...args: Parameters<typeof findNg>): boolean {
+  return findNg(...args) !== null;
 }
 
 /** 連投スパムのユーザーのコメントか (その動画の投稿者でもある場合、投稿者コメントは残す) */

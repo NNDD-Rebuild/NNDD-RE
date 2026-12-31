@@ -8,7 +8,7 @@ import {
 import type { NNDDREComment, NgListItem } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { NgListItemType, IpcChannel } from '@shared/types';
-import { compileNgList, detectSpamUsers, isSpamComment, matchesNg } from '@shared/utils/ngMatch';
+import { compileNgList, detectSpamUsers, findNg, isSpamComment, matchesNg } from '@shared/utils/ngMatch';
 import { commentKey, type CommentSelectRequest } from '../../util/commentKey';
 import { mylistUrl, watchUrl } from '@shared/utils/nicoUrl';
 import { useContextMenuPosition } from '../../hooks/useMenuPosition';
@@ -120,6 +120,8 @@ export function CommentList({
   const [ownerFontSize] = useConfig('player.ownerCommentFontSize');
   const fontSize = ownerOnly ? ownerFontSize : FONT_SIZE;
   const rowHeight = fontSize + ROW_PADDING;
+  /** 投稿者フィルターで置き換わったコメントは、映像と同じ本文を出す */
+  const [ngUpEnabled] = useConfig('player.ngUpEnabled');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [autoScroll, setAutoScroll] = useState(true);
   const [showNg, setShowNg] = useState(false);
@@ -298,6 +300,17 @@ export function CommentList({
       !c.isShow || isSpamComment(c, spamUserIds) || matchesNg(c, compiledNg, ngStrength, permitOnly),
     [spamUserIds, compiledNg, ngStrength, permitOnly]
   );
+
+  /** 映像に出さない理由。NG でなければ null */
+  const ngReason = (c: NNDDREComment): string | null => {
+    if (!c.isShow) return '非表示のコメント';
+    if (isSpamComment(c, spamUserIds)) return '連投';
+    const ng = findNg(c, compiledNg, ngStrength, permitOnly);
+    if (ng === null) return null;
+    if (ng === 'notPermitted') return '許可ID以外';
+    if (ng.type === NgListItemType.USER_ID) return 'NGユーザーID';
+    return `${ng.type === NgListItemType.COMMAND ? 'NGコマンド' : 'NGワード'}: ${ng.value}`;
+  };
 
   const ngCount = useMemo(() => sorted.filter(isNgComment).length, [sorted, isNgComment]);
 
@@ -530,7 +543,8 @@ export function CommentList({
             {/* 表示行 */}
             {rowsSlice.map((c) => {
               const isActive = c === activeComment;
-              const isNg = isNgComment(c);
+              const reason = ngReason(c);
+              const replaced = ngUpEnabled ? c.ngUpText : undefined;
               const key = commentKey(c);
               const isMine = c.isMine === true || (!!myUserId && !c.isAnonymity && c.userId === myUserId);
               return (
@@ -543,9 +557,9 @@ export function CommentList({
                     'cursor-pointer border-b border-nndd-border/30 hover:bg-nndd-border/40',
                     isActive ? 'bg-nndd-accent/20' : isMine ? 'bg-yellow-400/20' : '',
                     key === selectedKey ? 'outline outline-1 -outline-offset-1 outline-nndd-accent' : '',
-                    isNg ? 'opacity-40 line-through' : ''
+                    reason ? 'opacity-40 line-through' : ''
                   ].join(' ')}
-                  title={`${c.text}\nユーザーID: ${c.userId}\n投稿: ${formatDate(c.date)}`}
+                  title={`${c.text}\nユーザーID: ${c.userId}\n投稿: ${formatDate(c.date)}${reason ? `\n表示しない理由: ${reason}` : ''}`}
                 >
                   <td className="px-1 py-0.5 font-mono text-nndd-subtext whitespace-nowrap overflow-hidden truncate">
                     {formatVpos(c.vposMs)}
@@ -559,7 +573,11 @@ export function CommentList({
                         転送
                       </span>
                     )}
-                    <CommentTextCell text={c.text} />
+                    {reason && (
+                      <span className="mr-1 inline-block px-1 rounded bg-nndd-border text-[10px] leading-3">{reason}</span>
+                    )}
+                    <CommentTextCell text={replaced ?? c.text} />
+                    {replaced !== undefined && <span className="text-nndd-subtext"> (フィルターにより置き換え)</span>}
                   </td>
                   <td className="px-1 py-0.5 truncate overflow-hidden max-w-0 text-nndd-subtext">{c.userId}</td>
                   <td className="px-1 py-0.5 truncate overflow-hidden max-w-0 text-nndd-subtext">{formatDate(c.date)}</td>

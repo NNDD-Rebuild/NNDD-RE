@@ -577,7 +577,7 @@ const off = window.nndd.on(
 - **`VideoPlayer.tsx`**: hls.js + canvas オーバーレイ
 - **`CommentOverlay.tsx`**: コメント描画 (Canvas)
 - **`CommentRenderer.ts`**: `@xpadev-net/niconicomments` をラップしたコメント描画
-- **`CommentList.tsx`**: コメント一覧表示
+- **`CommentList.tsx`**: コメント一覧表示。「NG表示」の理由は `ngMatch.ts` の `findNg` の結果から作る
   - 映像の上のコメントをクリックすると、`commentKey` (`util/commentKey.ts`) で一覧の行を選ぶ。別ウィンドウには `COMMENT_WINDOW_SELECT` で送る
 - **`VideoController.tsx`**: 再生制御（再生/一時停止・音量・画質・倍速）
 - **`VideoInfoView.tsx`**: 動画情報（タイトル・説明・統計）
