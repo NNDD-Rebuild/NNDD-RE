@@ -52,6 +52,7 @@ export class CommentDiffUpdater {
     opts: CommentDiffOptions = {}
   ): Promise<{ added: number; incomplete: boolean }> {
     const config = getConfigStore();
+    const includeEasy = config.get('downloadEasyComments') ?? false;
     const existingMain = CommentXmlReader.readFile(paths.commentXml);
     // 前回の取得が途中で切れていたら、最新のコメントではなく、途切れずそろっている位置まで遡る
     const stopAtUnixSec = readCompleteUntil(paths.commentXml, existingMain) || undefined;
@@ -66,7 +67,7 @@ export class CommentDiffUpdater {
     }
 
     const fresh = await CommentClient.fetchAllComments(watch, {
-      includeEasy: config.get('downloadEasyComments') ?? false,
+      includeEasy,
       comment429RetryWaitSec: config.get('comment429RetryWaitSec') ?? 60,
       stopAtUnixSec,
       onIncomplete: () => {
@@ -79,7 +80,7 @@ export class CommentDiffUpdater {
 
     if (opts.signal?.aborted) throw new Error('aborted');
 
-    const { added } = saveComments(watch, paths, fresh, { replace: false, complete });
+    const { added } = saveComments(watch, paths, fresh, { replace: false, complete, includesEasy: includeEasy });
     log.verbose(`comment diff: +${added} (${watch.videoId})`);
     return { added, incomplete: !complete };
   }
@@ -97,6 +98,7 @@ export class CommentDiffUpdater {
     if (comments.length === 0) return { added: 0 };
     return saveComments(watch, paths, comments, {
       replace: false,
+      includesEasy: true, // 追記なので、どちらでも保存済みの分は残る
       complete: canAppendAsComplete(paths.commentXml, comments, whenUnixSec)
     });
   }

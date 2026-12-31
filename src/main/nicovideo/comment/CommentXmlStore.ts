@@ -105,6 +105,7 @@ function threadIdOf(watch: WatchPageInfo, kind: CommentFileKind): string {
  * @param replace true なら既存の内容を置き換える (全件を最後まで取得できたとき)。
  *   false なら既存のコメントを残して追記する (一部しか取得していないとき)。
  *   置き換えの指定でも、取得が0件のファイルは既存の内容を残す
+ * @param includesEasy 取得にかんたんコメントを含むか。含まなければ、置き換えの指定でも保存済みのかんたんコメントは残す
  * @param complete 取得した範囲が、保存済みのコメントに途切れなくつながっているか。
  *   false のときは抜けがありうる位置を XML に記録し、次の差分取得でそこまで遡る
  * @returns 新たに加わったコメント件数 (通常 + 投稿者)。置き換えたファイルは数えない
@@ -113,7 +114,7 @@ export function saveComments(
   watch: WatchPageInfo,
   paths: { commentXml: string; ownerXml: string },
   comments: NNDDREComment[],
-  opts: { replace: boolean; complete: boolean }
+  opts: { replace: boolean; complete: boolean; includesEasy: boolean }
 ): { added: number } {
   let total = 0;
   const save = (filePath: string, fresh: NNDDREComment[], kind: CommentFileKind): void => {
@@ -121,7 +122,12 @@ export function saveComments(
     if (!fs.existsSync(filePath) || (opts.replace && fresh.length > 0)) {
       // 新しく作るファイルで途中までしか取れていなければ、次の差分取得で最初まで遡る
       const mark = kind === 'main' && !opts.replace && !opts.complete && fresh.length > 0 ? 0 : undefined;
-      LocalFileHandler.writeCommentXml(filePath, fresh, threadId, watch.videoId, kind, mark);
+      const savedEasy =
+        kind === 'main' && !opts.includesEasy
+          ? CommentXmlReader.readFile(filePath).filter((c) => normalizeFork(c.fork, kind) === 'easy')
+          : [];
+      const comments = savedEasy.length > 0 ? mergeComments(savedEasy, fresh, kind).merged : fresh;
+      LocalFileHandler.writeCommentXml(filePath, comments, threadId, watch.videoId, kind, mark);
       if (!opts.replace) total += fresh.length;
       return;
     }

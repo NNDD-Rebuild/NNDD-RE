@@ -923,7 +923,8 @@ export class DownloadManager extends EventEmitter {
           // 取得したのは直近の一部だけなので、保存済みのコメントは残して追記する
           saveComments(watch, { commentXml: commentXmlPath, ownerXml: ownerXmlPath }, nowComments, {
             replace: false,
-            complete: connectsToSaved(commentXmlPath, nowComments)
+            complete: connectsToSaved(commentXmlPath, nowComments),
+            includesEasy: false
           });
         }
       } catch (e) {
@@ -936,11 +937,12 @@ export class DownloadManager extends EventEmitter {
       // コメント全量取得 (過去ログ含む — fetchAllComments でループ遡り)
       if (!skipComments && !commentsDone && !item.isCommentDiff && downloadAllComments) {
       try {
+        const includeEasy = getConfigStore().get('downloadEasyComments') ?? false;
         const comments = await CommentClient.fetchAllComments(watch, {
           onIncomplete: () => {
             commentIncomplete = true;
           },
-          includeEasy: getConfigStore().get('downloadEasyComments') ?? false,
+          includeEasy,
           comment429RetryWaitSec: getConfigStore().get('comment429RetryWaitSec') ?? 60,
           // threadKey は約8分で期限切れになるため、切れたら視聴情報を取り直して続きから再開する
           refreshWatch: () => WatchInfoHandler.fetchWatchInfoRaw(item.videoId, true),
@@ -954,7 +956,8 @@ export class DownloadManager extends EventEmitter {
           if (commentIncomplete) log.warn(`comments fetched partially, merging into the existing file (${watch.videoId})`);
           saveComments(watch, { commentXml: commentXmlPath, ownerXml: ownerXmlPath }, comments, {
             replace: !commentIncomplete,
-            complete: !commentIncomplete
+            complete: !commentIncomplete,
+            includesEasy: includeEasy
           });
         }
       } catch (e) {
