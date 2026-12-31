@@ -274,7 +274,9 @@ export class MyListClient {
   ): Promise<Array<{ videoId: string; title: string; thumbnailUrl: string; lengthSec: number; itemId: number }>> {
     const http = NicoContext.get().http;
     const pageSize = 100;
-    const out: Array<{ videoId: string; title: string; thumbnailUrl: string; lengthSec: number; itemId: number }> = [];
+    let out: Array<{ videoId: string; title: string; thumbnailUrl: string; lengthSec: number; itemId: number }> = [];
+    let firstTotal: number | null = null;
+    let restarts = 0;
     for (let page = 1; ; page++) {
       const res = await http.getJson<NicoNvapiMylistResponse>(NicoEndpoint.myMylist(mylistId, pageSize, page));
       const m = res.data?.mylist;
@@ -286,6 +288,15 @@ export class MyListClient {
       if (total > maxItems) {
         throw new Error(`マイリストの動画が ${maxItems} 件を超えているため同期できません (${total} 件)`);
       }
+      if (firstTotal !== null && total !== firstTotal) {
+        // 読んでいる間に動画が増減した。ページの境目がずれて、読み飛ばした動画が「サーバーに無い」と判定されるので、最初から読み直す
+        if (++restarts > 3) throw new Error('マイリストの内容が変わり続けているため、同期できませんでした');
+        out = [];
+        firstTotal = null;
+        page = 0;
+        continue;
+      }
+      firstTotal = total;
       const items = m.items ?? [];
       for (const i of items) {
         out.push({
