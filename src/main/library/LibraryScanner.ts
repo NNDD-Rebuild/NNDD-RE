@@ -269,10 +269,19 @@ export class LibraryScanner {
     }
 
     // --- 3. 動画ファイルが無くコメントXMLと [ThumbInfo].xml だけある動画を「コメントのみ」として登録 ---
+    /** 走査できたフォルダの中なのに、見えなかったファイルか (リンクの先と、読めなかったフォルダの中は分からない) */
+    const isGone = (uri: string): boolean =>
+      !seenFiles.has(uri) &&
+      isInsideDir(root, uri) &&
+      !failedDirs.some((d) => isInsideDir(d, uri)) &&
+      !links.some((l) => l === uri || isInsideDir(l, uri));
     const commentCandidates = commentXmls.filter((c) => {
       if (videoIdsWithFile.has(c.videoId)) return false;
       const sn = snapshot.get(c.videoId);
-      return !(sn && !isCommentOnlyUri(sn.uri));
+      if (!sn || isCommentOnlyUri(sn.uri)) return true;
+      // 動画ファイルだけが消えたときは、再生回数などを引き継いで「コメントのみ」にする。
+      // フォルダだけの更新では、別のフォルダへ移しただけかもしれないので、下の全体の更新に任せる
+      return folder === undefined && isGone(sn.uri);
     });
     const completedComments = await this.processInBatches(
       commentCandidates,
