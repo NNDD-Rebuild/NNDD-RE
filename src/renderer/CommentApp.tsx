@@ -218,6 +218,7 @@ export default function CommentApp(): JSX.Element {
     setPastLoading(true);
     setPastError(null);
     setPastComments([]);
+    setPastForPlayer([]); // 取得に失敗しても、前回の分を映像に残さない
     try {
       const cs = await window.nndd.invoke<NNDDREComment[]>(
         IpcChannel.PAST_COMMENT_FETCH_LOCAL,
@@ -244,6 +245,7 @@ export default function CommentApp(): JSX.Element {
     setPastLoading(true);
     setPastError(null);
     setPastComments([]);
+    setPastForPlayer([]); // 取得に失敗しても、前回の分を映像に残さない
     setPastProgressMsg(null);
     try {
       const whenSec = getWhenUnixSec();

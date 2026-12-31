@@ -149,6 +149,8 @@ export class CommentWindowManager {
         clearTimeout(this.showFallbackTimer);
         this.showFallbackTimer = null;
       }
+      // 「過去コメント」タブのまま閉じても、映像を今のコメントの表示に戻す
+      this.relayPastComments(null);
       this.win = null;
       this.playerWin = null;
     });
