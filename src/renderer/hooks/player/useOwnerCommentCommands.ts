@@ -6,7 +6,6 @@ import {
   resolveMarker,
   type NicoScriptCommand
 } from '@shared/utils/nicoScript';
-import { openVideo } from '@renderer/util/openPlayer';
 
 /** 命令が再生位置に達してから、この時間内なら実行する (シークで飛び越えた命令や、途中から再生した場合の過去の命令は実行しない) */
 const TRIGGER_WINDOW_MS = 2000;
@@ -24,7 +23,7 @@ export function useJumpCommand({
   isPlaylistPlaying,
   ignoreOnPlaylist,
   mode,
-  onAskJump
+  onJump
 }: {
   video: HTMLVideoElement | null;
   /** 動画を開くたびに増える番号 */
@@ -34,11 +33,11 @@ export function useJumpCommand({
   /** 連続再生中は、次の動画へ進む流れを邪魔しないように命令を実行しない */
   ignoreOnPlaylist: boolean;
   mode: 'ask' | 'auto' | 'off';
-  /** mode が 'ask' のとき、別動画へ移る前に呼ぶ (移るかどうかは呼び出し側が確認する) */
-  onAskJump: (videoId: string, msg?: string) => void;
+  /** 別動画へ移る命令に達したときに呼ぶ (確認や待ち時間は呼び出し側が扱う) */
+  onJump: (videoId: string, msg?: string) => void;
 }): void {
-  const onAskJumpRef = useRef(onAskJump);
-  onAskJumpRef.current = onAskJump;
+  const onJumpRef = useRef(onJump);
+  onJumpRef.current = onJump;
   const isIgnoredRef = useRef<() => boolean>(() => false);
   isIgnoredRef.current = () => ignoreOnPlaylist && isPlaylistPlaying();
   // 実行済みの命令。コメントの投稿や取り直しで配列が変わっても、同じ動画の間は保つ (直後の再実行を防ぐ)
@@ -61,8 +60,7 @@ export function useJumpCommand({
     const run = (cmd: NicoScriptCommand, nowMs: number): void => {
       if (isIgnoredRef.current()) return;
       if (cmd.kind === 'jump') {
-        if (mode === 'ask') onAskJumpRef.current(cmd.videoId, cmd.msg);
-        else openVideo({ videoId: cmd.videoId, autoNext: true });
+        onJumpRef.current(cmd.videoId, cmd.msg);
         return;
       }
       let sec: number | null = null;

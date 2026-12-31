@@ -13,6 +13,7 @@ import { VideoInfoView } from './components/player/VideoInfoView';
 import { HistoryBlockedDialog } from './components/player/HistoryBlockedDialog';
 import { NicowariBanner } from './components/player/NicowariBanner';
 import { JumpConfirmDialog } from './components/player/JumpConfirmDialog';
+import { JumpCountdown } from './components/player/JumpCountdown';
 import { ensureCommandResolved } from './util/commentCommands';
 import { CommentPostBar } from './components/player/CommentPostBar';
 import { holdCommentResize } from './components/player/CommentOverlay';
@@ -1052,14 +1053,18 @@ export default function PlayerApp(): JSX.Element {
     isPlaylistPlaying,
     ignoreOnPlaylist: ignoreJumpOnPlaylist,
     mode: jumpCommand,
-    onAskJump: (videoId, msg) => {
-      // 確認している間は本編を止める。「ジャンプしない」なら再生に戻す
+    onJump: (videoId, msg) => {
+      // 確認や待ち時間の間は本編を止める。移らないなら再生に戻す
       const v = videoElementRef.current;
       resumeAfterJumpRef.current = !!v && !v.paused;
       v?.pause();
       setPendingJump({ videoId, msg });
     }
   });
+  const cancelJump = (): void => {
+    setPendingJump(null);
+    if (resumeAfterJumpRef.current) videoElementRef.current?.play().catch(() => {});
+  };
   const endNicowari = useNicowari({
     video,
     videoSeq,
@@ -1557,7 +1562,20 @@ export default function PlayerApp(): JSX.Element {
         />
       )}
       {showOpenDialog && createPortal(<OpenVideoDialog onClose={() => setShowOpenDialog(false)} />, overlayRoot())}
-      {pendingJump && createPortal(
+      {pendingJump && jumpCommand === 'auto' && createPortal(
+        <JumpCountdown
+          key={pendingJump.videoId}
+          videoId={pendingJump.videoId}
+          msg={pendingJump.msg}
+          onJump={() => {
+            openVideo({ videoId: pendingJump.videoId, autoNext: true });
+            setPendingJump(null);
+          }}
+          onCancel={cancelJump}
+        />,
+        overlayRoot()
+      )}
+      {pendingJump && jumpCommand !== 'auto' && createPortal(
         <JumpConfirmDialog
           videoId={pendingJump.videoId}
           msg={pendingJump.msg}
@@ -1568,8 +1586,7 @@ export default function PlayerApp(): JSX.Element {
           }}
           onCancel={() => {
             trackRenderer({ name: 'jump_command', props: { result: 'reject' } });
-            setPendingJump(null);
-            if (resumeAfterJumpRef.current) videoElementRef.current?.play().catch(() => {});
+            cancelJump();
           }}
         />,
         overlayRoot()
