@@ -845,7 +845,7 @@ export default function LivePlayerApp(): JSX.Element {
               activationRequired={activationRequired}
               activating={activating}
               onActivate={() => void activateTimeshift()}
-              onReconnect={state === 'error' && program && !activationRequired ? reconnectStream : undefined}
+              onReconnect={state === 'error' && programId && !activationRequired ? reconnectStream : undefined}
             />
           )}
         </div>
