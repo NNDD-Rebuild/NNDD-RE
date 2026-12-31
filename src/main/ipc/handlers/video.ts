@@ -225,7 +225,7 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
   //   'native':   hls.js でニコニコCDNに直接アクセス (session.webRequest でCookie/CORS処理)
   //   'hls':      HLS プロキシで即時再生 (StreamServer+HlsProxy 経由、URL書き換えのみ)
   //   'niconico': 公式プレイヤー webview 埋め込み
-  ipcMain.handle(IpcChannel.VIDEO_GET_STREAM_URL, async (_e, videoId: string, watchInfo?: WatchPageInfo, audioOnly?: boolean, videoQualityId?: string, preload?: boolean) => {
+  ipcMain.handle(IpcChannel.VIDEO_GET_STREAM_URL, async (_e, videoId: string, watchInfo?: WatchPageInfo, audioOnly?: boolean, videoQualityId?: string, preload?: boolean, skipCache?: boolean) => {
     const mode = getConfigStore().get('player').streamingMode ?? 'native';
     const streamSeq = (streamSeqs.get(_e.sender) ?? 0) + (preload ? 0 : 1);
     streamSeqs.set(_e.sender, streamSeq);
@@ -236,8 +236,9 @@ export function registerVideoHandlers(ctx: IpcHandlerContext): {
       return { contentUrl: null, isDMS: false, niconico: true };
     }
 
-    // キャッシュ済みならローカル即再生 (どのモードでも共通)
-    const cachedPath = MovieCache.getCachedPath(videoId);
+    // キャッシュ済みならローカル即再生 (どのモードでも共通)。以前の版が保存したもので、画質は選べず、映像も入っている。
+    // 画質を選び直したとき (skipCache) と音声のみのときは使わない
+    const cachedPath = skipCache || audioOnly ? null : MovieCache.getCachedPath(videoId);
     if (cachedPath) {
       log.verbose('cache: reuse local file', cachedPath);
       return { contentUrl: localMediaUrl(cachedPath), isDMS: false };

@@ -706,7 +706,7 @@ export default function PlayerApp(): JSX.Element {
     if (!vid || !w) return;
     const fetchStream = (info: WatchPageInfo): Promise<Partial<StreamUrlResult>> =>
       window.nndd
-        .invoke<StreamUrlResult>(window.nndd.channels.VIDEO_GET_STREAM_URL, vid, info, audioOnlyRef.current, qualityId)
+        .invoke<StreamUrlResult>(window.nndd.channels.VIDEO_GET_STREAM_URL, vid, info, audioOnlyRef.current, qualityId, false, true)
         .catch((e: unknown) => ({ error: toUserFriendlyErrorMessage(e) }));
     // 待っている間に、別の動画や別の画質が選ばれた
     const isStale = (): boolean => seq !== initSeqRef.current || selectedQualityIdRef.current !== qualityId;
@@ -768,7 +768,7 @@ export default function PlayerApp(): JSX.Element {
           if (!isCurrent()) return;
           const qualityId = selectedQualityIdRef.current;
           const stream = await window.nndd.invoke<StreamUrlResult>(
-            window.nndd.channels.VIDEO_GET_STREAM_URL, vid, w, audioOnlyRef.current, qualityId
+            window.nndd.channels.VIDEO_GET_STREAM_URL, vid, w, audioOnlyRef.current, qualityId, false, true
           );
           if (!isCurrent()) return;
           if (stream.error || !stream.contentUrl) throw new Error(stream.error ?? msg);
