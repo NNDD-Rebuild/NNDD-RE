@@ -9,6 +9,8 @@ var videos = [];
 var selectedTag = '';
 var selectedFolder = '';
 var sidebarMode = 'folder';
+/** 動画を開く・閉じるたびに増える番号 */
+var openSeq = 0;
 var searchText = '';
 var viewMode = 'grid';
 var commentEnabled = true;
@@ -320,7 +322,10 @@ function openPlayer(v){
     commentTimer = setInterval(checkComments, 100);
   }
 
+  // 待っている間に別の動画を開いた・閉じたら、前の動画のコメントを出さない
+  var seq = ++openSeq;
   fetch('/api/video/' + id + '/comments').then(function(r){ return r.json(); }).then(function(data){
+    if (seq !== openSeq) return;
     if (commentRenderer) {
       commentRenderer.setComments(data);
     } else {
@@ -331,6 +336,7 @@ function openPlayer(v){
 }
 
 function closePlayer(){
+  openSeq++;
   var player = document.getElementById('player');
   player.pause();
   player.src = '';
