@@ -928,7 +928,9 @@ export function MyListView(): JSX.Element {
 
   const handleRemoveVideoFromPlaylist = async (videoId: string): Promise<void> => {
     if (selected?.kind !== 'playlist') return;
+    const seq = itemsSeqRef.current;
     await window.nndd.invoke(IpcChannel.PLAYLIST_REMOVE_VIDEO, { playlistId: selected.playlist.id, videoId });
+    if (seq !== itemsSeqRef.current) return;
     setItems((prev) => prev.filter((it) => it.videoId !== videoId));
   };
 
@@ -975,12 +977,15 @@ export function MyListView(): JSX.Element {
       showToast('マイリストから削除できませんでした。一覧を開き直してからお試しください');
       return;
     }
+    const seq = itemsSeqRef.current;
     try {
       await window.nndd.invoke(IpcChannel.MYLIST_SERVER_REMOVE_ITEM, {
-        url: selected.mylist.myListUrl,
+        url: ml.myListUrl,
         itemIds: [itemId],
         videoIds: [videoId]
       });
+      // 待っている間に別の一覧・ページへ移っていたら、移った先の表示を変えない
+      if (seq !== itemsSeqRef.current) return;
       mylistItemIdsRef.current.delete(videoId);
       setItems((prev) => prev.filter((it) => it.videoId !== videoId));
       setAllItems((prev) => prev && prev.filter((it) => it.videoId !== videoId));
@@ -999,8 +1004,10 @@ export function MyListView(): JSX.Element {
       showToast('あとで見るから削除できませんでした。一覧を開き直してからお試しください');
       return;
     }
+    const seq = itemsSeqRef.current;
     try {
       await window.nndd.invoke(IpcChannel.WATCH_LATER_REMOVE, { itemIds: [itemId] });
+      if (seq !== itemsSeqRef.current) return;
       watchLaterItemIdsRef.current.delete(videoId);
       setItems((prev) => prev.filter((it) => it.videoId !== videoId));
       setTotalItems((n) => Math.max(0, n - 1));
