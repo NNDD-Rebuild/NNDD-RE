@@ -465,7 +465,7 @@ export class LiveSession {
     // cleanupConnection で this.ws を外してから閉じるので、close ハンドラの自動再接続は走らない
     this.cleanupConnection();
     try {
-      const page = await fetchLiveWatchPage(this.programId, this.account);
+      const page = await fetchLiveWatchPage(this.startedProgramId ?? this.programId, this.account);
       if (this.stopped) return;
       if (!page.webSocketUrl) throw unavailableError(page);
       await this.connect(page.webSocketUrl, false);
@@ -477,7 +477,10 @@ export class LiveSession {
     }
   }
 
-  /** 切断時: watchページから新しいトークン付きURLを取り直して再接続する */
+  /**
+   * 切断時: watchページから新しいトークン付きURLを取り直して再接続する。
+   * チャンネルの URL (ch/co) で開いたときも、視聴していた番組につなぐ (次の番組が始まっていることがある)
+   */
   private async reconnect(): Promise<void> {
     if (this.reconnects >= MAX_RECONNECTS) {
       this.failed = true;
@@ -490,7 +493,7 @@ export class LiveSession {
     await new Promise((r) => setTimeout(r, Math.min(2000 * this.reconnects, RECONNECT_MAX_DELAY_MS)));
     if (this.stopped) return;
     try {
-      const page = await fetchLiveWatchPage(this.programId, this.account);
+      const page = await fetchLiveWatchPage(this.startedProgramId ?? this.programId, this.account);
       if (this.stopped) return;
       if (!page.webSocketUrl) {
         this.ended = true;
