@@ -63,9 +63,9 @@ export function PlayerSettings(): JSX.Element {
         <CheckRow checked={showComments} onChange={setShowComments} label="コメントを表示する" />
         <Row label="不透明度">
           <Slider
-            min={0.1}
+            min={0.01}
             max={1}
-            step={0.05}
+            step={0.01}
             value={opacity}
             onCommit={setOpacity}
             format={(v) => `${Math.round(v * 100)}%`}

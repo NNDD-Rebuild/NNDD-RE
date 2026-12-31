@@ -44,7 +44,7 @@ export const HONKE_CONFIG_MAP: Record<string, ConfigMapEntry> = {
     reKey: 'player.commentOpacity',
     convert: (raw) => {
       const n = toNumber(raw);
-      return n === null ? null : Math.min(1, Math.max(0, n / 100));
+      return n === null ? null : Math.min(1, Math.max(0.01, n / 100));
     }
   },
   fontFamily: { reKey: 'player.commentFontFamily', convert: (raw) => (raw ? raw : null) },

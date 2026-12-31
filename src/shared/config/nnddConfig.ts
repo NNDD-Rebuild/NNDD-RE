@@ -184,7 +184,7 @@ export interface NnddConfig {
     ngStrength: 'weak' | 'medium' | 'strong';
     /** コメント表示 */
     showComments: boolean;
-    /** コメント不透明度 0..1 */
+    /** コメント不透明度 0.01..1 */
     commentOpacity: number;
     /** 表示秒数 */
     commentShowSeconds: number;
