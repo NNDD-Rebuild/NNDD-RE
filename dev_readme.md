@@ -432,6 +432,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 | `DOWNLOAD_LIST` | キュー一覧 |
 | `DOWNLOAD_PAUSE` / `DOWNLOAD_RESUME` / `DOWNLOAD_RETRY` / `DOWNLOAD_REMOVE` / `DOWNLOAD_CLEAR_COMPLETED` | 一時停止・再開・再試行・削除・完了分クリア (`*_ALL` の一括版あり) |
 | `DOWNLOAD_PROGRESS_EVENT` | 進捗通知 (Main→Renderer) |
+| `SYS_CLIPBOARD_VIDEO_URL` | クリップボードにある動画URL (それ以外の内容は渡さない) |
 
 ### ライブラリ
 
@@ -443,6 +444,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 | `LIBRARY_VIDEO_EDIT` | ファイル名・動画ファイル・サムネイルの変更 |
 | `LIBRARY_PAST_LOG_FETCH` / `LIBRARY_PAST_LOG_CANCEL` | 過去ログを取得して保存済みのコメントに追記 / 中止 |
 | `LIBRARY_SCAN` | スキャン (`folder` でフォルダを限定) |
+| `COMMENT_XML_OPEN` / `COMMENT_XML_SHOW` / `COMMENT_XML_CURRENT` / `COMMENT_XML_READ` / `COMMENT_XML_PARSE` | コメントファイルのビューアを開く / 開いているビューアへファイルの切り替えを通知 / 表示するファイル / 読み込み / ドロップされた中身の解析 |
 | `LIBRARY_CHECK_BATCH` | DL済み一括確認 (VideoCardの緑ボタン表示に使用) |
 
 ### 検索・ランキング・マイリスト・プレイヤー
@@ -453,11 +455,15 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 | `RANKING_FETCH` | ランキング取得 |
 | `MYLIST_LIST` / `MYLIST_GET` | マイリスト一覧 / 個別取得 |
 | `MYLIST_RENEW` | マイリストの新着を再取得 |
+| `MYLIST_UNPLAYED` / `MYLIST_UNPLAYED_CHANGED` | 未再生の件数 (URL → 件数) / 変わったことの通知 (main → 全ウィンドウ) |
+| `MYLIST_UPDATE_SOURCE` | 登録したマイリストの URL・種別・表示名の変更 |
+| `PLAYLIST_CLEAR` / `PLAYLIST_EXPORT_M3U` / `PLAYLIST_IMPORT_M3U` | 自作プレイリストを空にする / m3u の書き出し・取り込み (ファイルの選択も main で行う) |
 | `MYLIST_AUTO_DOWNLOAD_ALL` | 全マイリストの新着を自動DL |
 | `VIDEO_GET_WATCH_INFO` | watch ページ情報取得 |
 | `VIDEO_OPEN_PLAYER` | プレイヤーウィンドウで再生 |
 | `VIDEO_GET_STREAM_URL` | ストリーミングURL取得 (`player.streamingMode` に応じて分岐) |
 | `VIDEO_GET_COMMENTS` | コメント取得 |
+| `VIDEO_FILE_SIZE` | 再生を許可しているファイルの容量 (「接続情報」タブ) |
 
 ### GitHub同期・バックアップ
 
@@ -553,11 +559,13 @@ const off = window.nndd.on(
    - 表示から外れた動画は、選択 (`selectedVideoIds`) からも外す
    - `ui.libraryEnabled` が false なら `LibraryPane` を描画せず、一覧も読み込まない。DL済みの判定・再生回数の記録・LAN共有は止めない
    - 右クリックの「すべて取り直す」は `keepFileName` を付けてキューに積む。今のフォルダと名前で保存するので、改名した動画が 2 つに分かれない
+   - 表のサムネイルにマウスを乗せたときの拡大は `hooks/library/useThumbPreview.ts`。スクロールで行が入れ替わると `pointerleave` が来ないので、スクロールでも閉じる
+   - フォルダだけのスキャンで消えたファイルがあれば、続けて全体をスキャンする (別のフォルダへ移しただけの動画を消すと、再生回数などが失われるため)
    - DL完了による再読み込みは 1.5 秒ごとにまとめる (`useLibraryVideos`)
    - 「LANライブラリ」（`LAN_STATUS`/`LAN_LIBRARY_LIST`/`LAN_VIDEO_STREAM` を利用、リモートNNDD/NNDD-RE参照）はサイドバー選択で `LanLibraryPane.tsx` を表示
 
 7. **履歴** (`components/history/HistoryView.tsx`)
-   - 視聴履歴
+   - 視聴履歴。動画IDの無いローカルファイルは、`videoId` にファイルのパスが入る。ニコニコの動画として扱う操作の前に除くこと
 
 - **統計** (`components/stats/StatsView.tsx`)
 
@@ -574,7 +582,9 @@ const off = window.nndd.on(
 - **`VirtualizedItemList.tsx`**: 仮想スクロールの一覧 (`@tanstack/react-virtual`)。タブを隠したときの 0x0 通知を無視する設定は `virtualizerOptions.ts` にあり、`useVirtualizer` を直接使うときも指定する
 - **`OpenVideoDialog.tsx`** / **`MaintenanceBanner.tsx`** / **`ErrorNotice.tsx`**: 動画ID・URL・ローカルファイルを開くダイアログ / メンテナンス告知 / エラー表示
 - **`AddToPlaylistMenuItem.tsx`**: プレイリスト追加メニュー項目
-- **`ContinuousPlayButton.tsx`**: 連続再生ボタン
+- **`ContinuousPlayButton.tsx`** / **`BulkDownloadButton.tsx`**: 連続再生ボタン / 一括DLボタン
+- **`SelectableCard.tsx`**: 動画カードをクリックで選択できるようにする枠。選択の状態は `useListSelection` が持つ
+- **`ListFooter.tsx`** / **`ThumbScaleSlider.tsx`**: 一覧の下の段 / 表示サイズのスライダー (`ui.thumbScale`。全画面で共通)
 
 #### player
 
@@ -588,6 +598,9 @@ const off = window.nndd.on(
 - **`VideoController.tsx`**: 再生制御（再生/一時停止・音量・画質・倍速）
 - **`VideoInfoView.tsx`**: 動画情報（タイトル・説明・統計）
 - **`NgListDialog.tsx`**: NGリスト管理ダイアログ
+- **`PlayerContextMenu.tsx`**: 映像の、コメントの無い場所の右クリックメニュー
+- **`videoInfo/`**: サイドパネルの各タブの中身。「プレイリスト」(`PlaylistTabContent.tsx`) は、一覧から連続再生しているときだけ `PlayerApp` が `playQueue` を渡して表示する。「接続情報」は `ConnectionInfoContent.tsx`
+- 全画面中は、その要素の外に出したものが見えない。メニューやダイアログは `util/overlayRoot.ts` の `overlayRoot()` へ出す
 - **`LiveRewindBar.tsx`**: 生放送の仮シークバー
 
 #### 生放送 (別エントリ)
@@ -623,6 +636,9 @@ const off = window.nndd.on(
 
 - **`useConfig.ts`**: 設定値の読み書き。型と既定値は `src/shared/config/nnddConfig.ts` の `NnddConfig` / `DEFAULT_CONFIG` から決まる (画面側に既定値を書かない)。`CONFIG_CHANGED` を受けて、他の画面・ウィンドウでの変更を反映する。「開いたときの初期値」として使い、ウィンドウごとに切り替えられる設定には `{ initialOnly: true }` を指定する
 - **`useKeyboardShortcuts.ts`**: プレイヤーのキーバインド管理
+- **`useListSelection.ts`**: 一覧の複数選択 (クリック・Ctrl・Shift) と、選択のキー操作 (`useSelectionKeys`)。ランキング・検索・履歴で使う。ライブラリはキー操作だけを使う
+- **`useApplyUiFont.ts`**: 画面のフォントと文字サイズ (`ui.fontFamily` / `ui.fontScale`)。px で大きさを決める場所では、`useRemScale` の倍率を掛ける
+- **`useSharedUiConfig.ts`**: 多数のカード・行が使う表示の設定を `useAppStore` へ反映する (カードごとに設定を読みに行かないため)
 - **`player/usePlaylist.ts`**: 連続再生 (シリーズ / 関連動画 / フォルダ / 検索結果・プレイリスト) と前後スキップ。「プレイリスト」タブの並べ替えは、この中の一覧だけを変える (保存済みのプレイリストは変えない)。再生できない動画を飛ばした回数は、`playing` イベントで実際に再生が始まるまで戻さない (全体リピートで、壊れたファイルを飛ばし続けないため)
 - `hooks/library/` / `hooks/live/` / `hooks/mylist/` / `hooks/player/`: 画面ごとの個別フック (例: `useLanLibrary.ts`、`useLiveHls.ts`)
 
