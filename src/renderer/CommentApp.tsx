@@ -9,6 +9,7 @@ import type { CommentSelectRequest } from './util/commentKey';
 import { ensureCommandResolved } from './util/commentCommands';
 import { useNgList } from './hooks/player/useNgList';
 import { useApplyTheme } from './hooks/useApplyTheme';
+import { pastFromUnixSec, pastUntilUnixSec } from '@renderer/util/pastCommentRange';
 
 interface InitData {
   videoId: string;
@@ -167,20 +168,11 @@ export default function CommentApp(): JSX.Element {
   }, [videoId, localXmlPath]);
 
   const getWhenUnixSec = useCallback((): number => {
-    try {
-      return Math.floor(new Date(`${pastDate}T${pastTime}`).getTime() / 1000);
-    } catch {
-      return Math.floor(Date.now() / 1000);
-    }
+    return pastUntilUnixSec(pastDate, pastTime);
   }, [pastDate, pastTime]);
 
   const getFromUnixSec = useCallback((): number => {
-    if (!pastDateFrom) return 0;
-    try {
-      return Math.floor(new Date(`${pastDateFrom}T${pastTimeFrom}`).getTime() / 1000);
-    } catch {
-      return 0;
-    }
+    return pastFromUnixSec(pastDateFrom, pastTimeFrom);
   }, [pastDateFrom, pastTimeFrom]);
 
   /**

@@ -15,6 +15,7 @@ import { isSavedLiveId } from '@shared/utils/liveId';
 import { ConnectionInfoContent, type PlaybackSource } from './videoInfo/ConnectionInfoContent';
 import { PlaylistTabContent, type PlayQueueControls } from './videoInfo/PlaylistTabContent';
 import { PastCommentsPanel } from './videoInfo/PastCommentsPanel';
+import { pastFromUnixSec, pastUntilUnixSec } from '@renderer/util/pastCommentRange';
 
 // 説明文ヘルパーは LiveProgramInfo などが従来どおりこのファイルから import できるよう再 export する
 export { descriptionLinkUrl, openDescriptionUrl, sanitizeDescription } from './videoInfo/description';
@@ -231,21 +232,12 @@ export function VideoInfoView({
 
   /** 選択日時を Unix 秒に変換 */
   const getWhenUnixSec = useCallback((): number => {
-    try {
-      return Math.floor(new Date(`${pastDate}T${pastTime}`).getTime() / 1000);
-    } catch {
-      return Math.floor(Date.now() / 1000);
-    }
+    return pastUntilUnixSec(pastDate, pastTime);
   }, [pastDate, pastTime]);
 
   /** From 指定日時を Unix 秒に変換 (未指定なら 0) */
   const getFromUnixSec = useCallback((): number => {
-    if (!pastDateFrom) return 0;
-    try {
-      return Math.floor(new Date(`${pastDateFrom}T${pastTimeFrom}`).getTime() / 1000);
-    } catch {
-      return 0;
-    }
+    return pastFromUnixSec(pastDateFrom, pastTimeFrom);
   }, [pastDateFrom, pastTimeFrom]);
 
   /**
