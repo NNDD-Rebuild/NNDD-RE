@@ -338,8 +338,16 @@ export class LibraryScanner {
         const all = await this.scan(library, { signal, onProgress });
         return { ...all, added: result.added + all.added, updated: result.updated + all.updated };
       }
+      const renamed = await this.findRenamedFiles(missing, rows, videoFiles);
       library.videoDao.runInTransaction(() => {
         for (const row of missing) {
+          const moved = renamed.get(row.id);
+          if (moved) {
+            library.videoDao.updateLocation(row.id, moved.filePath, moved.thumbUrl);
+            log.info(`relocated: ${row.uri} -> ${moved.filePath}`);
+            result.updated++;
+            continue;
+          }
           library.videoDao.delete(row.id);
           result.removed++;
         }
@@ -352,6 +360,47 @@ export class LibraryScanner {
         `removed=${result.removed} total=${result.total} removalSkipped=${result.removalSkipped}`
     );
     return result;
+  }
+
+  /**
+   * 動画IDの無い動画は、ID で見つけ直せない。見えなくなったものについて、アプリの外で名前や場所を変えたファイルを探す。
+   * 同じ名前のファイルが 1 つだけあるか、更新日時が同じファイルが 1 つだけあれば、それを移った先とみなす
+   * @returns 登録番号 → 移った先
+   */
+  private static async findRenamedFiles(
+    missing: readonly ScanSnapshotRow[],
+    rows: readonly ScanSnapshotRow[],
+    videoFiles: readonly VideoFileEntry[]
+  ): Promise<Map<number, { filePath: string; thumbUrl: string }>> {
+    const found = new Map<number, { filePath: string; thumbUrl: string }>();
+    const lost = missing.filter((row) => row.key === row.uri);
+    if (lost.length === 0) return found;
+    const registered = new Set(rows.map((row) => row.uri));
+    const files: { entry: VideoFileEntry; stat: fs.Stats }[] = [];
+    await mapLimit(
+      videoFiles.filter((f) => !f.videoId && !f.fileName.includes('[Nicowari]') && !registered.has(f.filePath)),
+      IO_CONCURRENCY,
+      async (entry) => {
+        const stat = await fs.promises.stat(entry.filePath).catch(() => null);
+        if (stat) files.push({ entry, stat });
+      }
+    );
+    const used = new Set<string>();
+    const pick = async (row: ScanSnapshotRow, matches: typeof files): Promise<void> => {
+      const free = matches.filter((m) => !used.has(m.entry.filePath));
+      if (free.length !== 1) return;
+      const { filePath, baseName } = free[0].entry;
+      used.add(filePath);
+      found.set(row.id, { filePath, thumbUrl: await this.findThumb(path.dirname(filePath), baseName) });
+    };
+    for (const row of lost) await pick(row, files.filter((f) => f.entry.fileName === path.basename(row.uri)));
+    for (const row of lost) {
+      if (found.has(row.id)) continue;
+      // 同じ日時の動画がほかにも見えなくなっていたら、どれがどれか分からない
+      if (lost.some((o) => o !== row && !found.has(o.id) && o.modificationDate === row.modificationDate)) continue;
+      await pick(row, files.filter((f) => sameMtime(row.modificationDate, f.stat)));
+    }
+    return found;
   }
 
   /**
