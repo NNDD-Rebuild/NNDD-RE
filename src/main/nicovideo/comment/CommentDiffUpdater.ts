@@ -7,7 +7,7 @@ import { createLogger } from '../../util/Logger';
 import { LocalFileHandler } from '../video/LocalFileHandler';
 import { CommentClient } from './CommentClient';
 import { CommentXmlReader } from './CommentXmlReader';
-import { canAppendAsComplete, readCompleteUntil, saveComments } from './CommentXmlStore';
+import { canAppendAsComplete, isEasyComment, readCompleteUntil, saveComments } from './CommentXmlStore';
 
 const log = createLogger('CommentDiffUpdater');
 
@@ -66,23 +66,45 @@ export class CommentDiffUpdater {
       log.warn('now comment fetch failed (continuing):', e);
     }
 
-    const fresh = await CommentClient.fetchAllComments(watch, {
+    const common = {
       includeEasy,
       comment429RetryWaitSec: config.get('comment429RetryWaitSec') ?? 60,
-      stopAtUnixSec,
-      onIncomplete: () => {
-        complete = false;
-      },
       refreshWatch: opts.refreshWatch,
       signal: opts.signal,
       onProgress: opts.onProgress
+    };
+    // かんたんコメントの取得を後から ON にしたときは、保存済みの位置で止めず、最初まで取得する
+    const needsAllEasy = includeEasy && existingMain.length > 0 && !existingMain.some(isEasyComment);
+    const fresh = await CommentClient.fetchAllComments(watch, {
+      ...common,
+      includeEasy: includeEasy && !needsAllEasy,
+      stopAtUnixSec,
+      onIncomplete: () => {
+        complete = false;
+      }
     });
+    let easyComplete = true;
+    if (needsAllEasy && !opts.signal?.aborted) {
+      const easy = await CommentClient.fetchAllComments(watch, {
+        ...common,
+        forks: ['easy'],
+        onIncomplete: () => {
+          easyComplete = false;
+        }
+      }).catch((e: unknown) => {
+        log.warn('easy comment fetch failed (continuing):', e);
+        easyComplete = false;
+        return [];
+      });
+      // 途中までの分を保存すると、次からは差分だけになって抜けが残る。保存せず、次の更新で取り直す
+      if (easyComplete) fresh.push(...easy);
+    }
 
     if (opts.signal?.aborted) throw new Error('aborted');
 
     const { added } = saveComments(watch, paths, fresh, { replace: false, complete, includesEasy: includeEasy });
     log.verbose(`comment diff: +${added} (${watch.videoId})`);
-    return { added, incomplete: !complete };
+    return { added, incomplete: !complete || !easyComplete };
   }
 
   /**

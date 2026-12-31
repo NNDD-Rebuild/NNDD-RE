@@ -228,6 +228,8 @@ export class CommentClient {
        * その時刻を含む区間まで遡った時点でスレッドの取得を終える (差分取得用)
        */
       stopAtUnixSec?: number;
+      /** 取得するスレッドの種類。省略時は全部 (easy は includeEasy に従う) */
+      forks?: string[];
       /** 累積取得件数の上限。到達したら全スレッドの取得を打ち切る */
       maxTotalCount?: number;
       /**
@@ -296,6 +298,7 @@ export class CommentClient {
       if (reachedLimit) break;
       // easy スレッドはオプションで制御 (増量コメントで量が多く、デフォルトはスキップ)
       if (target.fork === 'easy' && !includeEasy) continue;
+      if (options?.forks && !options.forks.includes(target.fork)) continue;
       processedTargetCount++;
 
       let lastTime = options?.startWhenUnixSec ?? Math.floor(Date.now() / 1000);

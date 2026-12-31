@@ -14,6 +14,9 @@ function normalizeFork(fork: string | undefined, kind: CommentFileKind): string 
   return { '0': 'main', '1': 'owner', '2': 'easy' }[fork] ?? fork;
 }
 
+/** 通常コメントXMLの中の、かんたんコメントか */
+export const isEasyComment = (c: NNDDREComment): boolean => normalizeFork(c.fork, 'main') === 'easy';
+
 /**
  * 既存のコメントに新しく取得したコメントを加える。
  * main / owner / easy は同じスレッドIDで番号だけが別々に振られるため、fork も含めて同じコメントかを判定する。
@@ -124,7 +127,7 @@ export function saveComments(
       const mark = kind === 'main' && !opts.replace && !opts.complete && fresh.length > 0 ? 0 : undefined;
       const savedEasy =
         kind === 'main' && !opts.includesEasy
-          ? CommentXmlReader.readFile(filePath).filter((c) => normalizeFork(c.fork, kind) === 'easy')
+          ? CommentXmlReader.readFile(filePath).filter(isEasyComment)
           : [];
       const comments = savedEasy.length > 0 ? mergeComments(savedEasy, fresh, kind).merged : fresh;
       LocalFileHandler.writeCommentXml(filePath, comments, threadId, watch.videoId, kind, mark);
