@@ -16,6 +16,8 @@ const FILE_ID_BODY = `(?:${COMMON_ID_BODY}|lv\\d+(?:-\\d+)?)`;
 
 /** 上から順に試す。数字だけの ID は、題名の中の日付などと区別するため「 - [1234567890]」の形に限る */
 const BRACKETED_ID_RES = [
+  // 「タイトル - [sm12345]」の形。題名の中にも [sm9] などが入っていることがあるので、最後のものを使う
+  new RegExp(`^.* - \\[(${FILE_ID_BODY})\\](?=$|[.[])`),
   new RegExp(`\\[(${FILE_ID_BODY})\\]`),
   new RegExp(`\\[(${LEGACY_ID_BODY})\\]`),
   new RegExp(` - \\[(${NUMERIC_ID_BODY})\\](?=$|[.[])`)

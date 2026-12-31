@@ -129,7 +129,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 
 #### スキーマ・クエリ
 
-- **`schema.ts`**: SQL DDL (`CREATE_TABLES`) + `Q` オブジェクト (共通クエリ) + `DB_SCHEMA_VERSION` (現在 `'24'`)
+- **`schema.ts`**: SQL DDL (`CREATE_TABLES`) + `Q` オブジェクト (共通クエリ) + `DB_SCHEMA_VERSION` (現在 `'25'`)
 - **`Database.ts`**: better-sqlite3 ラッパー。`migrate(from, to)` が `version` テーブルの値と `DB_SCHEMA_VERSION` を比べて段階的に ALTER / 表の作り直しを行う。列の追加は `addColumn` を使い、失敗は握り潰さない (全体が 1 トランザクションなので巻き戻る)。移行の前に DB の控えを `<DB>.before-migration.bak` に取る (1 世代)
 - DB が壊れているなどで開けないときは、`main.ts` の `openLibrary` が `DbLocation.ts` の `askBrokenDb` で「もう一度試す・控えから戻す・新しく始める・終了」を尋ねる (ヘッドレスでは終了する)。開けなかった DB は消さずに `library.db.<時刻>.bak` として残す
 

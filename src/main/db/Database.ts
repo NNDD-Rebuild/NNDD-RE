@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import path from 'node:path';
 import fs from 'node:fs';
 import { CREATE_TABLES, DB_SCHEMA_VERSION, Q } from './schema';
-import { extractVideoIdFromPath, isLegacyVideoId } from '@shared/utils/videoId';
+import { extractVideoIdFromPath, isLegacyVideoId, isVideoId } from '@shared/utils/videoId';
 import { createLogger } from '../util/Logger';
 
 const log = createLogger('DB');
@@ -143,6 +143,8 @@ export class NnddDatabase {
     if (Number(from) <= 22) this.addColumn('mylist', 'videoIds', 'TEXT');
     // v23 → v24: 昔の種類と数字だけの ID を動画IDとして扱う前に、パスをキーにして登録していた行を直す
     if (Number(from) <= 23) this.fixVideoKeys(isLegacyVideoId);
+    // v24 → v25: 題名の中の [sm9] などを動画のキーにしていた行を直す
+    if (Number(from) <= 24) this.fixVideoKeys(isVideoId);
   }
 
   /**
