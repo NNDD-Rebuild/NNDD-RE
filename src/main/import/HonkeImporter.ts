@@ -30,7 +30,7 @@ import { extractVideoIdFromPath, findVideoIdInText } from '@shared/utils/videoId
 import { parseMylistSource } from '@shared/utils/parseMylistUrl';
 import type { MyListHistoryEntry } from '@shared/utils/inputHistory';
 import type { LibraryManager } from '../db/LibraryManager';
-import { getConfigStore } from '../config/ConfigStore';
+import { DEFAULT_CONFIG, getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
 import { AccountManager } from '../nicovideo/auth/AccountManager';
 import { m3uToPlaylistEntries, toPlaylistVideo } from '../library/PlaylistM3u';
@@ -153,6 +153,11 @@ function decodedFileUrlToPath(u: string): string | null {
   if (!rest) return null;
   if (!slash) return path.normalize(`//${rest}`); // file://server/share
   return path.normalize(/^[a-z]:[\\/]/i.test(rest) ? rest : `/${rest}`);
+}
+
+/** 設定の初期値 */
+function defaultConfigValue(key: string): unknown {
+  return key.split('.').reduce<unknown>((node, seg) => (node as Record<string, unknown> | undefined)?.[seg], DEFAULT_CONFIG);
 }
 
 function applyPathReplace(p: string, from?: string, to?: string): string {
@@ -425,21 +430,31 @@ export class HonkeImporter {
     if (c.error) throw new Error(c.error);
     let updated = 0;
     let unchanged = 0;
+    let kept = 0;
     for (const it of c.items) {
-      if (this.configStore.get(it.reKey) === it.value) {
+      const current = this.configStore.get(it.reKey);
+      if (current === it.value) {
         unchanged++;
+        continue;
+      }
+      // マージでは、RE で初期値から変えた設定を残す
+      if (policy === 'merge' && current !== defaultConfigValue(it.reKey)) {
+        kept++;
         continue;
       }
       this.configStore.set(it.reKey, it.value);
       updated++;
     }
-    void policy;
     return {
       category: HonkeImportCategory.CONFIG,
       added: 0,
       updated,
-      skipped: c.skipped.length + unchanged,
-      notes: ['設定は再表示/再起動後に画面へ反映されます', ...c.skipped]
+      skipped: c.skipped.length + unchanged + kept,
+      notes: [
+        '設定は再表示/再起動後に画面へ反映されます',
+        ...(kept > 0 ? [`${kept} 項目は、NNDD-RE で変えてあるため残しました (本家の設定にするには「置換」を選びます)`] : []),
+        ...c.skipped
+      ]
     };
   }
 
