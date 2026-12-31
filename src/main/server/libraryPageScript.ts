@@ -257,17 +257,20 @@ function render(){
   list.forEach(function(v){ grid.appendChild(createCard(v)); });
 }
 
+/** 動画の API に渡す ID。動画IDの無い動画は、ファイルのパスで登録されている */
+function apiId(v){
+  return encodeURIComponent(v.videoId || v.uri);
+}
+
 function createCard(v){
-  var id = v.videoId;
+  var id = apiId(v);
   var title = cleanTitle(v.videoName||'(不明)');
   var card = document.createElement('div');
   card.className = 'card';
   card.onclick = function(){ openPlayer(v); };
 
   if(viewMode === 'grid'){
-    var thumbHtml = id
-      ? '<img src="/api/video/'+esc(id)+'/thumb" alt="" loading="lazy" class="card-img">'
-      : '<div class="no-thumb">No Image</div>';
+    var thumbHtml = '<img src="/api/video/'+esc(id)+'/thumb" alt="" loading="lazy" class="card-img">';
     card.innerHTML =
       '<div class="card-thumb">'+thumbHtml+
       '<div class="card-dur">'+esc(fmtDur(v.duration))+'</div></div>'+
@@ -276,9 +279,7 @@ function createCard(v){
         '<div class="card-meta">'+esc(v.videoId||'')+(v.playCount?' \xb7 '+v.playCount+'回再生':'')+'</div>'+
       '</div>';
   } else {
-    var thumbHtml2 = id
-      ? '<img src="/api/video/'+esc(id)+'/thumb" alt="" loading="lazy" class="card-img">'
-      : '';
+    var thumbHtml2 = '<img src="/api/video/'+esc(id)+'/thumb" alt="" loading="lazy" class="card-img">';
     var tagsHtml = (v.tags||[]).map(function(t){ return '<span class="tag-chip">'+esc(t)+'</span>'; }).join('');
     card.innerHTML =
       '<div class="list-thumb">'+thumbHtml2+'</div>'+
@@ -293,8 +294,7 @@ function createCard(v){
 
 // ---- player ----
 function openPlayer(v){
-  var id = v.videoId;
-  if(!id) return;
+  var id = apiId(v);
   var player = document.getElementById('player');
   var modal = document.getElementById('modal');
   var layer = document.getElementById('comment-layer');
