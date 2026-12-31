@@ -257,14 +257,21 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
   });
 
   // スキャンは同時に1本だけ。実行中に呼ばれたら実行中のものの結果を返す
-  let scanRun: { controller: AbortController; promise: Promise<LibraryScanResult>; folder: string | undefined } | null = null;
+  let scanRun: {
+    controller: AbortController;
+    promise: Promise<LibraryScanResult>;
+    folder: string | undefined;
+    full: boolean;
+  } | null = null;
 
   const startScan = async (opts?: LibraryScanOptions): Promise<LibraryScanResult> => {
     const folder = opts?.folder;
+    const full = opts?.full === true;
     if (folder !== undefined && !isInsideDir(library.videoDir, folder)) throw new Error('ライブラリの外のフォルダは更新できません');
-    // 実行中のものが別のフォルダだけを見ているときは、終わるのを待ってから始める
+    // 実行中のものが別のフォルダだけを見ているときと、変わった分だけを見ているのに全件の読み直しを頼まれたときは、終わるのを待ってから始める
     while (scanRun) {
-      if (scanRun.folder === undefined || scanRun.folder === folder) return scanRun.promise;
+      const covers = (scanRun.folder === undefined || scanRun.folder === folder) && (scanRun.full || !full);
+      if (covers) return scanRun.promise;
       await scanRun.promise.catch(() => {});
     }
     const controller = new AbortController();
@@ -275,7 +282,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       }
     };
     const promise = LibraryScanner.scan(library, {
-      full: opts?.full === true,
+      full,
       folder,
       signal: controller.signal,
       onProgress: (progress) => {
@@ -288,7 +295,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     }).finally(() => {
       scanRun = null;
     });
-    scanRun = { controller, promise, folder };
+    scanRun = { controller, promise, folder, full };
     return promise;
   };
 
