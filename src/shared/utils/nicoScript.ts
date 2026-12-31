@@ -105,6 +105,28 @@ export function parseNicoScript(text: string, mail: string): NicoScriptCommand |
   return null;
 }
 
+export interface NicowariCommand {
+  /** ニコ割の動画ID (nm…、小文字) */
+  id: string;
+  /** ニコ割の間、本編を止めるか */
+  stop: boolean;
+  /** 時報: この時刻 (hhmm) になったら流す。null ならコメントの位置で流す */
+  time: string | null;
+}
+
+/** `＠CM nm12345 [再生|停止] [hhmm]` を解釈する。＠CM でない・ID が無いときは null */
+export function parseNicowari(text: string): NicowariCommand | null {
+  const line = text.normalize('NFKC').trim();
+  if (!line.startsWith('@CM')) return null;
+  const m = line.match(/(nm\d+)(.*)/is);
+  if (!m) return null;
+  return {
+    id: m[1].toLowerCase(),
+    stop: m[2].includes('停止'),
+    time: m[2].match(/\s(\d{4})(?=\s|$)/)?.[1] ?? null
+  };
+}
+
 /** ラベル名 → 登録位置 (ミリ秒、昇順) */
 export type NicoScriptMarkers = Map<string, number[]>;
 

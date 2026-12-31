@@ -579,6 +579,7 @@ const off = window.nndd.on(
 - **`CommentRenderer.ts`**: `@xpadev-net/niconicomments` をラップしたコメント描画
 - **`CommentList.tsx`**: コメント一覧表示。「NG表示」の理由は `ngMatch.ts` の `findNg` の結果から作る
   - 映像の上のコメントをクリックすると、`commentKey` (`util/commentKey.ts`) で一覧の行を選ぶ。別ウィンドウには `COMMENT_WINDOW_SELECT` で送る
+- **`NicowariBanner.tsx`**: ニコ割 (＠CM) の帯。常に表示する設定のときは、ウィンドウを伸ばさない (保存した大きさが開くたびに伸びるため)。時報を含む実行の判定は `hooks/player/useOwnerCommentCommands.ts`
 - **`JumpConfirmDialog.tsx`** / **`JumpCountdown.tsx`**: ＠ジャンプ の確認 / 「確認せず移動」のときの3秒の案内
 - **`VideoController.tsx`**: 再生制御（再生/一時停止・音量・画質・倍速）
 - **`VideoInfoView.tsx`**: 動画情報（タイトル・説明・統計）

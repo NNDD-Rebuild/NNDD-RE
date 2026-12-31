@@ -50,6 +50,8 @@ export function PlayerSettings(): JSX.Element {
   const [resumePlayback, setResumePlayback] = useConfig('player.resumePlayback');
   const [jumpCommand, setJumpCommand] = useConfig('player.jumpCommand');
   const [ignoreJumpOnPlaylist, setIgnoreJumpOnPlaylist] = useConfig('player.ignoreJumpOnPlaylist');
+  const [nicowariEnabled, setNicowariEnabled] = useConfig('player.nicowariEnabled');
+  const [nicowariAreaAlways, setNicowariAreaAlways] = useConfig('player.nicowariAreaAlways');
   const [ownerCommentFontSize, setOwnerCommentFontSize] = useConfig('player.ownerCommentFontSize');
   const [showCommentPostBar, setShowCommentPostBar] = useConfig('player.showCommentPostBar');
   const [wheelAction, setWheelAction] = useConfig('player.wheelAction');
@@ -289,6 +291,19 @@ export function PlayerSettings(): JSX.Element {
           disabled={jumpCommand === 'off'}
           label="連続再生中は＠ジャンプを無視する"
           hint="検索結果・マイリスト・フォルダ・シリーズ・関連動画の連続再生中は、別の動画への移動も、動画内の移動も行いません"
+        />
+        <CheckRow
+          checked={nicowariEnabled}
+          onChange={setNicowariEnabled}
+          label="ニコ割を再生する"
+          hint="投稿者が設定したニコ割を、映像の上に表示します。本家NNDDで保存した動画で、ニコ割のファイルがあるときだけ動きます"
+        />
+        <CheckRow
+          checked={nicowariAreaAlways}
+          onChange={setNicowariAreaAlways}
+          disabled={!nicowariEnabled}
+          label="ニコ割の領域を常に表示する"
+          hint="ニコ割が無いときも、映像の上に帯を空けておきます (全画面のときを除く)"
         />
         <Row label="マウスホイールの動作" hint="映像の上でホイールを回したときの動作。音量は5%ずつ、シークは5秒ずつ変わります">
           <ButtonGroup

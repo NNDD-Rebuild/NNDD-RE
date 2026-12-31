@@ -285,6 +285,10 @@ export interface NnddConfig {
     jumpCommand: 'ask' | 'auto' | 'off';
     /** 連続再生中は、別の動画への移動も動画内の移動も行わない (元: 本家の「プレイリスト再生中のジャンプ命令を無視する」) */
     ignoreJumpOnPlaylist: boolean;
+    /** 投稿者コメントの ＠CM で指定されたニコ割を再生するか (元: 本家の「ユーザーニコ割を再生しない」の逆) */
+    nicowariEnabled: boolean;
+    /** ニコ割が無いときも、映像の上の表示領域を空けておくか (元: 本家の「Playerのニコ割領域を常に表示」) */
+    nicowariAreaAlways: boolean;
     /** コメント一覧で「投稿者のみ」にしたときの文字サイズ (px) */
     ownerCommentFontSize: number;
     /**
@@ -632,6 +636,8 @@ export const DEFAULT_CONFIG: NnddConfig = {
     resumePlayback: false,
     jumpCommand: 'ask',
     ignoreJumpOnPlaylist: true,
+    nicowariEnabled: true,
+    nicowariAreaAlways: false,
     ownerCommentFontSize: 12,
     controlsAlwaysVisible: true,
     showCommentPostBar: true,

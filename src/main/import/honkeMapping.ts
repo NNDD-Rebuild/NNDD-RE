@@ -63,6 +63,15 @@ export const HONKE_CONFIG_MAP: Record<string, ConfigMapEntry> = {
   isNgUpEnable: { reKey: 'player.ngUpEnabled', convert: toBool },
   isShowOnlyPermissionComment: { reKey: 'player.permitOnly', convert: toBool },
   isIgnoreJumpOnPlayList: { reKey: 'player.ignoreJumpOnPlaylist', convert: toBool },
+  // 本家は「再生しない」、RE は「再生する」
+  isNotPlayNicowari: {
+    reKey: 'player.nicowariEnabled',
+    convert: (raw) => {
+      const notPlay = toBool(raw);
+      return notPlay === null ? null : !notPlay;
+    }
+  },
+  isShowAlwaysNicowariArea: { reKey: 'player.nicowariAreaAlways', convert: toBool },
   isShowComment: { reKey: 'player.showComments', convert: toBool },
   isCommentFontBold: { reKey: 'player.commentBold', convert: toBool },
   isAntiAlias: { reKey: 'player.commentAntiAlias', convert: toBool },

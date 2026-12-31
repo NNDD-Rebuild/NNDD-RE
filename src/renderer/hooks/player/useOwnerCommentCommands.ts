@@ -3,6 +3,7 @@ import type { NNDDREComment, NicowariContent } from '@shared/types';
 import {
   collectMarkers,
   parseNicoScript,
+  parseNicowari,
   resolveMarker,
   type NicoScriptCommand
 } from '@shared/utils/nicoScript';
@@ -99,8 +100,9 @@ export function useJumpCommand({
 
 /**
  * owner コメントの ＠CM (ユーザーニコ割): 指定 vpos に達したらニコ割を動画上部に表示する。
- * 書式: ＠CM nm12345 [再生|停止]。「停止」ならニコ割の間は本編を止める (本家NNDD準拠)。
- * 時刻 (hhmm) 指定の時報型は本家同様に対象外。ニコ割SWFはローカル再生時のみ手元にある。
+ * 書式: ＠CM nm12345 [再生|停止] [hhmm]。「停止」ならニコ割の間は本編を止める (本家NNDD準拠)。
+ * 時刻 (hhmm) があれば時報で、そのコメントの位置を過ぎたあと、再生中に時計がその時刻になったら表示する。
+ * ニコ割SWFはローカル再生時のみ手元にある (本家NNDDで保存した動画)。
  *
  * @returns ニコ割の表示終了ハンドラ (「停止」で止めた本編を再開する)
  */
@@ -109,7 +111,10 @@ export function useNicowari({
   videoSeq,
   comments,
   nicowariFiles,
+  enabled,
+  isLocal,
   setActiveNicowari,
+  setMissingNicowari,
   pausedByNicowariRef,
   videoElementRef
 }: {
@@ -117,61 +122,95 @@ export function useNicowari({
   /** 動画を開くたびに増える番号 */
   videoSeq: number;
   comments: NNDDREComment[];
-  nicowariFiles: string[];
+  /** 手元にあるニコ割のファイル。まだ調べていないときは null */
+  nicowariFiles: string[] | null;
+  enabled: boolean;
+  isLocal: boolean;
   setActiveNicowari: Dispatch<SetStateAction<NicowariContent | null>>;
+  /** ファイルが無いニコ割のID (案内を表示するため) */
+  setMissingNicowari: Dispatch<SetStateAction<string | null>>;
   pausedByNicowariRef: MutableRefObject<boolean>;
   videoElementRef: MutableRefObject<HTMLVideoElement | null>;
 }): () => void {
   // 表示済みのニコ割。useJumpCommand と同じく、同じ動画の間は保つ
   const triggeredRef = useRef(new Set<number>());
-  useEffect(() => { triggeredRef.current = new Set(); }, [videoSeq]);
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  /** 時報を流した時刻 (hhmm)。同じ1分の間に繰り返さないため */
+  const chimedRef = useRef<string | null>(null);
+  useEffect(() => {
+    triggeredRef.current = new Set();
+    chimedRef.current = null;
+  }, [videoSeq]);
 
   useEffect(() => {
-    if (!video || nicowariFiles.length === 0) return;
-    const cmComments = comments.filter(
-      (c) => (c.fork === 'owner' || c.fork === '1') && /^[＠@][CＣ][MＭ]/.test(c.text ?? '')
-    );
-    if (cmComments.length === 0) return;
+    // ストリーミングではニコ割のファイルが手元に無い
+    if (!video || !enabled || !isLocal || !nicowariFiles) return;
+    const cms = comments
+      .filter((c) => c.fork === 'owner' || c.fork === '1')
+      .flatMap((c) => {
+        const cmd = parseNicowari(c.text ?? '');
+        return cmd ? [{ no: c.no, vposMs: c.vposMs, ...cmd }] : [];
+      })
+      .sort((a, b) => a.vposMs - b.vposMs);
+    if (cms.length === 0) return;
     const triggered = triggeredRef.current;
+    const play = ({ id, stop }: { id: string; stop: boolean }): void => {
+      const file = nicowariFiles.find((f) => f.toLowerCase().includes(`[nicowari][${id}]`));
+      if (!file) {
+        console.warn('[Nicowari] ニコ割のファイルがありません:', id);
+        setMissingNicowari(id);
+        return;
+      }
+      window.nndd
+        .invoke<NicowariContent>(window.nndd.channels.LIBRARY_NICOWARI_READ, file)
+        .then((content) => {
+          // 読み込んでいる間に、別の動画へ切り替わったか、ニコ割が無効になった
+          if (triggeredRef.current !== triggered) return;
+          if (!enabledRef.current) return;
+          if (stop && !video.paused) {
+            video.pause();
+            pausedByNicowariRef.current = true;
+          }
+          setMissingNicowari(null);
+          setActiveNicowari(content);
+        })
+        .catch((e) => console.warn('[Nicowari] 読み込み失敗:', file, e));
+    };
     const onTime = (): void => {
       const nowMs = video.currentTime * 1000;
-      for (const c of cmComments) {
-        if (triggered.has(c.no) || nowMs < c.vposMs || nowMs - c.vposMs > TRIGGER_WINDOW_MS) continue;
+      for (const c of cms) {
+        if (c.time !== null || triggered.has(c.no) || nowMs < c.vposMs || nowMs - c.vposMs > TRIGGER_WINDOW_MS) continue;
         triggered.add(c.no);
-        const text = c.text ?? '';
-        const id = text.match(/(nm\d+)/i)?.[1];
-        if (!id || /(nm\d+)[^\d].*\s(\d{4})/i.test(text)) continue;
-        const file = nicowariFiles.find((f) => f.toLowerCase().includes(`[nicowari][${id.toLowerCase()}]`));
-        if (!file) {
-          console.warn('[Nicowari] ニコ割SWFがダウンロードされていません:', id);
-          continue;
-        }
-        const stop = text.includes('停止');
-        window.nndd
-          .invoke<NicowariContent>(window.nndd.channels.LIBRARY_NICOWARI_READ, file)
-          .then((content) => {
-            // 読み込んでいる間に別の動画へ切り替わった
-            if (triggeredRef.current !== triggered) return;
-            if (stop && !video.paused) {
-              video.pause();
-              pausedByNicowariRef.current = true;
-            }
-            setActiveNicowari(content);
-          })
-          .catch((e) => console.warn('[Nicowari] 読み込み失敗:', file, e));
+        play(c);
       }
+      if (video.paused) return;
+      const d = new Date();
+      const hhmm = `${d.getHours()}`.padStart(2, '0') + `${d.getMinutes()}`.padStart(2, '0');
+      if (chimedRef.current === hhmm) return;
+      chimedRef.current = null;
+      const chime = cms.filter((c) => c.time === hhmm && c.vposMs <= nowMs).at(-1);
+      if (!chime) return;
+      chimedRef.current = hhmm;
+      play(chime);
     };
     video.addEventListener('timeupdate', onTime);
     return () => video.removeEventListener('timeupdate', onTime);
-  }, [video, videoSeq, comments, nicowariFiles]);
+  }, [video, videoSeq, comments, nicowariFiles, enabled, isLocal]);
 
   const endNicowari = useCallback((): void => {
     setActiveNicowari(null);
+    setMissingNicowari(null);
     if (pausedByNicowariRef.current) {
       pausedByNicowariRef.current = false;
       videoElementRef.current?.play().catch(() => {});
     }
   }, []);
+
+  // 設定で無効にしたら、表示中のものも閉じる
+  useEffect(() => {
+    if (!enabled) endNicowari();
+  }, [enabled, endNicowari]);
 
   return endNicowari;
 }

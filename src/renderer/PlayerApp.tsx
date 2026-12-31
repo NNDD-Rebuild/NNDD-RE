@@ -123,9 +123,11 @@ export default function PlayerApp(): JSX.Element {
   /** 動画を読み込み直すたびに増える番号。動画ごとの表示 (過去コメント等) を空に戻す合図に使う */
   const [videoSeq, setVideoSeq] = useState(0);
   /** ローカル再生中の動画に付いているユーザーニコ割SWF */
-  const [nicowariFiles, setNicowariFiles] = useState<string[]>([]);
+  const [nicowariFiles, setNicowariFiles] = useState<string[] | null>(null);
   /** 表示中のユーザーニコ割 */
   const [activeNicowari, setActiveNicowari] = useState<NicowariContent | null>(null);
+  /** ファイルが無くて表示できなかったニコ割のID */
+  const [missingNicowari, setMissingNicowari] = useState<string | null>(null);
   /** ニコ割の「停止」指定で本編を一時停止したか (終了時に再開するため) */
   const pausedByNicowariRef = useRef(false);
   const [pastComments, setPastComments] = useState<NNDDREComment[]>([]);
@@ -426,8 +428,9 @@ export default function PlayerApp(): JSX.Element {
         resetPlayedRelated();
         consecutiveSkipRef.current = 0;
       }
-      setNicowariFiles([]);
+      setNicowariFiles(null);
       setActiveNicowari(null);
+      setMissingNicowari(null);
       pausedByNicowariRef.current = false;
       const isAudioOnly = !!params.audioOnly;
       // 音声のみと通常では画面の構成が違い、video 要素が作り直される。前の動画が再び鳴り出さないよう先に外す
@@ -1045,6 +1048,8 @@ export default function PlayerApp(): JSX.Element {
   const [jumpCommand] = useConfig('player.jumpCommand');
   const [pendingJump, setPendingJump] = useState<{ videoId: string; msg?: string } | null>(null);
   const [ignoreJumpOnPlaylist] = useConfig('player.ignoreJumpOnPlaylist');
+  const [nicowariEnabled] = useConfig('player.nicowariEnabled');
+  const [nicowariAreaAlways] = useConfig('player.nicowariAreaAlways');
   const resumeAfterJumpRef = useRef(false);
   useJumpCommand({
     video,
@@ -1070,7 +1075,10 @@ export default function PlayerApp(): JSX.Element {
     videoSeq,
     comments,
     nicowariFiles,
+    enabled: nicowariEnabled,
+    isLocal: isLocal && !isWebPlayer,
     setActiveNicowari,
+    setMissingNicowari,
     pausedByNicowariRef,
     videoElementRef
   });
@@ -1341,8 +1349,15 @@ export default function PlayerApp(): JSX.Element {
         ) : (
           <>
             {/* ユーザーニコ割: 動画に重ねず上部に帯を確保し、その分動画エリアの高さを縮める */}
-            {src && activeNicowari && (
-              <NicowariBanner content={activeNicowari} video={video} onEnd={endNicowari} />
+            {nicowariEnabled &&
+              ((nicowariAreaAlways && !isFullscreen) || (src && (activeNicowari || missingNicowari))) && (
+              <NicowariBanner
+                content={src ? activeNicowari : null}
+                missingId={src ? missingNicowari : null}
+                video={video}
+                onEnd={endNicowari}
+                growWindow={!nicowariAreaAlways}
+              />
             )}
             <div
               ref={videoAreaRef}
