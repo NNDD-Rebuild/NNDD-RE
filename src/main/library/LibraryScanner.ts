@@ -286,7 +286,7 @@ export class LibraryScanner {
     const completedComments = await this.processInBatches(
       commentCandidates,
       signal,
-      (entry) => this.prepareCommentOnly(entry, snapshot, full),
+      (entry) => this.prepareCommentOnly(entry, snapshot, full, library.videoDir),
       (prepared) => {
         if (prepared.kind === 'unchanged') result.unchanged++;
         else if (prepared.kind === 'register') {
@@ -500,7 +500,8 @@ export class LibraryScanner {
   private static async prepareCommentOnly(
     entry: CommentXmlEntry,
     snapshot: ReadonlyMap<string, ScanSnapshotRow>,
-    full: boolean
+    full: boolean,
+    videoDir: string
   ): Promise<PreparedCommentOnly> {
     let stat: fs.Stats;
     try {
@@ -513,6 +514,16 @@ export class LibraryScanner {
     // 「コメントのみ」はサムネが無いことも普通にあるので、動画と違い thumbUrl の有無は問わない
     if (!full && sn && sn.uri === entry.filePath && sn.time > 0 && sameMtime(sn.modificationDate, stat)) {
       return { kind: 'unchanged' };
+    }
+    // 同じ動画のコメントが 2 か所にあるときは、登録済みの方を使い続ける (更新のたびに入れ替わらないように)
+    if (
+      sn &&
+      sn.uri !== entry.filePath &&
+      isCommentOnlyUri(sn.uri) &&
+      isInsideDir(videoDir, sn.uri) &&
+      (await fileExists(sn.uri))
+    ) {
+      return { kind: 'skip' };
     }
     const { dir, baseName } = entry;
     const meta = await this.readThumbMeta(path.join(dir, `${baseName}${VideoFileSuffix.THUMB_INFO_XML}`));
