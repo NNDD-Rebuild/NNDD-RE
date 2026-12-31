@@ -94,6 +94,8 @@ export function LoginArea(): JSX.Element {
     let stopped = false;
     let running = false;
     let waiting = false;
+    /** 確認している間に通信が戻った */
+    let cameOnline = false;
     let delay = RECHECK_INITIAL_MS;
     let timer: number | undefined;
     const check = async (): Promise<void> => {
@@ -102,6 +104,7 @@ export function LoginArea(): JSX.Element {
       window.clearTimeout(timer);
       const rechecking = waiting;
       waiting = false;
+      cameOnline = false;
       const result = await window.nndd
         .invoke<AutoReloginResult>(window.nndd.channels.AUTH_AUTO_RELOGIN)
         .catch((): AutoReloginResult => ({ ok: false }));
@@ -117,7 +120,7 @@ export function LoginArea(): JSX.Element {
       setUnreachable(!!result.unreachable);
       if (result.unreachable) {
         waiting = true;
-        timer = window.setTimeout(() => void check(), delay);
+        timer = window.setTimeout(() => void check(), cameOnline ? 0 : delay);
         delay = Math.min(delay * 2, RECHECK_MAX_MS);
       } else if (rechecking && result.error) {
         showToast(result.error, 5000);
@@ -125,6 +128,7 @@ export function LoginArea(): JSX.Element {
     };
     const onOnline = (): void => {
       if (waiting) void check();
+      else if (running) cameOnline = true;
     };
     window.addEventListener('online', onOnline);
     recheckRef.current = () => void check();
