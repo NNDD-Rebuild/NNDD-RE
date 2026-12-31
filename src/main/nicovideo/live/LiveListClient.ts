@@ -169,16 +169,16 @@ export async function searchPrograms(params: LiveSearchParams): Promise<LiveProg
   }
   // API は 1 回 20 件までなので、1 ページ分 (SEARCH_PAGE_SIZE 件) を並行して取得してつなげる
   const offsets = Array.from({ length: SEARCH_PAGE_SIZE / SEARCH_LIMIT }, (_, i) => params.offset + i * SEARCH_LIMIT);
-  const responses = await Promise.all(
-    offsets.map((offset, i) =>
-      fetchSearchPage(params, offset).catch((e) => {
-        // 先頭が失敗したらエラー、2 回目以降は件数の末尾を超えた等として空扱い
-        if (i === 0) throw e;
-        return { meta: undefined, data: [] };
-      })
-    )
-  );
-  const total = num(responses[0].meta?.totalCount);
+  type SearchPage = Awaited<ReturnType<typeof fetchSearchPage>>;
+  const settled = await Promise.allSettled(offsets.map((offset) => fetchSearchPage(params, offset)));
+  if (settled[0].status === 'rejected') throw settled[0].reason;
+  const total = num(settled[0].value.meta?.totalCount);
+  const responses: SearchPage[] = [];
+  for (const [i, r] of settled.entries()) {
+    if (r.status === 'fulfilled') responses.push(r.value);
+    // 件数の末尾を超えた分の失敗は、空扱いでよい。それ以外は、欠けたまま表示しないよう取り直す (だめならエラーにする)
+    else if (total === undefined || offsets[i] < total) responses.push(await fetchSearchPage(params, offsets[i]));
+  }
   const seen = new Set<string>();
   const data = responses
     .flatMap((r) => r.data ?? [])
