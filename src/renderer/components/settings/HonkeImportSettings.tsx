@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Btn, Hint, Section, Select, StatusText, TextInput } from "./common";
 import { useAppStore } from "../../store/useAppStore";
+import { useConfig } from "../../hooks/useConfig";
 import {
   HonkeImportCategory,
   IpcChannel,
@@ -73,6 +74,7 @@ export function HonkeImportSettings(): JSX.Element {
   const [states, setStates] = useState<
     Partial<Record<HonkeImportCategoryValue, CategoryState>>
   >({});
+  const [ngServerSync] = useConfig("ngServerSync");
   const [pathFrom, setPathFrom] = useState("");
   const [pathTo, setPathTo] = useState("");
 
@@ -178,6 +180,9 @@ export function HonkeImportSettings(): JSX.Element {
       `${activeCount} 項目をインポートします。`,
       replacing.length > 0
         ? `\n「置換」を選んだ項目 (${replacing.join("、")}) は、既存データが先に削除されます。`
+        : "",
+      ngServerSync && states[HonkeImportCategory.NG]?.policy === "replace"
+        ? "\nNG の同期がオンのため、ニコニコ側に登録されている NG は、次の同期で戻ります。"
         : "",
       "\n実行前に DB と設定を自動でバックアップします。",
       replacing.length > 0

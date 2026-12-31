@@ -534,7 +534,15 @@ export class HonkeImporter {
       added,
       updated: 0,
       skipped: c.skipped.length + c.duplicate,
-      notes: c.skipped
+      notes: [
+        ...(policy === 'replace' && this.configStore.get('ngServerSync')
+          ? [
+              'NG の同期がオンのため、ニコニコ側に登録されている NG は、次の同期で戻ります。' +
+                'ニコニコ側からも消すには、同期のあとに「NG」の一覧から削除してください'
+            ]
+          : []),
+        ...c.skipped
+      ]
     };
   }
 
