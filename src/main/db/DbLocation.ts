@@ -8,6 +8,7 @@ import type { SystemFolderStatus } from '@shared/types';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
 import { isHeadless } from '../util/headless';
+import { DB_BACKUP_SUFFIX } from './Database';
 
 /**
  * ライブラリの DB を置く場所 (設定「データベースも動画の保存先に置く」)。
@@ -123,6 +124,34 @@ function isNetworkDir(dir: string): boolean {
   return false;
 }
 
+/** DB の 1 ファイルを開いて調べ、壊れていれば例外を投げる */
+function assertHealthy(file: string): void {
+  const db = new Database(file, { fileMustExist: true });
+  try {
+    // 1 つのファイルだけで完結させる
+    db.pragma('journal_mode = DELETE');
+    const result = db.pragma('quick_check', { simple: true });
+    if (result !== 'ok') throw new Error(`データベースが壊れています: ${String(result)}`);
+  } finally {
+    db.close();
+  }
+}
+
+/** 今ある DB を、同じフォルダに別名で残す */
+function keepAside(file: string): void {
+  if (!fs.existsSync(file)) {
+    // 本体の無い -wal や -journal が残っていると、新しい DB のものとして読まれる
+    for (const suffix of DB_SIDE_SUFFIXES) fs.rmSync(file + suffix, { force: true });
+    return;
+  }
+  const kept = `${file}.${Date.now()}.bak`;
+  // 本体に反映されていない分 (-wal など) も、同じ名前の組にして残す
+  for (const suffix of [...DB_SIDE_SUFFIXES, '']) {
+    if (fs.existsSync(file + suffix)) fs.renameSync(file + suffix, kept + suffix);
+  }
+  log.info(`kept the previous database: ${kept}`);
+}
+
 /** DB を from から to へコピーする。to に DB があれば、別名にして残す */
 async function copyDb(from: string, to: string): Promise<void> {
   // コピーの途中で止まっても壊れた DB が残らないよう、手元で作って確かめてから、最後に名前を変える
@@ -135,31 +164,13 @@ async function copyDb(from: string, to: string): Promise<void> {
     } finally {
       src.close();
     }
-    const check = new Database(staged, { fileMustExist: true });
-    try {
-      // 1 つのファイルだけで完結させる
-      check.pragma('journal_mode = DELETE');
-      const result = check.pragma('quick_check', { simple: true });
-      if (result !== 'ok') throw new Error(`データベースが壊れています: ${String(result)}`);
-    } finally {
-      check.close();
-    }
+    assertHealthy(staged);
 
     fs.mkdirSync(to, { recursive: true });
     const dest = dbFileOf(to);
     const partial = `${dest}.partial`;
     fs.copyFileSync(staged, partial);
-    if (fs.existsSync(dest)) {
-      const kept = `${dest}.${Date.now()}.bak`;
-      // 本体に反映されていない分 (-wal など) も、同じ名前の組にして残す
-      for (const suffix of [...DB_SIDE_SUFFIXES, '']) {
-        if (fs.existsSync(dest + suffix)) fs.renameSync(dest + suffix, kept + suffix);
-      }
-      log.info(`kept the previous database: ${kept}`);
-    } else {
-      // 本体の無い -wal や -journal が残っていると、新しい DB のものとして読まれる
-      for (const suffix of DB_SIDE_SUFFIXES) fs.rmSync(dest + suffix, { force: true });
-    }
+    keepAside(dest);
     fs.renameSync(partial, dest);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
@@ -263,6 +274,64 @@ export async function resolveDbLocation(): Promise<DbLocation | null> {
   const onNetwork = !isSamePath(dir, defaultDbDir()) && isNetworkDir(dir);
   log.info('database:', dir, onNetwork ? '(network)' : '');
   return { dir, onNetwork, warning, moved: checked.moved };
+}
+
+/** 移行の前の控えから DB を戻す。今の DB は別名で残す */
+function restoreBackup(file: string): void {
+  const partial = `${file}.partial`;
+  try {
+    fs.copyFileSync(file + DB_BACKUP_SUFFIX, partial);
+    assertHealthy(partial);
+    keepAside(file);
+    fs.renameSync(partial, file);
+  } finally {
+    fs.rmSync(partial, { force: true });
+  }
+}
+
+/**
+ * DB を開けなかったとき、どうするかを選んでもらい、選ばれた直し方を行う。
+ * @returns もう一度開いてよければ true。起動をやめるなら false
+ */
+export async function askBrokenDb(dir: string, error: unknown): Promise<boolean> {
+  const file = dbFileOf(dir);
+  log.error('could not open the database:', file, error);
+  // 画面を出せないので選べない。空の DB で起動すると、データが消えたように見える
+  if (isHeadless) return false;
+
+  const backupTime = fs.statSync(file + DB_BACKUP_SUFFIX, { throwIfNoEntry: false })?.mtime;
+  const { response } = await dialog.showMessageBox({
+    type: 'error',
+    title: DIALOG_TITLE,
+    message: 'ライブラリのデータベースを開けません',
+    detail:
+      `${file}\n理由: ${messageOf(error)}\n\n` +
+      'ほかのアプリが使っているときや、ディスクの空きが無いときは、解消してから「もう一度試す」を押してください。\n\n' +
+      (backupTime
+        ? `「控えから戻す」を選ぶと、${backupTime.toLocaleString('ja-JP')} に取った控えの内容で起動します。それより後の変更は失われます。\n\n`
+        : '') +
+      '「新しく始める」を選ぶと、空のライブラリで起動します。動画のファイルは消えません。起動した後に「ライブラリを更新」を押すと、一覧に戻ります。' +
+      'マイリストや再生履歴などは戻りません。\n\n' +
+      '開けなかったデータベースは、同じフォルダに .bak として残します。',
+    buttons: ['もう一度試す', ...(backupTime ? ['控えから戻す'] : []), '新しく始める', '終了'],
+    defaultId: 0,
+    cancelId: backupTime ? 3 : 2,
+    noLink: true
+  });
+  const action = (backupTime ? ['retry', 'restore', 'new', 'quit'] : ['retry', 'new', 'quit'])[response];
+  try {
+    if (action === 'restore') restoreBackup(file);
+    if (action === 'new') keepAside(file);
+  } catch (e) {
+    log.error(`could not ${action} the database:`, e);
+    await dialog.showMessageBox({
+      type: 'error',
+      title: DIALOG_TITLE,
+      message: action === 'restore' ? '控えから戻せませんでした' : '今のデータベースを別名にできませんでした',
+      detail: messageOf(e)
+    });
+  }
+  return action !== 'quit';
 }
 
 export function getSystemFolderStatus(): SystemFolderStatus {

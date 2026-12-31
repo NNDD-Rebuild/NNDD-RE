@@ -7,6 +7,9 @@ import { createLogger } from '../util/Logger';
 
 const log = createLogger('DB');
 
+/** 移行の前に取る控えの、ファイル名の末尾 */
+export const DB_BACKUP_SUFFIX = '.before-migration.bak';
+
 /**
  * better-sqlite3 ラッパー。
  * 元: src/org/mineap/nndd/library/sqlite/DbAccessHelper.as
@@ -23,11 +26,17 @@ export class NnddDatabase {
       fs.mkdirSync(dir, { recursive: true });
     }
     this.db = new Database(dbPath);
-    // WAL は、ネットワーク上のファイルでは正しく働かない
-    this.db.pragma(`journal_mode = ${onNetwork ? 'DELETE' : 'WAL'}`);
-    this.db.pragma('foreign_keys = ON');
-    this.backupBeforeMigration();
-    this.initialize();
+    try {
+      // WAL は、ネットワーク上のファイルでは正しく働かない
+      this.db.pragma(`journal_mode = ${onNetwork ? 'DELETE' : 'WAL'}`);
+      this.db.pragma('foreign_keys = ON');
+      this.backupBeforeMigration();
+      this.initialize();
+    } catch (e) {
+      // 開いたままだと、Windows では壊れたファイルを別名にして残せない
+      this.db.close();
+      throw e;
+    }
   }
 
   private initialize(): void {
@@ -179,7 +188,7 @@ export class NnddDatabase {
     if (!this.columns('version').has('version')) return;
     const current = this.db.prepare(Q.SELECT_VERSION).get() as { version: string } | undefined;
     if (!current || current.version === DB_SCHEMA_VERSION) return;
-    const dest = `${this.dbPath}.before-migration.bak`;
+    const dest = this.dbPath + DB_BACKUP_SUFFIX;
     try {
       // WAL に残っている分を本体へ書き込んでから写す
       this.db.pragma('wal_checkpoint(TRUNCATE)');

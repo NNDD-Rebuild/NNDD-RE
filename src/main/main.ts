@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
 import { LibraryManager } from './db/LibraryManager';
-import { resolveDbLocation } from './db/DbLocation';
+import { askBrokenDb, resolveDbLocation, type DbLocation } from './db/DbLocation';
 import { getBrokenConfigPath, getConfigStore } from './config/ConfigStore';
 import { applyConfigToMain } from './config/applyConfig';
 import { registerIpcHandlers } from './ipc/registerIpc';
@@ -268,7 +268,18 @@ function createMainWindow(): BrowserWindow {
   return win;
 }
 
-app.whenReady().then(async () => {
+/** ライブラリの DB を開く。開けなければ、どうするかを選んでもらう。起動をやめるなら null */
+async function openLibrary(dbLocation: DbLocation): Promise<LibraryManager | null> {
+  for (;;) {
+    try {
+      return LibraryManager.createDefault(dbLocation);
+    } catch (e) {
+      if (!(await askBrokenDb(dbLocation.dir, e))) return null;
+    }
+  }
+}
+
+async function startApp(): Promise<void> {
   // 2つ目のインスタンスでは、終了するまでの間も DB や Cookie に触れない
   if (!gotTheLock) return;
   electronApp.setAppUserModelId('org.mineap.nndd-re');
@@ -318,7 +329,8 @@ app.whenReady().then(async () => {
   const config = getConfigStore();
   applyConfigToMain();
   const dbLocation = await resolveDbLocation();
-  if (!dbLocation) {
+  library = dbLocation && (await openLibrary(dbLocation));
+  if (!dbLocation || !library) {
     // 何も始めていないので、終了処理 (保存・アップロードなど) は行わない
     quitCleanupStarted = true;
     quitCleanupDone = true;
@@ -326,7 +338,6 @@ app.whenReady().then(async () => {
     else app.quit();
     return;
   }
-  library = LibraryManager.createDefault(dbLocation);
 
   // 動画保存先: libraryRoot 設定があればそこ、なければデフォルト (library/Downloads)
   const configuredVideoDir = config.get('libraryRoot');
@@ -465,7 +476,19 @@ app.whenReady().then(async () => {
   app.on('activate', () => {
     ensureMainWindow();
   });
-});
+}
+
+app
+  .whenReady()
+  .then(startApp)
+  .catch((e: unknown) => {
+    log.error('startup failed:', e);
+    // 画面が動き始めた後の失敗なら、そのまま使えるようにする
+    if (cmdApi) return;
+    // ウィンドウが無いままプロセスだけ残ると、もう一度起動することもできない
+    if (!isHeadless) dialog.showErrorBox('NNDD-RE を起動できませんでした', e instanceof Error ? e.message : String(e));
+    app.exit(1);
+  });
 
 app.on('window-all-closed', () => {
   // ヘッドレスはプレイヤーウィンドウを閉じても常駐し続ける (終了は SIGTERM 等)
