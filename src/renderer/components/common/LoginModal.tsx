@@ -46,6 +46,8 @@ export function LoginModal({
   const [credentialEmail, setCredentialEmail] = useState<string | null>(null);
   const hasSavedCredentials = credentialEmail !== null && email.trim() === credentialEmail;
   const [mfaCode, setMfaCode] = useState('');
+  /** 2段階認証コードを、この画面ではなく、表示されたログインウィンドウに入力してもらうか */
+  const [mfaManual, setMfaManual] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** ログインを始めるたびに増える番号。やめたログインの結果で、画面の表示を変えないために使う */
@@ -71,8 +73,9 @@ export function LoginModal({
   // ログイン処理中に main から2FAコード要求が来たらコード入力段へ切り替える
   useEffect(() => {
     return window.nndd.on(window.nndd.channels.AUTH_MFA_REQUEST, (payload: unknown) => {
-      const { error: reqError } = (payload ?? {}) as { error?: string };
+      const { error: reqError, manual } = (payload ?? {}) as { error?: string; manual?: boolean };
       setStage('mfa');
+      setMfaManual(!!manual);
       setMfaCode('');
       setError(reqError ?? null);
       setBusy(false);
@@ -285,9 +288,11 @@ export function LoginModal({
         {stage === 'mfa' && (
           <>
             <div className="mb-3 text-nndd-subtext text-xs">
-              登録された方法 (SMS / 認証アプリ等) で受け取った 6桁の認証コードを入力してください。
+              {mfaManual
+                ? 'この画面からは認証できなかったため、ログインのウィンドウを表示しました。認証コードは、そちらに入力してください。ログインが済むと、この画面は閉じます。'
+                : '登録された方法 (SMS / 認証アプリ等) で受け取った 6桁の認証コードを入力してください。'}
             </div>
-            <label className="block mb-3">
+            {!mfaManual && <label className="block mb-3">
               <span className="text-nndd-subtext">2段階認証コード</span>
               <input
                 type="text"
@@ -304,19 +309,19 @@ export function LoginModal({
                 }}
                 autoFocus
               />
-            </label>
+            </label>}
             {error && (
               <div className="mb-2 text-red-500 dark:text-red-400 text-xs whitespace-pre-wrap">
                 {error}
               </div>
             )}
-            <button
+            {!mfaManual && <button
               onClick={submitMfa}
               disabled={busy || mfaCode.length < 6}
               className="w-full py-1.5 bg-nndd-accent text-white rounded disabled:opacity-50"
             >
               {busy ? '送信中…' : '認証'}
-            </button>
+            </button>}
             <button
               onClick={backToCredentials}
               disabled={busy}

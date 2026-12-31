@@ -37,6 +37,8 @@ export interface LoginWindowOptions {
    * error は前回コードが通らなかった場合のメッセージ。
    */
   requestMfaCode?: (error?: string) => Promise<string | null>;
+  /** コードをフォームから受け取るのをやめ、このウィンドウを表示して直接入力してもらうことにしたとき */
+  onMfaManual?: () => void;
   /** 中断されたら、ウィンドウを閉じて closed で終わる */
   signal?: AbortSignal;
 }
@@ -66,7 +68,7 @@ export class LoginWindow {
     cookieStore: CookieStore,
     options: LoginWindowOptions = {}
   ): Promise<LoginWindowResult> {
-    const { parent, ssoProvider, credentials, show = true, timeoutMs, requestMfaCode, signal } = options;
+    const { parent, ssoProvider, credentials, show = true, timeoutMs, requestMfaCode, onMfaManual, signal } = options;
     // 専用のpartitionでセッションを分離 (メインのwebContentsと干渉させない)
     const partition = 'persist:nndd-login';
     const ses = session.fromPartition(partition);
@@ -193,6 +195,7 @@ export class LoginWindow {
             log.info('MFA injection result:', injected);
             if (!injected || !(injected as { ok: boolean }).ok) {
               win.show();
+              onMfaManual?.();
               return;
             }
             // 送信後、ページ遷移 (Cookie取得で finish) を待つ。変わらなければコード誤りとみなす
@@ -200,7 +203,10 @@ export class LoginWindow {
             if (resolved || win.isDestroyed()) return;
             error = '認証コードが正しくないか、期限切れです。もう一度入力してください';
           }
-          if (!resolved && !win.isDestroyed()) win.show();
+          if (!resolved && !win.isDestroyed()) {
+            win.show();
+            onMfaManual?.();
+          }
         };
         win.webContents.on('did-navigate', onNavigate);
         win.webContents.on('did-navigate-in-page', onNavigate);

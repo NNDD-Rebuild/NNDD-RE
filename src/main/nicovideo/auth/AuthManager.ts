@@ -37,7 +37,12 @@ interface FormLogin {
   abort: AbortController;
   /** フォームが閉じられ、2段階認証コードを尋ねても答える画面が無い */
   formClosed: boolean;
+  /** 2段階認証コードを、フォームではなく、表示したログインウィンドウに入力してもらっている */
+  manualMfa: boolean;
 }
+
+/** 2段階認証の状況の通知。manual なら、フォームでは受け付けず、表示したログインウィンドウに入力してもらう */
+type MfaNotice = { error?: string; manual?: boolean };
 
 /**
  * 認証高レベルAPI。
@@ -46,7 +51,7 @@ interface FormLogin {
 export class AuthManager {
   private static _loggedOut = false;
 
-  private static mfaNotifier: ((payload: { error?: string }) => boolean) | null = null;
+  private static mfaNotifier: ((payload: MfaNotice) => boolean) | null = null;
   /** 2段階認証コードの入力待ち */
   private static pendingMfa: { login: FormLogin; resolve: (code: string | null) => void } | null = null;
   /** 最後に始めた、アプリ内フォームからのログイン */
@@ -55,7 +60,7 @@ export class AuthManager {
   private static readonly autoReloginInFlight = new Map<string, Promise<AutoReloginResult>>();
 
   /** renderer への2FAコード要求通知先を登録 (メインウィンドウ生成後に呼ぶ)。fn は、通知を送れたかを返す */
-  static setMfaNotifier(fn: (payload: { error?: string }) => boolean): void {
+  static setMfaNotifier(fn: (payload: MfaNotice) => boolean): void {
     this.mfaNotifier = fn;
   }
 
@@ -81,6 +86,7 @@ export class AuthManager {
     // これから尋ねようとしている場合も、尋ねずに終わらせる
     if (this.formLogin) this.formLogin.formClosed = true;
     this.pendingMfa?.login.abort.abort();
+    if (this.formLogin?.manualMfa) this.formLogin.abort.abort();
   }
 
   static get isLoggedOut(): boolean {
@@ -228,7 +234,7 @@ export class AuthManager {
   ): Promise<FormLoginResult> {
     this.cancelMfaWait();
     const credentials = { email, password };
-    const login: FormLogin = { abort: new AbortController(), formClosed: false };
+    const login: FormLogin = { abort: new AbortController(), formClosed: false, manualMfa: false };
     this.formLogin = login;
 
     const hidden = await this.tryLoginWindow(credentials, { show: false, login });
@@ -262,6 +268,12 @@ export class AuthManager {
           parent: opts.parent,
           timeoutMs: opts.show ? undefined : SILENT_RELOGIN_TIMEOUT_MS,
           requestMfaCode: login && ((error) => this.requestMfaCode(login, error)),
+          onMfaManual:
+            login &&
+            (() => {
+              login.manualMfa = true;
+              if (!login.formClosed) this.mfaNotifier?.({ manual: true });
+            }),
           signal: login?.abort.signal
         });
       } finally {
