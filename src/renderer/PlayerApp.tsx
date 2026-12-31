@@ -320,13 +320,18 @@ export default function PlayerApp(): JSX.Element {
   const { showHistoryBlockedDialog, askHistoryBlocked, cancelHistoryBlocked, handleHistoryBlockedChoice } =
     useHistoryBlockedPrompt();
 
+  /** 「再読み込み」で引き継ぐ速度と一時停止。seq の読み込みでだけ使う */
+  const reloadPlaybackRef = useRef<{ seq: number; state: PlaybackState } | null>(null);
   /** 今 video 要素に載せている映像を読み込んだときの initSeqRef。違えば、別の動画への切り替え中 */
   const srcInitSeqRef = useRef(0);
 
   /** 映像の URL を差し替える。videoId はその URL の動画。keep を指定すると、再生中の動画の位置・速度・一時停止を引き継ぐ */
   const showSource = (url: string, hls: boolean, videoId: string, keep = false): void => {
     const el = videoElementRef.current;
-    if (!keep) keepPlaybackRef.current = null;
+    if (!keep) {
+      const reload = reloadPlaybackRef.current;
+      keepPlaybackRef.current = reload?.seq === initSeqRef.current ? reload.state : null;
+    }
     // まだ読み込めていないときは、開始位置の指定 (続きから再生など) と、前回引き継いだ速度・一時停止をそのまま使う
     if (keep && el && el.readyState > 0) {
       pendingSeekRef.current = el.currentTime;
@@ -503,12 +508,15 @@ export default function PlayerApp(): JSX.Element {
     }
   };
 
-  /** 今の動画を開き直す。再生位置と、連続再生の一覧は引き継ぐ */
+  /** 今の動画を開き直す。再生位置・速度・一時停止と、連続再生の一覧は引き継ぐ */
   const reloadVideo = (): void => {
     const last = lastInitRef.current;
     if (!last) return;
     const v = videoElementRef.current;
     const isLoaded = v !== null && v.readyState > 0 && getLoadedVideoId() === playInfoRef.current?.videoId;
+    // openInit が initSeqRef を 1 つ進める
+    reloadPlaybackRef.current =
+      isLoaded && !v.ended ? { seq: initSeqRef.current + 1, state: { rate: v.playbackRate, paused: v.paused } } : null;
     void openInit(
       {
         ...last,

@@ -478,7 +478,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(function VideoPl
       }
       player.attachMediaElement(video);
       player.load();
-      Promise.resolve(player.play()).catch(() => {});
+      if (video.autoplay) Promise.resolve(player.play()).catch(() => {});
       // mpegts.js の ERROR は非対応コーデックのフレーム毎など短時間に連発しうる。
       // player.on() に once 相当がないため手動ガードし、onVideoError の連続発火
       // (→ handleVideoError の再取得ループ) を防ぐ。
