@@ -1391,8 +1391,8 @@ export function MyListView(): JSX.Element {
               </MyListFilterBar>
             )}
 
-            {/* ページネーションバー (固定、マイリストのみ)。並べ替え中は全件を1つの一覧に出すが、全件が揃うまではページ単位で見られるようにする */}
-            {selected.kind === 'mylist' && (items.length > 0 || loading) && totalItems > pageSizeOf(selected.mylist.type) && !(sortActive && allItems) && (
+            {/* ページネーションバー (固定、マイリストのみ)。並べ替え中は全件を1つの一覧に出すが、全件が揃うまではページ単位で見られるようにする。シリーズは最初から全件を出すので要らない */}
+            {selected.kind === 'mylist' && selected.mylist.type !== RssType.SERIES && (items.length > 0 || loading) && totalItems > pageSizeOf(selected.mylist.type) && !(sortActive && allItems) && (
               <MyListPagination
                 totalItems={totalItems}
                 pageSize={pageSizeOf(selected.mylist.type)}
