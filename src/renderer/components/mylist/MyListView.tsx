@@ -969,6 +969,7 @@ export function MyListView(): JSX.Element {
   // 自分のマイリストから動画を削除 (ニコニコ側のマイリストから消える)
   const handleRemoveFromOwnMylist = async (videoId: string): Promise<void> => {
     if (selected?.kind !== 'mylist' || !isOwnMylist(selected.mylist)) return;
+    const ml = selected.mylist;
     const itemId = mylistItemIdsRef.current.get(videoId);
     if (itemId === undefined) {
       showToast('マイリストから削除できませんでした。一覧を開き直してからお試しください');
@@ -984,6 +985,8 @@ export function MyListView(): JSX.Element {
       setItems((prev) => prev.filter((it) => it.videoId !== videoId));
       setAllItems((prev) => prev && prev.filter((it) => it.videoId !== videoId));
       setTotalItems((n) => Math.max(0, n - 1));
+      // このページの動画をすべて消したら、残っているページを開く (一覧が空だと、ページを移るボタンも出ない)
+      if (totalItems > 1 && items.every((it) => it.videoId === videoId)) void fetchItems(ml, currentPage);
     } catch (e) {
       showToast(`マイリストから削除できませんでした: ${toUserFriendlyErrorMessage(e)}`);
     }
