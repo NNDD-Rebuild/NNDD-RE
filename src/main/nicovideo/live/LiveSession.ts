@@ -73,6 +73,8 @@ interface WsMessage {
 
 /** 切断時に再接続を試みる回数。間隔は 2 秒ずつ延びて 30 秒までなので、30 分ほど続ける (コメントの受信と同じくらい) */
 const MAX_RECONNECTS = 65;
+/** 時間切れにした投稿への応答が、遅れて届くのを待つ時間 */
+const LATE_POST_RESULT_MS = 60_000;
 /** 再接続の間隔の上限 */
 const RECONNECT_MAX_DELAY_MS = 30_000;
 /**
@@ -196,7 +198,14 @@ export class LiveSession {
   private isLoggedIn = false;
   private accountType = '';
   /** postComment の応答待ち (postCommentResult / error が先着順に対応する) */
-  private pendingPosts: Array<{ resolve: (r: LivePostCommentResult) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }> = [];
+  /** 応答を待っている投稿 (送った順)。timedOut は、時間切れにしたあとも、遅れて届く応答を次の投稿のものと取り違えないために残しているもの */
+  private pendingPosts: Array<{
+    text: string;
+    timedOut: boolean;
+    resolve: (r: LivePostCommentResult) => void;
+    reject: (e: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }> = [];
   /** 過去コメント取得用 (タイムシフト / 追っかけ再生)。再接続しても取り直さない */
   private archiveNdgr: NdgrClient | null = null;
   /** 周辺取得用 (commentFetchMode = seek) */
@@ -357,10 +366,15 @@ export class LiveSession {
     log.info(`post comment: ${this.programId} account=${this.accountType} fields=${Object.keys(data).filter((k) => k !== 'text' && k !== 'vpos').join(',')}`);
     return new Promise<LivePostCommentResult>((resolve, reject) => {
       const entry = {
+        text,
+        timedOut: false,
         resolve,
         reject,
         timer: setTimeout(() => {
-          this.pendingPosts = this.pendingPosts.filter((p) => p !== entry);
+          entry.timedOut = true;
+          entry.timer = setTimeout(() => {
+            this.pendingPosts = this.pendingPosts.filter((p) => p !== entry);
+          }, LATE_POST_RESULT_MS);
           reject(new Error('コメントサーバーから応答がありませんでした'));
         }, 10_000)
       };
@@ -370,9 +384,12 @@ export class LiveSession {
   }
 
   private settlePost(result: LivePostCommentResult | Error): void {
-    const p = this.pendingPosts.shift();
+    // 受理の応答には本文が入っているので、同じ本文の投稿のものとみなす。拒否の応答には入っていないので、送った順に対応させる
+    const matched = result instanceof Error ? -1 : this.pendingPosts.findIndex((p) => p.text === result.content.trim());
+    const [p] = this.pendingPosts.splice(Math.max(0, matched), 1);
     if (!p) return;
     clearTimeout(p.timer);
+    if (p.timedOut) return;
     if (result instanceof Error) p.reject(result);
     else p.resolve(result);
   }
