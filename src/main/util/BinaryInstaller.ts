@@ -1,8 +1,9 @@
-import { exec, execFileSync, spawn } from 'node:child_process';
+import { exec, execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 import fs from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
@@ -13,6 +14,9 @@ import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from './Logger';
 
 const log = createLogger('BinaryInstaller');
+
+/** ダウンロードした圧縮ファイルの展開を待つ時間の上限 */
+const EXTRACT_TIMEOUT_MS = 120_000;
 
 export interface BinaryStatus {
   found: boolean;
@@ -196,10 +200,11 @@ export class BinaryInstaller {
       log.verbose(`Downloading ffmpeg from ${url}`);
       await downloadFile(url, archivePath, onProgress, signal, expectedSha256);
 
+      // 展開には時間がかかるので、終わるまでアプリ全体を止めないよう非同期で動かす
       if (platform === 'win32') {
         // -Command は後続の引数を連結してスクリプトとして解釈するため、引数配列にしてもパス中の ' や " が構文になる。
         // パスはスクリプトに埋め込まず環境変数で渡す
-        execFileSync(
+        await execFileAsync(
           'powershell.exe',
           [
             '-NoProfile',
@@ -208,13 +213,14 @@ export class BinaryInstaller {
             'Expand-Archive -LiteralPath $env:NNDD_ARCHIVE_PATH -DestinationPath $env:NNDD_EXTRACT_DIR -Force'
           ],
           {
-            timeout: 120000,
+            timeout: EXTRACT_TIMEOUT_MS,
+            signal,
             windowsHide: true,
             env: { ...process.env, NNDD_ARCHIVE_PATH: archivePath, NNDD_EXTRACT_DIR: tmpDir }
           }
         );
       } else {
-        execFileSync('tar', ['-xf', archivePath, '-C', tmpDir], { timeout: 120000 });
+        await execFileAsync('tar', ['-xf', archivePath, '-C', tmpDir], { timeout: EXTRACT_TIMEOUT_MS, signal });
       }
 
       const innerDir = archiveName.replace('.zip', '').replace('.tar.xz', '');
@@ -223,12 +229,12 @@ export class BinaryInstaller {
 
       const ffmpegSrc = path.join(extractedBinDir, `ffmpeg${ext}`);
       const ffmpegDest = this.ffmpegLocalPath();
-      fs.copyFileSync(ffmpegSrc, ffmpegDest);
+      await fs.promises.copyFile(ffmpegSrc, ffmpegDest);
       if (platform !== 'win32') fs.chmodSync(ffmpegDest, 0o755);
 
       log.info('ffmpeg download complete:', ffmpegDest);
     } finally {
-      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ }
+      await fs.promises.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
     }
   }
 }
