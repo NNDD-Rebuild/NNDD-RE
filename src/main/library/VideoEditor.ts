@@ -85,16 +85,25 @@ function readThumbAsJpeg(src: string): Buffer {
   return buf[0] === 0xff && buf[1] === 0xd8 ? buf : image.toJPEG(90);
 }
 
+/** 作業中だけ使うファイルの名前。スキャンで動画とみなされない拡張子にする */
+const tempPathIn = (dir: string): string => path.join(dir, `${randomUUID()}.nndd-tmp`);
+
 /**
  * 動画ファイルを src に差し替える。ライブラリの中のファイルは移し、外のファイルは写す。
  * 今のファイルはごみ箱へ移す。途中で失敗したら、今のファイルを残したまま例外にする
+ * @param confirmDelete 今のファイルをごみ箱へ移せないとき、完全に削除してよいかを尋ねる
  */
-async function replaceVideoFile(library: LibraryManager, uri: string, src: string): Promise<string> {
+async function replaceVideoFile(
+  library: LibraryManager,
+  uri: string,
+  src: string,
+  confirmDelete: () => Promise<boolean>
+): Promise<string> {
   const dest = path.join(path.dirname(uri), path.basename(uri).replace(/\.[^.]+$/, '') + path.extname(src).toLowerCase());
   if (!isSamePath(dest, uri) && fs.existsSync(dest) && !isSamePath(dest, src)) {
     throw new Error(`同じ名前のファイルがすでにあります: ${path.basename(dest)}`);
   }
-  const temp = path.join(path.dirname(uri), `${randomUUID()}.nndd-tmp`);
+  const temp = tempPathIn(path.dirname(uri));
   let moved = false;
   try {
     if (isInsideDir(library.videoDir, src)) {
@@ -111,21 +120,49 @@ async function replaceVideoFile(library: LibraryManager, uri: string, src: strin
     await fs.promises.rm(temp, { force: true }).catch(() => {});
     throw new Error('選んだ動画ファイルを読み込めませんでした。空き容量と、ほかのアプリで開いていないかを確認してください');
   }
+  /** ごみ箱へ移せず、別名にしてある今のファイル */
+  let aside: string | null = null;
+  let declined = false;
   try {
-    if (fs.existsSync(uri)) await shell.trashItem(uri);
+    const trashed = !fs.existsSync(uri) || (await shell.trashItem(uri).then(() => true, (e: unknown) => {
+      log.warn('could not move the video file to the trash:', uri, e);
+      return !fs.existsSync(uri);
+    }));
+    if (!trashed) {
+      // ネットワーク上の場所には、ごみ箱が無い。再生中で移せなかっただけなら、名前も変えられないのでここで例外になる
+      const other = tempPathIn(path.dirname(uri));
+      await fs.promises.rename(uri, other);
+      await fs.promises.rename(other, uri);
+      declined = !(await confirmDelete());
+      if (declined) throw new Error('declined to delete the current video file');
+      await fs.promises.rename(uri, other);
+      aside = other;
+    }
     if (fs.existsSync(dest)) throw new Error(`destination still exists: ${dest}`);
     await fs.promises.rename(temp, dest);
+    if (aside) await fs.promises.rm(aside, { force: true }).catch((e) => log.warn('failed to delete the previous file:', aside, e));
     return dest;
   } catch (e) {
     log.warn('failed to replace the video file:', uri, e);
+    if (aside && fs.existsSync(aside)) {
+      await fs.promises.rename(aside, uri).catch((e2) => log.error('restore failed:', aside, '->', uri, e2));
+    }
     if (moved) await fs.promises.rename(temp, src).catch((e2) => log.error('restore failed:', temp, '->', src, e2));
     else await fs.promises.rm(temp, { force: true }).catch(() => {});
+    if (declined) throw new Error('動画ファイルの差し替えを取りやめました');
     throw new Error('今の動画ファイルをごみ箱へ移せないため、差し替えられませんでした。再生中なら閉じてから、もう一度試してください');
   }
 }
 
-/** ライブラリの動画のファイル名・動画ファイル・サムネイルを変更する */
-export async function editVideo(library: LibraryManager, req: VideoEditRequest): Promise<void> {
+/**
+ * ライブラリの動画のファイル名・動画ファイル・サムネイルを変更する
+ * @param confirmDelete 差し替える前の動画ファイルをごみ箱へ移せないとき、完全に削除してよいかを尋ねる
+ */
+export async function editVideo(
+  library: LibraryManager,
+  req: VideoEditRequest,
+  confirmDelete: () => Promise<boolean>
+): Promise<void> {
   const video = library.videoDao.getById(req.id);
   if (!video) throw new Error('動画がライブラリにありません。表示を更新してください');
   if (!isInsideDir(library.videoDir, video.uri)) throw new Error('ライブラリの外の動画は編集できません');
@@ -173,7 +210,7 @@ export async function editVideo(library: LibraryManager, req: VideoEditRequest):
   if (src) {
     // 選んだファイルも名前を変えた中に入っていたら、変えた後のパスを使う
     const current = renames.find((r) => isSamePath(r.from, src))?.to ?? src;
-    uri = await replaceVideoFile(library, uri, current);
+    uri = await replaceVideoFile(library, uri, current, confirmDelete);
     saveLocation();
     log.info(`video file replaced: ${current} -> ${uri}`);
   }

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { BrowserWindow, dialog, ipcMain, shell, webContents } from 'electron';
+import { BrowserWindow, dialog, ipcMain, shell, webContents, type MessageBoxOptions } from 'electron';
 import { IpcChannel } from '@shared/types';
 import type {
   AccountDataCounts,
@@ -153,14 +153,27 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     return result;
   });
 
-  ipcMain.handle(IpcChannel.LIBRARY_VIDEO_EDIT, async (_e, req: VideoEditRequest) => {
+  ipcMain.handle(IpcChannel.LIBRARY_VIDEO_EDIT, async (e, req: VideoEditRequest) => {
     const uri = library.videoDao.getById(req.id)?.uri;
     const videoId = uri ? extractVideoIdFromPath(uri) : null;
     // 取得中のファイルは、始めたときの名前で保存される
     if (videoId && ctx.dlManager.isRunning(videoId)) {
       throw new Error('この動画はダウンロード中です。終わってから、もう一度試してください');
     }
-    await editVideo(library, req);
+    await editVideo(library, req, async () => {
+      const options: MessageBoxOptions = {
+        type: 'warning',
+        title: 'NNDD-RE',
+        message: '今の動画ファイルを、完全に削除して差し替えますか?',
+        detail: 'ネットワーク上の場所など、ごみ箱が使えない場所にあるため、ごみ箱へ移せません。削除した動画ファイルは元に戻せません。',
+        buttons: ['削除して差し替える', 'やめる'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true
+      };
+      const win = BrowserWindow.fromWebContents(e.sender);
+      return (win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)).response === 0;
+    });
     return true;
   });
 
