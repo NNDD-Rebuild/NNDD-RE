@@ -111,7 +111,8 @@ export class MyListDao {
     if (known) this.setVideoIds(account, url, known.filter((id) => !videoIds.includes(id)));
   }
 
-  private videoIds(account: string, url: string): string[] | null {
+  /** 覚えている中の動画。まだ全件を取得していなければ null */
+  videoIds(account: string, url: string): string[] | null {
     const row = this.db.prepare(Q.SELECT_MYLIST_VIDEO_IDS).get(account, url) as { videoIds: string | null } | undefined;
     return row?.videoIds ? (JSON.parse(row.videoIds) as string[]) : null;
   }

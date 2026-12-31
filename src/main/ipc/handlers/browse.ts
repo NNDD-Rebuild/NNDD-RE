@@ -170,6 +170,8 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
     }
   );
 
+  /** 中の動画を裏で取り直しているマイリスト */
+  const refreshingIds = new Set<string>();
   ipcMain.handle(
     IpcChannel.MYLIST_FETCH_PAGE,
     async (_e, args: { url: string; type?: RssTypeValue; page: number; pageSize?: number; cacheImages?: boolean }) => {
@@ -183,6 +185,15 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
         (args.type !== RssType.CHANNEL && res.total > 0 && res.total <= (args.pageSize ?? 100));
       if (args.page === 1 && fitsInPage) library.myListDao.setVideoIds(account, args.url, ids);
       else library.myListDao.addVideoIds(account, args.url, ids);
+      // 覚えている数が今の件数より多ければ、マイリストから消えた動画が混ざっている。全件を取り直して、未再生の件数を合わせる
+      const known = library.myListDao.videoIds(account, args.url)?.length ?? 0;
+      if (res.total > 0 && known > res.total && !refreshingIds.has(args.url)) {
+        refreshingIds.add(args.url);
+        void fetchAllMylistLikeItems(args.url, args.type ?? 'mylist')
+          .then((all) => library.myListDao.setVideoIds(account, args.url, all.map((it) => it.videoId)))
+          .catch((e) => log.warn('could not refresh the videos of the mylist:', args.url, e))
+          .finally(() => refreshingIds.delete(args.url));
+      }
       return res;
     }
   );
