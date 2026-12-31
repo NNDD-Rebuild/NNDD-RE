@@ -79,6 +79,8 @@ export interface NNDDREComment {
    * 設定 player.ngUpEnabled が ON のときだけ描画側が text の代わりに使う
    */
   ngUpText?: string;
+  /** 投稿者の指定した既定色を mail に足したとき、足す前のコマンド欄 (NGコマンドの判定に使う) */
+  ngMail?: string;
 }
 
 /** 投稿者フィルター: 投稿者が設定した「ワード → 置換語」 (元: nicovideo4as の NgUp) */

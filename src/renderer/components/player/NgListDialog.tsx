@@ -14,7 +14,7 @@ const TYPE_OPTIONS: { type: NgListItemTypeValue; label: string; placeholder: str
   { type: NgListItemType.WORD, label: 'ワード', placeholder: 'NGワードを入力' },
   { type: NgListItemType.WORD_EXACT, label: 'ワード（完全一致）', placeholder: 'NGワードを入力 (完全一致)' },
   { type: NgListItemType.USER_ID, label: 'ユーザーID', placeholder: 'ユーザーIDを入力' },
-  { type: NgListItemType.COMMAND, label: 'コマンド', placeholder: 'コマンドを入力 (例: big)' },
+  { type: NgListItemType.COMMAND, label: 'コマンド', placeholder: 'コマンドを入力 (例: big。ALL で色や位置の指定があるものすべて)' },
   { type: NgListItemType.PERMIT_ID, label: '許可ID', placeholder: '許可するユーザーIDを入力' }
 ];
 

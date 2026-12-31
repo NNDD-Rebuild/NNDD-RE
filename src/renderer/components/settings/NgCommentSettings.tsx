@@ -18,7 +18,7 @@ const STRENGTH_OPTIONS: { value: 'weak' | 'medium' | 'strong'; label: string; de
 const KIND_OPTIONS: { value: NgListItemTypeValue; label: string; placeholder: string; hasMatch?: true }[] = [
   { value: NgListItemType.WORD,    label: 'NGワード',   placeholder: 'NGワードを入力 (例: 荒らし)', hasMatch: true },
   { value: NgListItemType.USER_ID, label: 'NGユーザーID', placeholder: 'ユーザーIDを入力 (例: 12345678)' },
-  { value: NgListItemType.COMMAND, label: 'NGコマンド',  placeholder: 'コマンドを入力 (例: big)' },
+  { value: NgListItemType.COMMAND, label: 'NGコマンド',  placeholder: 'コマンドを入力 (例: big、ALL)' },
   { value: NgListItemType.PERMIT_ID, label: '許可ID', placeholder: '許可するユーザーIDを入力' },
 ];
 
@@ -200,6 +200,9 @@ export function NgCommentSettings(): JSX.Element {
           追加
         </Btn>
       </div>
+      {kind === NgListItemType.COMMAND && (
+        <Hint>「ALL」と入力すると、色・大きさ・位置などのコマンドが付いたコメントをすべて非表示にします (184 と、投稿した端末の印だけのコメントは残ります)。</Hint>
+      )}
 
       {/* 登録一覧 */}
       <div>

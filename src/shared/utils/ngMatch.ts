@@ -16,7 +16,12 @@ export interface NgTarget {
   userId: string;
   /** 投稿者コメントなら 'owner' (ストリーミング) / '1' (ローカルXML)。NG の対象にせず、常に表示する */
   fork?: string;
+  /** mail に描画用の色を足してあるときの、元のコマンド欄 */
+  ngMail?: string;
 }
+
+/** NGコマンド「ALL」でも消さないコマンド (匿名と投稿した端末の印。見た目を変えない) */
+const NG_ALL_EXEMPT = new Set(['184', 'iphone', 'docomo', 'device:3ds', 'device:wiiu', 'device:switch']);
 
 /**
  * NG ワード照合用の正規化。全角/半角 (英数・記号・半角カナ)・大文字小文字・
@@ -86,8 +91,10 @@ export function findNg(
         break;
       case NgListItemType.COMMAND:
         // 語の完全一致で比べる (部分一致だと ue で blue まで消える)。複数の語はすべて含むときだけ
-        mail ??= splitCommands(normalizeNgText(target.mail));
+        mail ??= splitCommands(normalizeNgText(target.ngMail ?? target.mail));
         if (ng.tokens?.every((t) => mail?.includes(t))) return ng;
+        // 「ALL」は、色・大きさ・位置などのコマンドが1つでも付いているコメントすべて
+        if (ng.value === 'all' && mail.some((t) => !NG_ALL_EXEMPT.has(t))) return ng;
         break;
     }
   }

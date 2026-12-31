@@ -167,6 +167,7 @@ export function applyDefaultColors<T extends DefaultColorTarget>(comments: reado
     // 色コード (#rrggbb) はプレミアム会員のコメントでないと描画側が無視するため、既定色として足すときはプレミアム扱いにする
     return {
       ...c,
+      ngMail: c.mail ?? '',
       mail: `${c.mail ?? ''} ${token}`.trim(),
       isPremium: c.isPremium || token.startsWith('#')
     };
