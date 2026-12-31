@@ -37,6 +37,14 @@ export interface RelatedSort {
 export interface NnddConfig {
   /** ライブラリのルートディレクトリ (空ならデフォルト) */
   libraryRoot: string;
+  /** ライブラリの DB を、動画の保存先の system フォルダに置く設定 (DbLocation.ts。画面からは SYSTEM_FOLDER_SET で変える) */
+  systemFolder: {
+    enabled: boolean;
+    /** 今使っている DB のフォルダ (空なら既定の場所)。起動時に、設定に合わせて移す */
+    dir: string;
+    /** 移す先にある DB を、置き換えずにそのまま使うと選んだフォルダ (空なら今の DB をコピーする) */
+    adopt: string;
+  };
 
   /** 同時ダウンロード数 */
   maxConcurrentDownloads: number;
@@ -583,6 +591,7 @@ export interface NnddConfig {
 /** 設定の既定値。保存していない項目 (main 側) と、読み込みが終わるまでの表示 (renderer の useConfig) の両方に使う */
 export const DEFAULT_CONFIG: NnddConfig = {
   libraryRoot: '',
+  systemFolder: { enabled: false, dir: '', adopt: '' },
   maxConcurrentDownloads: 2,
   downloadRetryCount: 3,
   downloadCooldownMs: 0,

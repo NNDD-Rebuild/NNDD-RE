@@ -38,7 +38,7 @@ npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生�
 
 | 用途 | パス |
 |---|---|
-| SQLite DB | `~/Documents/NNDD-RE/system/library.db` |
+| SQLite DB | `~/Documents/NNDD-RE/system/library.db` (設定 `systemFolder` が ON なら `<動画の保存先>/system/library.db`。場所は `db/DbLocation.ts` の `resolveDbLocation` が起動時に決め、変わるときは DB を開く前にコピーする。ネットワーク上では WAL を使わない) |
 | DL動画 | `~/Documents/NNDD-RE/library/Downloads/` |
 | 画像キャッシュ (サムネ・アイコン) | `userData/nndd-cache/image/` (画面にはローカル URL を渡すが、DB・バックアップには `imageOrigin.ts` の `toStorableImageUrl` で元の URL に戻して保存する) |
 | 映像ストリームキャッシュ | `userData/nndd-cache/movie/` (設定 `cacheRoot` 時は `<cacheRoot>/cache/movie/`) |
@@ -56,7 +56,7 @@ npm run gen:proto   # proto/nicolive から src/main/nicovideo/live/gen/ を生�
 | クラス | 役割 | 初期化 |
 |---|---|---|
 | `NicoContext` | ニコニコAPI認証 + HTTP クライアント管理 | `main.ts` (`NicoContext.initialize()`、`get()`はstaticシングルトン) |
-| `LibraryManager` | DB + 全 DAO (Video/MyList/History 等) 管理 | `main.ts` (`LibraryManager.createDefault()`) |
+| `LibraryManager` | DB + 全 DAO (Video/MyList/History 等) 管理 | `main.ts` (`LibraryManager.createDefault(dbLocation)`) |
 | `ConfigStore` | 設定値の永続化 | `main.ts` (`getConfigStore()`) |
 | `BackupManager` | GitHub Gist バックアップ/同期 | `main.ts` で `new`（`src/main/githubSync/BackupManager.ts`） |
 | `TrayManager` | システムトレイ・メニュー管理 | `main.ts` で `new` |
@@ -419,6 +419,8 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 | `AUTH_LOGOUT` | ログアウト |
 | `AUTH_STATUS` | ログイン状態取得 |
 | `CONFIG_GET` / `CONFIG_SET` / `CONFIG_GET_ALL` | 設定取得・保存・全件取得 (保存は、既定値と型が違う値を拒否する) |
+| `SYSTEM_FOLDER_STATUS` / `SYSTEM_FOLDER_SET` / `SYSTEM_FOLDER_PREPARE` | DB を動画の保存先に置く設定の状態・切り替え・保存先を変える前の確認 (`CONFIG_SET` では変えられない) |
+| `SYS_RELAUNCH` | 通常の終了手順を通ってアプリを起動し直す |
 | `CONFIG_CHANGED` | 設定の変更通知 (main → 全ウィンドウ)。変更されたキーを渡す |
 
 ### ダウンロード

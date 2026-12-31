@@ -1,7 +1,6 @@
 import path from 'node:path';
-import os from 'node:os';
-import { app } from 'electron';
 import { NnddDatabase } from './Database';
+import { defaultRootDir, type DbLocation } from './DbLocation';
 import {
   VideoDao,
   MyListDao,
@@ -40,6 +39,7 @@ export class LibraryManager {
 
   readonly rootDir: string;
   readonly libraryDir: string;
+  /** DB のあるフォルダ (既定は rootDir の下。設定で動画の保存先の下にもできる) */
   readonly systemDir: string;
   readonly tempDir: string;
   /** 旧AIR版のファイルベース・プレイリスト実装の名残 (現在未使用、DBベースの playlistDao とは無関係) */
@@ -52,16 +52,16 @@ export class LibraryManager {
     return path.join(this.rootDir, NnddPaths.LIBRARY_DIR_NAME, NnddPaths.DOWNLOADS_DIR_NAME);
   }
 
-  private constructor(rootDir: string) {
+  private constructor(rootDir: string, dbLocation?: DbLocation) {
     this.rootDir = rootDir;
     this.libraryDir = path.join(rootDir, NnddPaths.LIBRARY_DIR_NAME);
-    this.systemDir = path.join(rootDir, NnddPaths.SYSTEM_DIR_NAME);
+    this.systemDir = dbLocation?.dir ?? path.join(rootDir, NnddPaths.SYSTEM_DIR_NAME);
     this.tempDir = path.join(rootDir, NnddPaths.TEMP_DIR_NAME);
     this.playlistDir = path.join(rootDir, NnddPaths.PLAYLIST_DIR_NAME);
     this.videoDir = this.defaultVideoDir;
 
     const dbPath = path.join(this.systemDir, NnddPaths.DB_FILE_NAME);
-    this.db = new NnddDatabase(dbPath);
+    this.db = new NnddDatabase(dbPath, dbLocation?.onNetwork);
 
     this.videoDao = new VideoDao(this.db);
     const unplayedChanged = (): void => this.scheduleUnplayedChanged();
@@ -91,14 +91,10 @@ export class LibraryManager {
 
   /**
    * デフォルトのライブラリディレクトリでマネージャーを生成。
-   * ~/Documents/NNDD-RE/ がベース。
+   * ~/Documents/NNDD-RE/ がベース。DB の場所は resolveDbLocation で決める。
    */
-  static createDefault(): LibraryManager {
-    const documentsDir = app
-      ? app.getPath('documents')
-      : path.join(os.homedir(), 'Documents');
-    const root = path.join(documentsDir, NnddPaths.ROOT_DIR_NAME);
-    return new LibraryManager(root);
+  static createDefault(dbLocation: DbLocation): LibraryManager {
+    return new LibraryManager(defaultRootDir(), dbLocation);
   }
 
   static createAt(rootDir: string): LibraryManager {

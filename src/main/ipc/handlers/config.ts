@@ -10,6 +10,7 @@ import {
 } from '../../config/ConfigStore';
 import { isValidConfigValue } from '../../config/configValue';
 import { autoConfigureAllowedRoots } from '../../player/LocalVideoProtocol';
+import { getSystemFolderStatus, prepareVideoDirChange, setSystemFolderEnabled } from '../../db/DbLocation';
 import { PlayerManager } from '../../player/PlayerManager';
 import { getDiscordRpcManager } from '../../discord/DiscordRpcManager';
 import { createLogger, setLogLevel, setLogRotation } from '../../util/Logger';
@@ -71,6 +72,11 @@ export function registerConfigHandlers(ctx: IpcHandlerContext): void {
       log.warn('CONFIG_SET: telemetry.* は TELEMETRY_SET_CONSENT で変更してください:', key);
       return false;
     }
+    // DB の場所は SYSTEM_FOLDER_SET で変える (置いてよい場所かを確かめるため)
+    if (key === 'systemFolder' || key.startsWith('systemFolder.')) {
+      log.warn('CONFIG_SET: systemFolder は SYSTEM_FOLDER_SET で変更してください:', key);
+      return false;
+    }
     if (!isValidConfigValue(key, value)) {
       log.warn('CONFIG_SET: 値の型が違うため保存しません:', key, typeof value);
       throw new Error(`設定の値が正しくありません: ${key}`);
@@ -126,4 +132,14 @@ export function registerConfigHandlers(ctx: IpcHandlerContext): void {
     }
     return true;
   });
+
+  ipcMain.handle(IpcChannel.SYSTEM_FOLDER_STATUS, () => getSystemFolderStatus());
+  ipcMain.handle(IpcChannel.SYSTEM_FOLDER_SET, async (e, enabled: unknown) => {
+    const changed = await setSystemFolderEnabled(BrowserWindow.fromWebContents(e.sender), enabled === true);
+    if (changed) broadcast(IpcChannel.CONFIG_CHANGED, 'systemFolder');
+    return changed;
+  });
+  ipcMain.handle(IpcChannel.SYSTEM_FOLDER_PREPARE, (e, libraryRoot: unknown) =>
+    prepareVideoDirChange(BrowserWindow.fromWebContents(e.sender), typeof libraryRoot === 'string' ? libraryRoot : '')
+  );
 }

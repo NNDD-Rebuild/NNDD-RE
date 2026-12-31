@@ -1,5 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import fs from 'node:fs';
+import path from 'node:path';
+import { NnddPaths } from '@shared/constants';
 import { IpcChannel } from '@shared/types';
 import { extractVideoIdFromPath } from '@shared/utils/videoId';
 import type { LibraryManager } from '../db/LibraryManager';
@@ -57,7 +59,11 @@ const ALLOWED: Record<string, Guard> = {
 };
 
 function makePathChecker(library: LibraryManager): PathChecker {
-  return (p: string): boolean => !!p && isSameOrInsideDir(library.videoDir, p);
+  // DB を動画の保存先に置いているとき (元に戻した後に残ったものや、本家のものも含む) も、DB は配信しない
+  return (p: string): boolean =>
+    !!p &&
+    isSameOrInsideDir(library.videoDir, p) &&
+    ![library.systemDir, path.join(library.videoDir, NnddPaths.SYSTEM_DIR_NAME)].some((d) => isSameOrInsideDir(d, p));
 }
 
 export interface WebPlayerBridgeOptions {

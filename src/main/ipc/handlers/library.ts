@@ -773,10 +773,18 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     }
   );
 
+  /** DB の入っているフォルダは、移動も削除もさせない (保存先を変えた直後は、再起動するまで別のフォルダの中にあることがある) */
+  const assertNoDatabaseIn = (folder: string): void => {
+    if (isSameOrInsideDir(folder, library.systemDir)) {
+      throw new Error('ライブラリのデータベースが入っているフォルダなので、移動・削除できません');
+    }
+  };
+
   /** フォルダを src から dest へ移す (名前変更・移動の共通処理)。DB の動画パスも付け替える */
   const relocateFolder = async (src: string, dest: string): Promise<string> => {
     const fsmod = await import('node:fs');
     if (!isInsideDir(library.videoDir, src) || !isInsideDir(library.videoDir, dest)) throw new Error('ライブラリの外のフォルダは移動できません');
+    assertNoDatabaseIn(src);
     if (!fsmod.existsSync(src)) throw new Error('フォルダが見つかりません');
     // path.relative は Windows で大文字小文字を区別しないので、大文字小文字だけの変更を見落とさないよう文字列で比べる
     if (path.resolve(src) === path.resolve(dest)) return dest;
@@ -841,7 +849,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       }
       for (const ent of entries) {
         if (!ent.isDirectory()) continue;
-        // 直下の system は本家NNDDの管理フォルダなので表示対象外
+        // 直下の system は DB などの管理フォルダ (本家NNDDも同じ場所を使う) なので表示対象外
         if (dir === root && ent.name.toLowerCase() === 'system') continue;
         const p = pmod.join(dir, ent.name);
         result.push(p);
@@ -855,6 +863,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
   ipcMain.handle(IpcChannel.LIBRARY_FOLDER_DELETE, async (_e, folderPath: string) => {
     const fsmod = await import('node:fs');
     if (!isInsideDir(library.videoDir, folderPath)) throw new Error('ライブラリの外のフォルダは削除できません');
+    assertNoDatabaseIn(folderPath);
     if (!fsmod.existsSync(library.videoDir)) throw new Error('動画の保存先を開けません。ドライブの接続を確認してください');
     let failure: unknown = null;
     try {

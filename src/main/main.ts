@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
 import { LibraryManager } from './db/LibraryManager';
+import { resolveDbLocation } from './db/DbLocation';
 import { getBrokenConfigPath, getConfigStore } from './config/ConfigStore';
 import { applyConfigToMain } from './config/applyConfig';
 import { registerIpcHandlers } from './ipc/registerIpc';
@@ -13,6 +14,7 @@ import { createLogger, markSessionStart } from './util/Logger';
 import { forwardRendererConsole } from './util/RendererConsole';
 import { guardWindowNavigation } from './util/ExternalLinkOpener';
 import { isHeadless } from './util/headless';
+import { cancelRelaunch, relaunchOnQuit } from './util/relaunch';
 import { NicoContext } from './nicovideo/NicoContext';
 import { AccountManager } from './nicovideo/auth/AccountManager';
 import { AuthManager } from './nicovideo/auth/AuthManager';
@@ -312,15 +314,31 @@ app.whenReady().then(async () => {
   migrateDir(path.join(docsDir, 'NNDD-electron'), path.join(docsDir, 'NNDD-rebuild'));
   migrateDir(path.join(docsDir, 'NNDD-rebuild'), path.join(docsDir, 'NNDD-RE'));
 
-  // ライブラリ (DB) 初期化 — DB は常にデフォルト位置 (Documents/NNDD-RE/)
+  // ライブラリ (DB) 初期化 — DB は Documents/NNDD-RE/system か、設定により動画の保存先の system フォルダ
   const config = getConfigStore();
   applyConfigToMain();
-  library = LibraryManager.createDefault();
+  const dbLocation = await resolveDbLocation();
+  if (!dbLocation) {
+    // 何も始めていないので、終了処理 (保存・アップロードなど) は行わない
+    quitCleanupStarted = true;
+    quitCleanupDone = true;
+    if (isHeadless) app.exit(1);
+    else app.quit();
+    return;
+  }
+  library = LibraryManager.createDefault(dbLocation);
 
   // 動画保存先: libraryRoot 設定があればそこ、なければデフォルト (library/Downloads)
   const configuredVideoDir = config.get('libraryRoot');
   if (configuredVideoDir) {
     library.videoDir = configuredVideoDir;
+  }
+
+  // 動画のフォルダごと場所が変わったので、登録されているパスを新しい場所に付け替える
+  if (dbLocation.moved) {
+    const { from, to } = dbLocation.moved;
+    const count = library.videoDao.relocateFolder(from, to);
+    log.info(`library moved: ${from} -> ${to} (${count} videos)`);
   }
 
   // 必要ディレクトリ作成
@@ -398,6 +416,15 @@ app.whenReady().then(async () => {
       detail:
         `元のファイルは、次の場所に残しています。\n${brokenConfig}\n\n` +
         '保存先の変更やログインなどは、もう一度設定してください。ダウンロードした動画とライブラリの登録は、そのまま残っています。'
+    });
+  }
+
+  if (dbLocation.warning && mainWindow) {
+    void dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'NNDD-RE',
+      message: 'データベースの場所を変えられませんでした',
+      detail: dbLocation.warning
     });
   }
 
@@ -494,6 +521,7 @@ async function confirmQuitWhileRecording(): Promise<boolean> {
   if (savingRecordings) return false; // 保存を待っている最初の呼び出しが、終わりしだい終了する
   if (response !== 0) {
     getUpdateManager().cancelInstallRequest();
+    cancelRelaunch();
     return false;
   }
   savingRecordings = true;
@@ -554,11 +582,14 @@ app.on('before-quit', (event) => {
     await step('telemetry', saveTelemetryQueue);
     quitCleanupDone = true;
     // ダウンロード済みの更新は、終了処理がすべて終わってから適用する
+    let installing = false;
     try {
-      getUpdateManager().installOnQuit();
+      installing = getUpdateManager().installOnQuit();
     } catch (e) {
       log.warn('install on quit failed:', e);
     }
+    // 更新を適用するときは、インストーラーが起動し直す
+    if (!installing) relaunchOnQuit();
     // インストーラーの起動に失敗したときの再試行 (管理者権限での起動) が済んでから終わる
     setImmediate(() => app.quit());
   })();

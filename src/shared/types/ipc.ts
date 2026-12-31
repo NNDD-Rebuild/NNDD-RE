@@ -235,7 +235,17 @@ export const IpcChannel = {
   /** 設定の変更通知 (main → 全ウィンドウ): 変更されたキー (ドット区切り) */
   CONFIG_CHANGED: 'nndd:config:changed',
 
+  // ライブラリの DB の場所
+  /** → SystemFolderStatus */
+  SYSTEM_FOLDER_STATUS: 'nndd:systemFolder:status',
+  /** (enabled: boolean) → 取りやめたら false。次の起動から有効になる */
+  SYSTEM_FOLDER_SET: 'nndd:systemFolder:set',
+  /** (libraryRoot: string) 動画の保存先を変える前に、DB も移せる場所かを確かめる → 取りやめるなら false */
+  SYSTEM_FOLDER_PREPARE: 'nndd:systemFolder:prepare',
+
   // システム
+  /** 通常の終了手順を通って、アプリを起動し直す */
+  SYS_RELAUNCH: 'nndd:sys:relaunch',
   /** URL、またはアプリが使うフォルダの中のフォルダ・文書 (HTML・ログなど) を OS の既定アプリで開く → エラーの文 (成功なら空) */
   SYS_OPEN_PATH: 'nndd:sys:openPath',
   SYS_CHOOSE_DIRECTORY: 'nndd:sys:chooseDirectory',

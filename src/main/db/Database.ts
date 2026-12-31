@@ -17,13 +17,14 @@ const log = createLogger('DB');
 export class NnddDatabase {
   private db: Database.Database;
 
-  constructor(private readonly dbPath: string) {
+  constructor(private readonly dbPath: string, onNetwork = false) {
     const dir = path.dirname(dbPath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
     this.db = new Database(dbPath);
-    this.db.pragma('journal_mode = WAL');
+    // WAL は、ネットワーク上のファイルでは正しく働かない
+    this.db.pragma(`journal_mode = ${onNetwork ? 'DELETE' : 'WAL'}`);
     this.db.pragma('foreign_keys = ON');
     this.backupBeforeMigration();
     this.initialize();

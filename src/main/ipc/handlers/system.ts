@@ -20,6 +20,7 @@ import { MaintenanceMonitor } from '../../nicovideo/MaintenanceMonitor';
 import { MovieCache } from '../../nicovideo/video/MovieCache';
 import { BinaryInstaller } from '../../util/BinaryInstaller';
 import { DEFAULT_CONFIG, getConfigStore } from '../../config/ConfigStore';
+import { requestRelaunch } from '../../util/relaunch';
 import { getUpdateManager } from '../../update/UpdateManager';
 import {
   createLogger,
@@ -55,6 +56,11 @@ export function registerSystemHandlers(ctx: IpcHandlerContext): void {
   // --- システム ---
   ipcMain.handle(IpcChannel.SYS_GET_VERSION, () => {
     return app.getVersion();
+  });
+
+  ipcMain.handle(IpcChannel.SYS_RELAUNCH, () => {
+    requestRelaunch();
+    return true;
   });
 
   ipcMain.handle(IpcChannel.SYS_GET_APP_INFO, () => ({

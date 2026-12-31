@@ -118,11 +118,12 @@ export class UpdateManager {
     this.installRequested = false;
   }
 
-  /** 終了処理の最後に呼ぶ。ダウンロード済みの更新があればインストーラーを起動する (アプリの終了は呼び出し側で行う) */
-  installOnQuit(): void {
-    if (!this.updateReady) return;
+  /** 終了処理の最後に呼ぶ。ダウンロード済みの更新があればインストーラーを起動する (アプリの終了は呼び出し側で行う)。起動したら true */
+  installOnQuit(): boolean {
+    if (!this.updateReady) return false;
     this.updateReady = false;
     autoUpdater.quitAndInstall(!this.installRequested, true);
+    return true;
   }
 
   /**
