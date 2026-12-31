@@ -13,6 +13,10 @@ export const IpcChannel = {
   LIBRARY_DELETE_MANY: 'nndd:library:deleteMany',
   /** 動画のファイル名・動画ファイル・サムネイルを変更 (VideoEditRequest) → true */
   LIBRARY_VIDEO_EDIT: 'nndd:library:video:edit',
+  /** 過去ログを取得し、保存済みのコメントに追記 (PastLogRequest) → PastLogResult。進捗は PAST_COMMENT_FETCH_PROGRESS */
+  LIBRARY_PAST_LOG_FETCH: 'nndd:library:pastLog:fetch',
+  /** 実行中の過去ログの取得を中止 → 中止対象があったか (boolean) */
+  LIBRARY_PAST_LOG_CANCEL: 'nndd:library:pastLog:cancel',
   /** ライブラリをスキャン。LibraryScanOptions → LibraryScanResult。実行中に呼ぶと実行中のスキャンの結果を返す */
   LIBRARY_SCAN: 'nndd:library:scan',
   /** 実行中のスキャンを中断 → 中断対象があったか (boolean) */

@@ -56,6 +56,29 @@ export interface VideoEditRequest {
   thumbPath?: string;
 }
 
+/** 過去ログの取得 (LIBRARY_PAST_LOG_FETCH) */
+export interface PastLogRequest {
+  /** 動画の登録番号 */
+  id: number;
+  /** この日時 (Unix秒) から過去へ遡る */
+  whenUnixSec: number;
+  /** 取得する最大件数 */
+  maxCount: number;
+}
+
+export interface PastLogResult {
+  /** 中止した。何も保存していない */
+  cancelled: boolean;
+  /** 取得した件数 */
+  fetched: number;
+  /** そのうち、保存済みのコメントに無く、新しく加えた件数 */
+  added: number;
+  /** 取得した中で最も古いコメントの日時 (Unix秒)。投稿者コメントは含めない */
+  oldestUnixSec: number | null;
+  /** 通信エラーなどで途中までしか取得できなかった */
+  incomplete: boolean;
+}
+
 /** ライブラリ内 mp4 の本家 NNDD 互換修復 (LIBRARY_REPAIR_MP4) の結果 */
 export interface Mp4RepairResult {
   dryRun: boolean;

@@ -67,6 +67,15 @@ export function connectsToSaved(filePath: string, fresh: NNDDREComment[]): boole
   return mainThreads.size > 0 && [...mainThreads.values()].every((t) => t.oldestFresh <= Math.min(completeUntil, t.newestSaved));
 }
 
+/**
+ * 指定した日時から遡って取得したコメントを加えたあと、最も新しいコメントまで途切れなくそろうか。
+ * 保存済みの最新より前の日時から取得したときは、それより新しい側の抜けが残っていることがあるので false
+ */
+export function canAppendAsComplete(filePath: string, fresh: NNDDREComment[], whenUnixSec: number): boolean {
+  const newest = CommentXmlReader.readFile(filePath).reduce((m, c) => Math.max(m, c.date), 0);
+  return whenUnixSec >= newest && connectsToSaved(filePath, fresh);
+}
+
 function readMark(filePath: string): number | undefined {
   if (!fs.existsSync(filePath)) return undefined;
   const m = /<!--NNDDRE-CompleteUntil=(\d+)-->/.exec(fs.readFileSync(filePath, 'utf-8'));

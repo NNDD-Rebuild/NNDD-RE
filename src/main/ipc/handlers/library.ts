@@ -11,10 +11,19 @@ import type {
   LibraryScanProgress,
   LibraryScanResult,
   Mp4RepairResult,
+  PastLogRequest,
+  PastLogResult,
   VideoEditRequest
 } from '@shared/types';
 import { getConfigStore } from '../../config/ConfigStore';
-import { MyListClient, NicoContext, NicoHistoryClient } from '../../nicovideo';
+import {
+  CommentClient,
+  CommentDiffUpdater,
+  MyListClient,
+  NicoContext,
+  NicoHistoryClient,
+  WatchInfoHandler
+} from '../../nicovideo';
 import { AccountManager } from '../../nicovideo/auth/AccountManager';
 import {
   buildPlaylistSyncDescription,
@@ -42,7 +51,8 @@ import { ImageCache } from '../../util/ImageCache';
 import { isInsideDir, isSameOrInsideDir } from '../../util/pathInside';
 import type { IpcHandlerContext } from './context';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
-import { extractVideoIdFromPath } from '@shared/utils/videoId';
+import { extractVideoIdFromPath, isVideoId } from '@shared/utils/videoId';
+import { VideoFileSuffix } from '@shared/constants/paths';
 
 const log = createLogger('IPC');
 
@@ -152,6 +162,69 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     }
     await editVideo(library, req);
     return true;
+  });
+
+  // 過去ログの取得も同時に1本だけ
+  let pastLogRun: AbortController | null = null;
+  ipcMain.handle(IpcChannel.LIBRARY_PAST_LOG_CANCEL, () => {
+    if (!pastLogRun) return false;
+    pastLogRun.abort();
+    return true;
+  });
+  ipcMain.handle(IpcChannel.LIBRARY_PAST_LOG_FETCH, async (e, req: PastLogRequest): Promise<PastLogResult> => {
+    if (pastLogRun) throw new Error('別の動画の過去ログを取得中です。終わってから、もう一度試してください');
+    const uriOf = (): string => {
+      const uri = library.videoDao.getById(req.id)?.uri;
+      if (!uri) throw new Error('この動画は、ライブラリに見つかりませんでした');
+      return uri;
+    };
+    const videoId = extractVideoIdFromPath(uriOf());
+    if (!videoId || !isVideoId(videoId)) throw new Error('この動画の過去ログは取得できません');
+    if (ctx.dlManager.isRunning(videoId)) {
+      throw new Error('この動画はダウンロード中です。終わってから、もう一度試してください');
+    }
+    const controller = new AbortController();
+    pastLogRun = controller;
+    const cancelled: PastLogResult = { cancelled: true, fetched: 0, added: 0, oldestUnixSec: null, incomplete: false };
+    try {
+      const config = getConfigStore();
+      let incomplete = false;
+      const watch = await WatchInfoHandler.fetchWatchInfoRaw(videoId, true);
+      if (controller.signal.aborted) return cancelled;
+      const comments = await CommentClient.fetchAllComments(watch, {
+        startWhenUnixSec: req.whenUnixSec,
+        maxTotalCount: req.maxCount,
+        includeEasy: config.get('downloadEasyComments') ?? false,
+        comment429RetryWaitSec: config.get('comment429RetryWaitSec') ?? 60,
+        signal: controller.signal,
+        refreshWatch: () => WatchInfoHandler.fetchWatchInfoRaw(videoId, true),
+        onIncomplete: () => {
+          incomplete = true;
+        },
+        onProgress: (msg) => {
+          if (!e.sender.isDestroyed()) e.sender.send(IpcChannel.PAST_COMMENT_FETCH_PROGRESS, msg);
+        }
+      }).catch((err) => {
+        if (controller.signal.aborted) return null;
+        // 日時を指定した取得は、ログインして受け取った情報でないと断られる (INVALID_TOKEN)
+        if (watch.guestFetched) throw new Error('過去ログを取得できませんでした。取得するには、ニコニコへのログインが必要です');
+        throw err;
+      });
+      if (!comments || controller.signal.aborted) return cancelled;
+      // 取得の間に名前やフォルダが変わっていることがあるので、保存する直前の場所を使う
+      const paths = CommentDiffUpdater.pathsFromCommentXml(uriOf().replace(/\.[^.\\/]+$/, VideoFileSuffix.COMMENT_XML));
+      const { added } = CommentDiffUpdater.appendPastLog(watch, paths, comments, req.whenUnixSec);
+      const oldest = comments.reduce((m, c) => (c.fork === 'owner' ? m : Math.min(m, c.date)), Infinity);
+      return {
+        cancelled: false,
+        fetched: comments.length,
+        added,
+        oldestUnixSec: Number.isFinite(oldest) ? oldest : null,
+        incomplete
+      };
+    } finally {
+      pastLogRun = null;
+    }
   });
 
   // スキャンは同時に1本だけ。実行中に呼ばれたら実行中のものの結果を返す

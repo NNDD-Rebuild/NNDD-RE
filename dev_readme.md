@@ -122,7 +122,7 @@ yt-dlp・FFmpeg は既定では使わない。外部ツールが要るのは設�
 - **`FollowFeedClient`**: フォロー情報・新着動画の取得
   - フォロー中チャンネルは nvapi ではなく `public-api.ch.nicovideo.jp/v1/user/followees/channels` から取る。Cookie と `X-Frontend-Id` が必須 (無いと 401 / 400)。`limit` は 100 まで、ページ送りは `offset` (`page` は無視される)。`id` は `ch` なしの数字
 - **`ChannelClient`** のサムネイル: 動画一覧ページの HTML には 130x100 の URL しか無いので、末尾に `.M` を付けて 320x180 にする (`src/shared/utils/thumbnailUrl.ts`)。末尾に番号の無い古い動画には中サイズが無い。番号があっても 404 になる動画がまれにあり、`VideoCard` の `onError` で小さい方に戻す
-- **コメントXMLの `NNDDRE-CompleteUntil`**: 途中で切れた取得や直近だけの取得で抜けがありうるとき、抜けなくそろっている最後の時刻を XML コメントとして残す。差分取得はそこまで遡り、最後まで取れたら印を消す (`CommentXmlStore`)
+- **コメントXMLの `NNDDRE-CompleteUntil`**: 途中で切れた取得や直近だけの取得で抜けがありうるとき、抜けなくそろっている最後の時刻を XML コメントとして残す。差分取得はそこまで遡り、最後まで取れたら印を消す (`CommentXmlStore`)。ライブラリの「過去ログを取得」は、保存済みの最新より後から遡ってつながったときだけ印を消す
 - **Pマーク (プレミアム会員向けの動画)**: 動画カードの右上に出す。判定元は watch ページの `payment.video.isPremium` と一致することを実測した一覧側の値で、検索 (nvapi) とランキングは各項目の `acf68865` (難読化されたキー名で、仕様ではないため変わる可能性あり)、検索 (スナップショット) はタグ「プレミアム限定動画（プレミアム）」。同じ「…（お試し）」タグは無料動画に付くので対象外。マイリスト・フォローの一覧には判定できる値が無く、Pマークは出ない
 
 ### DB（src/main/db）
@@ -438,6 +438,7 @@ live.nicovideo.jp/watch/lvXXX の #embedded-data (data-props)
 | `LIBRARY_GET` | 個別動画取得 |
 | `LIBRARY_DELETE` / `LIBRARY_DELETE_MANY` | 削除 / 複数の削除 |
 | `LIBRARY_VIDEO_EDIT` | ファイル名・動画ファイル・サムネイルの変更 |
+| `LIBRARY_PAST_LOG_FETCH` / `LIBRARY_PAST_LOG_CANCEL` | 過去ログを取得して保存済みのコメントに追記 / 中止 |
 | `LIBRARY_SCAN` | スキャン (`folder` でフォルダを限定) |
 | `LIBRARY_CHECK_BATCH` | DL済み一括確認 (VideoCardの緑ボタン表示に使用) |
 

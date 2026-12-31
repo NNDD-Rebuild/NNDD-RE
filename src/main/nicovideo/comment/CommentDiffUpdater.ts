@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { WatchPageInfo } from '@shared/types';
+import type { NNDDREComment, WatchPageInfo } from '@shared/types';
 import { VideoFileSuffix } from '@shared/constants/paths';
 import { toNowCommentIds } from '@shared/utils/nowComment';
 import { getConfigStore } from '../../config/ConfigStore';
@@ -7,7 +7,7 @@ import { createLogger } from '../../util/Logger';
 import { LocalFileHandler } from '../video/LocalFileHandler';
 import { CommentClient } from './CommentClient';
 import { CommentXmlReader } from './CommentXmlReader';
-import { readCompleteUntil, saveComments } from './CommentXmlStore';
+import { canAppendAsComplete, readCompleteUntil, saveComments } from './CommentXmlStore';
 
 const log = createLogger('CommentDiffUpdater');
 
@@ -82,5 +82,22 @@ export class CommentDiffUpdater {
     const { added } = saveComments(watch, paths, fresh, { replace: false, complete });
     log.verbose(`comment diff: +${added} (${watch.videoId})`);
     return { added, incomplete: !complete };
+  }
+
+  /**
+   * 指定した日時から過去へ遡って取得したコメントを、ローカルのコメントXMLに追記する。
+   * 保存済みのコメントは残し、今コメの一覧は変えない
+   */
+  static appendPastLog(
+    watch: WatchPageInfo,
+    paths: CommentDiffPaths,
+    comments: NNDDREComment[],
+    whenUnixSec: number
+  ): { added: number } {
+    if (comments.length === 0) return { added: 0 };
+    return saveComments(watch, paths, comments, {
+      replace: false,
+      complete: canAppendAsComplete(paths.commentXml, comments, whenUnixSec)
+    });
   }
 }

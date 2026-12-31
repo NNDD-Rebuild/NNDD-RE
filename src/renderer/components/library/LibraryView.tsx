@@ -34,6 +34,7 @@ import { LanLibraryPane } from './LanLibraryPane';
 import { LibraryToolbar } from './LibraryToolbar';
 import { LibraryGridView } from './LibraryGridView';
 import { LibraryTableView } from './LibraryTableView';
+import { PastLogDialog } from './PastLogDialog';
 import { VideoEditDialog } from './VideoEditDialog';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { canPlayStreaming, openVideo, openVideoStreaming } from '@renderer/util/openPlayer';
@@ -88,6 +89,7 @@ function LibraryPane(): JSX.Element {
   const ctxVideoId = ctxMenu ? extractVideoId(ctxMenu.video.videoName) : null;
   const [folderCtxMenu, setFolderCtxMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const [editing, setEditing] = useState<NNDDREVideo | null>(null);
+  const [pastLogVideo, setPastLogVideo] = useState<NNDDREVideo | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [includeSubfolders, setIncludeSubfolders] = useConfig('ui.libraryIncludeSubfolders');
 
@@ -417,7 +419,7 @@ function LibraryPane(): JSX.Element {
 
   useSelectionKeys(
     activeTab === 'library' && !(selectedFolder === LAN_FOLDER && mode === 'folder') &&
-      editing === null && ctxMenu === null && folderCtxMenu === null && tagCtxMenu === null,
+      editing === null && pastLogVideo === null && ctxMenu === null && folderCtxMenu === null && tagCtxMenu === null,
     {
       selectAll: () => setSelectedVideoIds(new Set(sorted.map((v) => v.id))),
       clear: () => setSelectedVideoIds(new Set()),
@@ -780,6 +782,9 @@ function LibraryPane(): JSX.Element {
             </MenuItem>
           )}
           {renewMenuItems(ctxTargets, ctxTargets.length > 1, () => setCtxMenu(null))}
+          {renewable([ctxMenu.video]).length > 0 && (
+            <MenuItem onClick={() => { setPastLogVideo(ctxMenu.video); setCtxMenu(null); }}>🕘 過去ログを取得…</MenuItem>
+          )}
           <MenuItem onClick={() => { setEditing(ctxMenu.video); setCtxMenu(null); }}>✎ 動画を編集</MenuItem>
           <MenuItem onClick={() => { void handleDeleteMany(ctxTargets); setCtxMenu(null); }}>
             🗑 削除{ctxTargets.length > 1 ? ` (${ctxTargets.length}件)` : ''}
@@ -797,6 +802,7 @@ function LibraryPane(): JSX.Element {
           {renewMenuItems(videos.filter((v) => isInFolder(v, folderCtxMenu.path)), true, () => setFolderCtxMenu(null))}
         </ContextMenuPopup>
       )}
+      {pastLogVideo && <PastLogDialog video={pastLogVideo} onClose={() => setPastLogVideo(null)} />}
       {editing && (
         <VideoEditDialog
           video={editing}
