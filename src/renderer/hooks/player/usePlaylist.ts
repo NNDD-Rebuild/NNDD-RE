@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { MyListItem, WatchPageInfo } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import type { PlayInfo } from './playerUtils';
@@ -387,35 +387,20 @@ export function usePlaylist({
     }
   };
 
-  const canSkipNext = useMemo(() => {
-    if (searchPlaylist.length > 0 && currentVideoId) {
-      return stepIndex(searchPlaylist.length, searchPlaylist.indexOf(currentVideoId), 1, repeatAll) >= 0;
-    }
-    if (folderVideos.length > 0) {
-      return stepIndex(folderVideos.length, folderVideos.indexOf(currentLocalPathRef.current), 1, repeatAll) >= 0;
-    }
-    if (seriesItems.length > 0 && currentVideoId) {
-      const idx = seriesItems.findIndex((i) => i.videoId === currentVideoId);
-      if (idx >= 0 && idx < seriesItems.length - 1) return true;
-      return seriesPageRef.current < seriesTotalPagesRef.current;
-    }
-    return undefined;
-  }, [searchPlaylist, folderVideos, seriesItems, currentVideoId, repeatAll]);
-
-  const canSkipPrev = useMemo(() => {
-    if (searchPlaylist.length > 0 && currentVideoId) {
-      return stepIndex(searchPlaylist.length, searchPlaylist.indexOf(currentVideoId), -1, repeatAll) >= 0;
-    }
-    if (folderVideos.length > 0) {
-      return stepIndex(folderVideos.length, folderVideos.indexOf(currentLocalPathRef.current), -1, repeatAll) >= 0;
-    }
-    if (seriesItems.length > 0 && currentVideoId) {
-      const idx = seriesItems.findIndex((i) => i.videoId === currentVideoId);
-      if (idx > 0) return true;
-      return seriesPageRef.current > 1;
-    }
-    return undefined;
-  }, [searchPlaylist, folderVideos, seriesItems, currentVideoId, repeatAll]);
+  /** 前後へ飛べるか。今の動画がどの一覧にも無ければ undefined (getActivePlaylist と同じ順に探す) */
+  const canSkip = (step: 1 | -1): boolean | undefined => {
+    const searchIdx = currentVideoId ? searchPlaylist.indexOf(currentVideoId) : -1;
+    if (searchIdx >= 0) return stepIndex(searchPlaylist.length, searchIdx, step, repeatAll) >= 0;
+    const folderIdx = folderVideos.indexOf(currentLocalPathRef.current);
+    if (folderIdx >= 0) return stepIndex(folderVideos.length, folderIdx, step, repeatAll) >= 0;
+    const seriesIdx = currentVideoId ? seriesItems.findIndex((i) => i.videoId === currentVideoId) : -1;
+    if (seriesIdx < 0) return undefined;
+    return step === 1
+      ? seriesIdx < seriesItems.length - 1 || seriesPageRef.current < seriesTotalPagesRef.current
+      : seriesIdx > 0 || seriesPageRef.current > 1;
+  };
+  const canSkipNext = canSkip(1);
+  const canSkipPrev = canSkip(-1);
 
   // ── UI (チェックボックス / VideoInfoView) からの変更 ──────────
   /** 設定は保存せず、このプレイヤーでだけフォルダ内連続再生を有効にする */
