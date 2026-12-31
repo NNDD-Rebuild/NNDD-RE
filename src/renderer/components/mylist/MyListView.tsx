@@ -597,7 +597,12 @@ export function MyListView(): JSX.Element {
   /** RE の登録だけ外す (ニコニコ上のマイリストは残る) */
   const handleRemoveLocal = async (ml: MyList): Promise<void> => {
     setDeleteTarget(null);
-    await window.nndd.invoke(IpcChannel.MYLIST_REMOVE, ml.myListUrl);
+    try {
+      await window.nndd.invoke(IpcChannel.MYLIST_REMOVE, ml.myListUrl);
+    } catch (e) {
+      showToast(`「${ml.myListName}」の登録を外せませんでした: ${toUserFriendlyErrorMessage(e)}`);
+      return;
+    }
     afterMylistRemoved(ml);
   };
 
@@ -888,7 +893,12 @@ export function MyListView(): JSX.Element {
   /** プレイリストだけ削除する (同期先のニコニコのマイリストは残る) */
   const handleRemovePlaylistLocal = async (pl: Playlist): Promise<void> => {
     setDeletePlaylistTarget(null);
-    await window.nndd.invoke(IpcChannel.PLAYLIST_REMOVE, pl.id);
+    try {
+      await window.nndd.invoke(IpcChannel.PLAYLIST_REMOVE, pl.id);
+    } catch (e) {
+      showToast(`「${pl.name}」を削除できませんでした: ${toUserFriendlyErrorMessage(e)}`);
+      return;
+    }
     afterPlaylistRemoved(pl);
   };
 
@@ -929,7 +939,12 @@ export function MyListView(): JSX.Element {
   const handleRemoveVideoFromPlaylist = async (videoId: string): Promise<void> => {
     if (selected?.kind !== 'playlist') return;
     const seq = itemsSeqRef.current;
-    await window.nndd.invoke(IpcChannel.PLAYLIST_REMOVE_VIDEO, { playlistId: selected.playlist.id, videoId });
+    try {
+      await window.nndd.invoke(IpcChannel.PLAYLIST_REMOVE_VIDEO, { playlistId: selected.playlist.id, videoId });
+    } catch (e) {
+      showToast(`プレイリストから外せませんでした: ${toUserFriendlyErrorMessage(e)}`);
+      return;
+    }
     if (seq !== itemsSeqRef.current) return;
     setItems((prev) => prev.filter((it) => it.videoId !== videoId));
   };
