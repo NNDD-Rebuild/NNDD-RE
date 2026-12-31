@@ -37,7 +37,8 @@ export async function fetchAllMylistLikeItems(myListUrl: string, type: RssTypeVa
     const { items } = await SeriesClient.fetchAllVideos(myListUrl);
     return items.map((it) => ({ ...it, pubDate: new Date(it.pubDate) }));
   }
-  // 1 ページあたりの件数は種別ごとに違う (チャンネルはサイト側固定) ため、件数ではなく空ページと total で終了を判定する
+  // 1 ページあたりの件数は種別ごとに違う。チャンネルはサイト側固定で、件数が分からないため、空のページで終わりとみなす。
+  // ほかは total で判定する (視聴できない動画は items に入らないので、途中に空のページがありうる)
   const pageSize = 100;
   const maxPages = 500;
   const all: MyListItem[] = [];
@@ -49,7 +50,8 @@ export async function fetchAllMylistLikeItems(myListUrl: string, type: RssTypeVa
       seen.add(it.videoId);
       all.push(it);
     }
-    if (items.length === 0 || (total > 0 && all.length >= total)) break;
+    if (total > 0 && all.length >= total) break;
+    if (type !== RssType.CHANNEL && total > 0 ? page * pageSize >= total : items.length === 0) break;
   }
   return all;
 }
