@@ -1,4 +1,6 @@
+import { NicoApi } from '@shared/constants';
 import { IpcChannel, type OpenPlayerParams } from '@shared/types';
+import { seriesUrl, userUrl } from '@shared/utils/nicoUrl';
 
 /**
  * ブラウザ (Electron 外) で PlayerApp / LibraryView を動かすための window.nndd の代替実装。
@@ -127,6 +129,12 @@ function readLocalConfig(key: string): { found: boolean; value?: unknown } {
   return { found: false };
 }
 
+/** 新しいタブで開く。Web のページ以外 (ホスト側のファイルのパス) は開けない */
+function openPage(url: string): void {
+  if (!/^https?:\/\//i.test(url)) throw new Error('ブラウザ版では利用できない操作です');
+  window.open(url, '_blank', 'noopener');
+}
+
 async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
   switch (channel) {
     // 設定はブラウザ単位で保持 (ホスト側の設定は書き換えない)
@@ -174,6 +182,17 @@ async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
       }
       return undefined;
     }
+    // アプリ内のタブへの移動は、ブラウザ版には無いので、ニコニコのページを開く
+    case IpcChannel.NAV_SEARCH_TAG:
+      return openPage(`${NicoApi.TAG_PAGE}${encodeURIComponent(String(args[0]))}`);
+    case IpcChannel.NAV_MYLIST:
+      return openPage(`${NicoApi.WWW_BASE}/mylist/${encodeURIComponent(String(args[0]))}`);
+    case IpcChannel.NAV_SERIES:
+      return openPage(seriesUrl(String(args[0])));
+    case IpcChannel.NAV_FOLLOW_USER:
+      return openPage(userUrl((args[0] as { userId: string }).userId));
+    case IpcChannel.SYS_OPEN_PATH:
+      return openPage(String(args[0]));
     default:
       if (NOOP_CHANNELS.has(channel)) return undefined;
       return bridgeInvoke(channel, args);
