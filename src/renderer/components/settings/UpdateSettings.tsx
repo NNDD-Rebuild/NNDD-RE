@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { useAppStore } from '@renderer/store/useAppStore';
 import { useConfig } from '@renderer/hooks/useConfig';
 import { Btn, Hint, PageTitle, RadioGroup, Section, SettingsPage } from './common';
 import { TelemetrySettings } from './TelemetrySettings';
@@ -43,6 +44,8 @@ export function UpdateSettings(): JSX.Element {
     return off;
   }, []);
 
+  const showToast = useAppStore((s) => s.showToast);
+
   const showError = (e: unknown): void => setStatus({ event: 'error', message: toUserFriendlyErrorMessage(e) });
   const check = (): void => {
     window.nndd.invoke(window.nndd.channels.UPDATE_CHECK).catch(showError);
@@ -52,6 +55,14 @@ export function UpdateSettings(): JSX.Element {
   };
   const install = (): void => {
     window.nndd.invoke(window.nndd.channels.UPDATE_INSTALL).catch(showError);
+  };
+
+  // 開けなかったときは、main から理由の文が返る
+  const openUserData = async (dir: string): Promise<void> => {
+    const message = await window.nndd
+      .invoke<string>(window.nndd.channels.SYS_OPEN_PATH, dir)
+      .catch((e: unknown) => toUserFriendlyErrorMessage(e));
+    if (message) showToast(`フォルダを開けませんでした: ${message}`, 5000);
   };
 
   return (
@@ -76,6 +87,9 @@ export function UpdateSettings(): JSX.Element {
             <CopyRow label="ログ" value={info.logPath} />
             <CopyRow label="キャッシュ" value={info.cacheDir} />
             <CopyRow label="ライブラリ" value={info.libraryRoot} />
+            <Btn className="mt-2" onClick={() => void openUserData(info.userData)}>
+              設定フォルダを開く
+            </Btn>
           </>
         ) : (
           <Hint>読み込み中…</Hint>
