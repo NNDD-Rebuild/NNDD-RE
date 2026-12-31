@@ -434,16 +434,19 @@ function LibraryPane(): JSX.Element {
   const handleToggleFavorite = async (v: NNDDREVideo): Promise<void> => {
     const next = !v.isFavorite;
     setMoveError(null);
+    const show = (isFavorite: boolean): void => {
+      const apply = (prev: NNDDREVideo[]): NNDDREVideo[] => prev.map((x) => (x.id === v.id ? { ...x, isFavorite } : x));
+      setVideos(apply);
+      setCommentOnlyVideos(apply);
+    };
+    // 保存を待たずに表示を変える (続けて押したときに、前の状態のまま切り替えないように)
+    show(next);
     try {
       await window.nndd.invoke(window.nndd.channels.LIBRARY_SET_FAVORITE, v.id, next);
     } catch (err) {
+      show(!next);
       setMoveError(toUserFriendlyErrorMessage(err));
-      return;
     }
-    const apply = (prev: NNDDREVideo[]): NNDDREVideo[] =>
-      prev.map((x) => (x.id === v.id ? { ...x, isFavorite: next } : x));
-    setVideos(apply);
-    setCommentOnlyVideos(apply);
   };
 
   const handleVideoContextMenu = (e: React.MouseEvent, v: NNDDREVideo): void => {
