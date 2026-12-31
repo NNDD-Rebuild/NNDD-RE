@@ -104,6 +104,7 @@ function BinaryRow({
 
 export function ExternalToolsSettings(): JSX.Element {
   const [status, setStatus] = useState<BinaryStatuses | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   const [installingYtDlp, setInstallingYtDlp] = useState(false);
   const [ytDlpPct, setYtDlpPct] = useState(0);
@@ -125,7 +126,11 @@ export function ExternalToolsSettings(): JSX.Element {
   const [ncvLaunchDelaySec, setNcvLaunchDelaySec] = useConfig('live.ncvLaunchDelaySec');
 
   const refreshStatus = (): void => {
-    window.nndd.invoke<BinaryStatuses>(IpcChannel.BINARY_STATUS).then(setStatus).catch(() => {});
+    setStatusError(null);
+    window.nndd
+      .invoke<BinaryStatuses>(IpcChannel.BINARY_STATUS)
+      .then(setStatus)
+      .catch((e: unknown) => setStatusError(toUserFriendlyErrorMessage(e)));
   };
 
   useEffect(() => { refreshStatus(); }, []);
@@ -193,6 +198,8 @@ export function ExternalToolsSettings(): JSX.Element {
   return (
     <SettingsPage>
       <PageTitle title="外部ツール" />
+
+      {statusError && <StatusText kind="error">外部ツールを確認できませんでした: {statusError}</StatusText>}
 
       <BinaryRow
         label="yt-dlp"
