@@ -44,16 +44,22 @@ function toBaseName(input: string, videoId: string | null): string {
 
 /** base を名前の先頭に持つ、その動画の付属ファイル (本体を除く) を探す */
 function listAttachedFiles(dir: string, base: string, uri: string): string[] {
-  return fs
+  const names = fs
     .readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isFile() && (e.name.startsWith(`${base}.`) || e.name.startsWith(`${base}[`)))
-    .map((e) => path.join(dir, e.name))
-    .filter((p) => {
-      if (isSamePath(p, uri)) return false;
-      // 名前に ID が無い動画では、名前の先頭が同じだけの別の動画があり得る
-      return path.basename(p).includes(NICOWARI_MARK) || !LibraryScanner.VIDEO_EXTS.includes(path.extname(p).toLowerCase()) ||
-        LibraryScanner.extractVideoId(base) !== null;
-    });
+    .filter((e) => e.isFile())
+    .map((e) => e.name);
+  const belongsTo = (name: string, b: string): boolean => name.startsWith(`${b}.`) || name.startsWith(`${b}[`);
+  const isVideo = (name: string): boolean =>
+    !name.includes(NICOWARI_MARK) && LibraryScanner.VIDEO_EXTS.includes(path.extname(name).toLowerCase());
+  // 名前に ID が無い動画では、名前の先頭が同じだけの別の動画があり得る。その動画と付属ファイルは対象にしない
+  const hasId = LibraryScanner.extractVideoId(base) !== null;
+  const others = hasId
+    ? []
+    : names.filter(isVideo).map((name) => name.replace(/\.[^.]+$/, '')).filter((b) => belongsTo(b, base));
+  return names
+    .filter((name) => belongsTo(name, base) && (hasId || (!isVideo(name) && !others.some((b) => belongsTo(name, b)))))
+    .map((name) => path.join(dir, name))
+    .filter((p) => !isSamePath(p, uri));
 }
 
 /** まとめて名前を変える。1 つでも失敗したら、変えた分を元に戻して例外にする */
