@@ -552,6 +552,8 @@ function DownloadSplitButton({
       </button>
       <button
         ref={btnRef}
+        // 外側のクリックで閉じる処理が先に動くと、続く onClick で開き直してしまう
+        onMouseDown={(e) => { if (menuPos) e.stopPropagation(); }}
         onClick={() => {
           if (menuPos) {
             setMenuPos(null);
