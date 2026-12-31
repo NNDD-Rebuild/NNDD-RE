@@ -283,6 +283,8 @@ export interface NnddConfig {
      *   - 'off': 実行しない
      */
     jumpCommand: 'ask' | 'auto' | 'off';
+    /** コメント一覧で「投稿者のみ」にしたときの文字サイズ (px) */
+    ownerCommentFontSize: number;
     /**
      * ウィンドウ表示 (非フルスクリーン) 時、下部コントロールバーを常時表示する。
      * ON (デフォルト) 時は常に表示する。OFF 時はマウス操作なしで一定時間後に自動的にフェードアウトする。
@@ -627,6 +629,7 @@ export const DEFAULT_CONFIG: NnddConfig = {
     openVideoLinkInPlayer: true,
     resumePlayback: false,
     jumpCommand: 'ask',
+    ownerCommentFontSize: 12,
     controlsAlwaysVisible: true,
     showCommentPostBar: true,
     autoNextFolder: false,

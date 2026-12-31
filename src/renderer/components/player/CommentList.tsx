@@ -61,7 +61,9 @@ interface Props {
 }
 
 // ── 仮想スクロール定数 ───────────────────────────────────
-const ROW_HEIGHT = 20; // px (py-0.5 × 2 + text-xs)
+const FONT_SIZE = 12; // px (text-xs)
+/** 文字サイズに足す、行の高さの余白 (行間と py-0.5 × 2) */
+const ROW_PADDING = 8;
 const OVERSCAN = 20;   // 上下バッファ行数
 
 // ── ユーティリティ ───────────────────────────────────────
@@ -111,6 +113,9 @@ export function CommentList({
   const [filter, setFilter] = useState('');
   /** 投稿者コメントだけを一覧に出す */
   const [ownerOnly, setOwnerOnly] = useState(false);
+  const [ownerFontSize] = useConfig('player.ownerCommentFontSize');
+  const fontSize = ownerOnly ? ownerFontSize : FONT_SIZE;
+  const rowHeight = fontSize + ROW_PADDING;
   const [autoScroll, setAutoScroll] = useState(true);
   const [showNg, setShowNg] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null);
@@ -310,20 +315,20 @@ export function CommentList({
     if (!autoScroll || !canFollow || visibleActiveIdx < 0) return;
     const el = scrollBoxRef.current;
     if (!el) return;
-    const target = visibleActiveIdx * ROW_HEIGHT - containerH / 2 + ROW_HEIGHT / 2;
+    const target = visibleActiveIdx * rowHeight - containerH / 2 + rowHeight / 2;
     el.scrollTop = Math.max(0, target);
-  }, [currentTimeMs, autoScroll, canFollow, visibleActiveIdx, containerH]);
+  }, [currentTimeMs, autoScroll, canFollow, visibleActiveIdx, containerH, rowHeight]);
 
   // ── 仮想ウィンドウ計算 ────────────────────────────────
-  const firstIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+  const firstIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
   const lastIdx = Math.min(
     visibleRows.length - 1,
-    Math.ceil((scrollTop + containerH) / ROW_HEIGHT) + OVERSCAN
+    Math.ceil((scrollTop + containerH) / rowHeight) + OVERSCAN
   );
   const rowsSlice = visibleRows.slice(firstIdx, lastIdx + 1);
-  const topPad = firstIdx * ROW_HEIGHT;
-  const bottomPad = Math.max(0, (visibleRows.length - lastIdx - 1) * ROW_HEIGHT);
-  const totalHeight = visibleRows.length * ROW_HEIGHT;
+  const topPad = firstIdx * rowHeight;
+  const bottomPad = Math.max(0, (visibleRows.length - lastIdx - 1) * rowHeight);
+  const totalHeight = visibleRows.length * rowHeight;
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent, c: NNDDREComment): void => {
@@ -431,8 +436,8 @@ export function CommentList({
         onScroll={handleScroll}
       >
         <table
-          className="table-fixed text-xs border-collapse"
-          style={{ width: tableWidth, minWidth: tableWidth, height: totalHeight }}
+          className="table-fixed border-collapse"
+          style={{ width: tableWidth, minWidth: tableWidth, height: totalHeight, fontSize, lineHeight: `${fontSize + 4}px` }}
         >
           <colgroup>
             {(Object.keys(colWidths) as ColKey[]).map((col) => (
@@ -506,7 +511,7 @@ export function CommentList({
               return (
                 <tr
                   key={`${c.thread}-${c.fork ?? ''}-${c.no}`}
-                  style={{ height: ROW_HEIGHT }}
+                  style={{ height: rowHeight }}
                   onClick={() => onSeek?.(c.vposMs / 1000)}
                   onContextMenu={(e) => handleContextMenu(e, c)}
                   className={[

@@ -49,6 +49,7 @@ export function PlayerSettings(): JSX.Element {
   const [openVideoLinkInPlayer, setOpenVideoLinkInPlayer] = useConfig('player.openVideoLinkInPlayer');
   const [resumePlayback, setResumePlayback] = useConfig('player.resumePlayback');
   const [jumpCommand, setJumpCommand] = useConfig('player.jumpCommand');
+  const [ownerCommentFontSize, setOwnerCommentFontSize] = useConfig('player.ownerCommentFontSize');
   const [showCommentPostBar, setShowCommentPostBar] = useConfig('player.showCommentPostBar');
   const [wheelAction, setWheelAction] = useConfig('player.wheelAction');
   const [alwaysOnTop, setAlwaysOnTop] = useConfig('player.alwaysOnTop');
@@ -193,6 +194,16 @@ export function PlayerSettings(): JSX.Element {
             className="w-24 text-right"
           />
           <Hint>{pastCommentMaxCount === 0 ? '無制限' : `最大 ${pastCommentMaxCount.toLocaleString()} 件`}</Hint>
+        </Row>
+        <Row label="投稿者コメントの文字サイズ" hint="コメント一覧で「投稿者のみ」にチェックを入れたときの大きさ">
+          <Slider
+            min={10}
+            max={24}
+            step={1}
+            value={ownerCommentFontSize}
+            onCommit={setOwnerCommentFontSize}
+            format={(v) => `${v}px`}
+          />
         </Row>
         <Row label="表示方式">
           <RadioGroup
