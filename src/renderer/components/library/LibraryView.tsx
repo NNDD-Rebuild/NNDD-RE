@@ -98,14 +98,13 @@ function LibraryPane(): JSX.Element {
   const [lanEnabled, setLanEnabled] = useState(false);
   const lan = useLanLibrary();
 
+  // 並び順の初期値。設定で変えたときにも反映する (この画面で変えた並び順は保存しない)
+  const [defaultSortCol] = useConfig('ui.librarySortCol');
+  const [defaultSortDir] = useConfig('ui.librarySortDir');
   useEffect(() => {
-    window.nndd.invoke<SortCol>(window.nndd.channels.CONFIG_GET, 'ui.librarySortCol')
-      .then((v) => { if (v === 'videoName' || v === 'time' || v === 'playCount' || v === 'pubDate' || v === 'creationDate') setSortCol(v); })
-      .catch(() => {});
-    window.nndd.invoke<SortDir>(window.nndd.channels.CONFIG_GET, 'ui.librarySortDir')
-      .then((v) => { if (v === 'asc' || v === 'desc') setSortDir(v); })
-      .catch(() => {});
-  }, []);
+    setSortCol(defaultSortCol);
+    setSortDir(defaultSortDir);
+  }, [defaultSortCol, defaultSortDir]);
 
   // LAN の設定は、設定タブで変えたあとに戻ってきたときにも反映する
   const activeTab = useAppStore((s) => s.activeTab);
