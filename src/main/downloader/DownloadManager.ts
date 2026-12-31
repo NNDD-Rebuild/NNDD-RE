@@ -38,6 +38,7 @@ import { LibraryManager } from '../db/LibraryManager';
 import { findThumbImage } from '../library/thumbImage';
 import { getConfigStore } from '../config/ConfigStore';
 import { createLogger } from '../util/Logger';
+import { isSameOrInsideDir } from '../util/pathInside';
 import { setSleepBlocked } from '../util/SleepBlocker';
 import { track } from '../telemetry/Telemetry';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
@@ -313,6 +314,29 @@ export class DownloadManager extends EventEmitter {
   /** その動画の取得を実行しているか (待機中・一時停止中は含まない) */
   isRunning(videoId: string): boolean {
     return this.queue.some((q) => q.videoId === videoId && this.running.has(q.id));
+  }
+
+  /** そのフォルダの中 (またはフォルダ自身) へ保存するダウンロードを実行しているか */
+  isRunningIn(folder: string): boolean {
+    return this.queue.some((q) => this.running.has(q.id) && isSameOrInsideDir(folder, q.saveDir));
+  }
+
+  /** フォルダの名前や場所が変わったとき、まだ始めていない項目の保存先も合わせる (元の名前のフォルダを作り直さないように) */
+  relocateFolder(src: string, dest: string): void {
+    this.relocateItems((q) => (isSameOrInsideDir(src, q.saveDir) ? path.join(dest, path.relative(src, q.saveDir)) : null));
+  }
+
+  /** @param destOf 新しい保存先。変えないものは null */
+  private relocateItems(destOf: (item: DownloadQueueItem) => string | null): void {
+    let changed = false;
+    for (const q of this.queue) {
+      // 録画できた分の保存し直しは、録画したときの保存先を使う
+      const dest = this.running.has(q.id) || q.hasUnsavedRecording ? null : destOf(q);
+      if (dest === null) continue;
+      q.saveDir = dest;
+      changed = true;
+    }
+    if (changed) this.emit('changeAll', this.list());
   }
 
   enqueue(opts: EnqueueOptions): DownloadQueueItem {

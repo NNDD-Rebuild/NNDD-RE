@@ -802,6 +802,9 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
     // path.relative は Windows で大文字小文字を区別しないので、大文字小文字だけの変更を見落とさないよう文字列で比べる
     if (path.resolve(src) === path.resolve(dest)) return dest;
     if (isInsideDir(src, dest)) throw new Error('フォルダを自分の中には移動できません');
+    if (ctx.dlManager.isRunningIn(src)) {
+      throw new Error('このフォルダへダウンロード中です。終わってから、もう一度試してください');
+    }
     // 大文字小文字だけの変更は、大文字小文字を区別しない FS では dest が src 自身を指す。実体が同じかで見分ける
     // (区別する FS で別の同名フォルダがあるときは衝突として弾く)
     if (fsmod.existsSync(dest)) {
@@ -818,6 +821,7 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       log.warn('folder relocate error:', src, '->', dest, e);
       throw new Error('フォルダを移動できませんでした。中のファイルを開いているアプリを閉じてから、もう一度試してください');
     }
+    ctx.dlManager.relocateFolder(src, dest);
     const n = library.videoDao.relocateFolder(src, dest);
     log.info(`folder relocated: ${src} -> ${dest} (${n} videos)`);
     // 付け替え漏れ (DB に載っていないファイルなど) があっても動画を見失わないよう、続けてライブラリを更新する
