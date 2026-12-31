@@ -230,7 +230,10 @@ export class CommentClient {
       stopAtUnixSec?: number;
       /** 取得するスレッドの種類。省略時は全部 (easy は includeEasy に従う) */
       forks?: string[];
-      /** 累積取得件数の上限。到達したら全スレッドの取得を打ち切る */
+      /**
+       * 取得件数の上限。スレッドごとにこの件数まで取得し、合わせてから新しい順に残す
+       * (合計で数えると、スレッドが複数ある動画で 2 本目以降が取れない)
+       */
       maxTotalCount?: number;
       /**
        * 通信エラー・threadKey の期限切れ・キャンセルで、最後まで取得できなかったときに呼ばれる。
@@ -287,15 +290,12 @@ export class CommentClient {
     // スレッドごとの重複排除 Map (key: `${threadId}:${fork}:${no}`)。
     // main / owner / easy は同じスレッドIDで番号が別々に振られるため、fork も含める
     const seen = new Map<string, NNDDREComment>();
-    // maxTotalCount 到達で全スレッドの取得を打ち切るためのフラグ
-    let reachedLimit = false;
     // 全滅判定用 (最初のラウンドが失敗したターゲット数 === 処理対象ターゲット数 なら例外化)
     let processedTargetCount = 0;
     let firstRoundFailures = 0;
     let incomplete = false;
 
     for (const target of targets) {
-      if (reachedLimit) break;
       // easy スレッドはオプションで制御 (増量コメントで量が多く、デフォルトはスキップ)
       if (target.fork === 'easy' && !includeEasy) continue;
       if (options?.forks && !options.forks.includes(target.fork)) continue;
@@ -303,6 +303,7 @@ export class CommentClient {
 
       let lastTime = options?.startWhenUnixSec ?? Math.floor(Date.now() / 1000);
       let retries429 = 0;
+      const seenBefore = seen.size;
 
       for (let round = 0; round < maxRounds; round++) {
         if (signal?.aborted) break;
@@ -386,9 +387,8 @@ export class CommentClient {
 
         onProgress?.(`コメント取得中 (${target.fork} / ${seen.size} 件取得)`);
 
-        if (options?.maxTotalCount && seen.size >= options.maxTotalCount) {
-          log.verbose(`reached maxTotalCount=${options.maxTotalCount}`);
-          reachedLimit = true;
+        if (options?.maxTotalCount && seen.size - seenBefore >= options.maxTotalCount) {
+          log.verbose(`thread=${target.id}: reached maxTotalCount=${options.maxTotalCount}`);
           break;
         }
 
