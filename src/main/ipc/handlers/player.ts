@@ -71,14 +71,6 @@ export function registerPlayerHandlers(): void {
     entry.wc.setZoomFactor(
       Math.min(entry.bounds.width / EMBED_VIEWPORT_WIDTH, entry.bounds.height / EMBED_MIN_VIEWPORT_HEIGHT)
     );
-    // 調査用 (原因確認後に削除): 実際に効いたズームと、ページから見た表示領域・プレイヤー位置
-    const wc = entry.wc;
-    setTimeout(() => {
-      if (wc.isDestroyed()) return;
-      void wc.executeJavaScript(`(() => { const p = document.querySelector('[class*="PlayerPresenter"]')?.getBoundingClientRect(); return [innerWidth, innerHeight, devicePixelRatio, p && [Math.round(p.left), Math.round(p.top), Math.round(p.width)]]; })()`)
-        .then((r) => log.info('[nico-embed] page', 'zoom', wc.getZoomFactor(), 'inner/dpr/player', r, 'viewBounds', entry.view.getBounds()))
-        .catch(() => undefined);
-    }, 400);
   };
 
   ipcMain.on(IpcChannel.PLAYER_NICONICO_INIT, (e, { videoId }: { videoId: string }) => {
