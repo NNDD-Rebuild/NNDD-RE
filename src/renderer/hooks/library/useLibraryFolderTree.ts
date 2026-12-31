@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NNDDREVideo } from '@shared/types';
 import { buildFolderTree, type FolderNode } from '@renderer/components/library/folderTree';
+import { isSameOrSubFolder } from '@renderer/components/library/libraryUtils';
 
 /**
  * ライブラリ左ペインのフォルダツリー。
@@ -60,5 +61,12 @@ export function useLibraryFolderTree(videos: NNDDREVideo[], fsFolders: string[],
     });
   };
 
-  return { folderTree, folderVideoCounts, expandedFolders, toggleFolderExpand };
+  /** フォルダの名前や場所が変わったとき、その中で開いていたフォルダを開いたままにする */
+  const remapExpandedFolders = (oldPath: string, newPath: string): void => {
+    setExpandedFolders(
+      (prev) => new Set([...prev].map((p) => (isSameOrSubFolder(p, oldPath) ? newPath + p.slice(oldPath.length) : p)))
+    );
+  };
+
+  return { folderTree, folderVideoCounts, expandedFolders, toggleFolderExpand, remapExpandedFolders };
 }

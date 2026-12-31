@@ -167,7 +167,7 @@ function LibraryPane(): JSX.Element {
     if (selectedTag === tag) setSelectedTag(null);
   };
 
-  const { folderTree, folderVideoCounts, expandedFolders, toggleFolderExpand } =
+  const { folderTree, folderVideoCounts, expandedFolders, toggleFolderExpand, remapExpandedFolders } =
     useLibraryFolderTree(videos, fsFolders, includeSubfolders);
 
   const handleFolderDragOver = (path: string, e: React.DragEvent): void => {
@@ -287,7 +287,7 @@ function LibraryPane(): JSX.Element {
           path: folderSrc,
           targetParent: targetFolder === ROOT_DROP ? null : targetFolder
         });
-        remapSelectedFolder(folderSrc, dest);
+        remapFolders(folderSrc, dest);
         reload();
       } catch (err) {
         setMoveError(toUserFriendlyErrorMessage(err));
@@ -519,8 +519,9 @@ function LibraryPane(): JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, loadError]);
 
-  /** フォルダの移動・名前変更のあと、選択中のフォルダがその配下なら新しいパスに付け替える */
-  const remapSelectedFolder = (oldPath: string, newPath: string): void => {
+  /** フォルダの移動・名前変更のあと、選択中のフォルダと、開いているフォルダを新しいパスに付け替える */
+  const remapFolders = (oldPath: string, newPath: string): void => {
+    remapExpandedFolders(oldPath, newPath);
     setSelectedFolder((cur) => {
       if (cur === null || cur === LAN_FOLDER) return cur;
       return isSameOrSubFolder(cur, oldPath) ? newPath + cur.slice(oldPath.length) : cur;
@@ -531,7 +532,7 @@ function LibraryPane(): JSX.Element {
     setMoveError(null);
     try {
       const dest = await window.nndd.invoke<string>(IpcChannel.LIBRARY_FOLDER_RENAME, { path: folderPath, newName });
-      remapSelectedFolder(folderPath, dest);
+      remapFolders(folderPath, dest);
       reload();
     } catch (err) {
       setMoveError(toUserFriendlyErrorMessage(err));
