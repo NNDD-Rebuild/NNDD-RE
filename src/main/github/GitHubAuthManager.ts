@@ -170,6 +170,17 @@ export class GitHubAuthManager {
     log.debug('access token saved for:', username);
   }
 
+  /** 認証が無効だと GitHub に断られたとき、ログインしていない状態に戻す。待っている間にログインし直していれば何もしない */
+  static invalidate(token: string): void {
+    if (this.getToken() !== token) return;
+    log.warn('the access token was rejected by GitHub');
+    this.logout();
+    this.events.emit('event', {
+      status: 'invalidated',
+      message: 'GitHub の認証が無効になったため、ログアウトしました。もう一度ログインしてください'
+    } satisfies DeviceFlowEvent);
+  }
+
   static logout(): void {
     const cfg = getConfigStore().get('githubSync');
     getConfigStore().set('githubSync', {

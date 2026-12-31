@@ -213,9 +213,10 @@ export interface DeviceFlowStartResult {
   expiresIn: number;
 }
 
-/** Device Flow の進捗通知 (main -> renderer) */
+/** GitHub のログインの進捗と、認証の失効の通知 (main -> renderer) */
 export interface DeviceFlowEvent {
-  status: 'pending' | 'success' | 'error' | 'expired' | 'denied';
+  /** invalidated: 保存していた認証が GitHub に断られたので、ログアウトした */
+  status: 'pending' | 'success' | 'error' | 'expired' | 'denied' | 'invalidated';
   message?: string;
   username?: string;
 }

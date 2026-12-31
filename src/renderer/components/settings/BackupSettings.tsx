@@ -104,6 +104,9 @@ export function BackupSettings(): JSX.Element {
           await refreshStatus();
           await importProfilesFromGitHub();
         });
+      } else if (event.status === 'invalidated') {
+        setStatus({ loggedIn: false });
+        setActionError(event.message ?? null);
       } else if (event.status === 'expired' || event.status === 'denied' || event.status === 'error') {
         setDeviceFlowError(event.message ?? '認証に失敗しました');
       } else {

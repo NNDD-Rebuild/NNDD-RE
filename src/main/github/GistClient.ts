@@ -1,6 +1,7 @@
 import { GitHubApi } from '@shared/constants';
 import type { GistRevision, GistSummary } from '@shared/types';
 import { createLogger } from '../util/Logger';
+import { GitHubAuthManager } from './GitHubAuthManager';
 
 const log = createLogger('GistClient');
 
@@ -49,6 +50,7 @@ export class GistClient {
   private async request(url: string, init?: RequestInit): Promise<Response> {
     const res = await fetch(url, { ...init, headers: this.headers() });
     if (res.status === 401) {
+      GitHubAuthManager.invalidate(this.token);
       throw new Error('GitHub認証が無効です。再ログインしてください。');
     }
     // 残り回数は成功した応答にも付く。最後の 1 回で成功したものを失敗にしない
