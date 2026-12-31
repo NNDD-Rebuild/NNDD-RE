@@ -231,7 +231,6 @@ export default function PlayerApp(): JSX.Element {
     autoNextSeries,
     autoNextRelated,
     autoNextFolder,
-    autoNextFolderRef,
     folderVideos,
     searchPlaylist,
     searchTitles,
@@ -245,6 +244,7 @@ export default function PlayerApp(): JSX.Element {
     updateFolderVideos,
     isRepeatingSingle,
     isAutoPlayActive,
+    isPlaylistPlaying,
     resetPlayedRelated,
     getNextVideoId,
     advanceToNextVideo,
@@ -1043,13 +1043,14 @@ export default function PlayerApp(): JSX.Element {
   useDiscordPresence({ video, src, playInfoRef });
   const [jumpCommand] = useConfig('player.jumpCommand');
   const [pendingJump, setPendingJump] = useState<{ videoId: string; msg?: string } | null>(null);
+  const [ignoreJumpOnPlaylist] = useConfig('player.ignoreJumpOnPlaylist');
   const resumeAfterJumpRef = useRef(false);
   useJumpCommand({
     video,
     videoSeq,
     comments,
-    isLocalRef,
-    autoNextFolderRef,
+    isPlaylistPlaying,
+    ignoreOnPlaylist: ignoreJumpOnPlaylist,
     mode: jumpCommand,
     onAskJump: (videoId, msg) => {
       // 確認している間は本編を止める。「ジャンプしない」なら再生に戻す

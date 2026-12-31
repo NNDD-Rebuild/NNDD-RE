@@ -49,6 +49,7 @@ export function PlayerSettings(): JSX.Element {
   const [openVideoLinkInPlayer, setOpenVideoLinkInPlayer] = useConfig('player.openVideoLinkInPlayer');
   const [resumePlayback, setResumePlayback] = useConfig('player.resumePlayback');
   const [jumpCommand, setJumpCommand] = useConfig('player.jumpCommand');
+  const [ignoreJumpOnPlaylist, setIgnoreJumpOnPlaylist] = useConfig('player.ignoreJumpOnPlaylist');
   const [ownerCommentFontSize, setOwnerCommentFontSize] = useConfig('player.ownerCommentFontSize');
   const [showCommentPostBar, setShowCommentPostBar] = useConfig('player.showCommentPostBar');
   const [wheelAction, setWheelAction] = useConfig('player.wheelAction');
@@ -282,6 +283,13 @@ export function PlayerSettings(): JSX.Element {
             ]}
           />
         </Row>
+        <CheckRow
+          checked={ignoreJumpOnPlaylist}
+          onChange={setIgnoreJumpOnPlaylist}
+          disabled={jumpCommand === 'off'}
+          label="連続再生中は＠ジャンプを無視する"
+          hint="検索結果・マイリスト・フォルダ・シリーズ・関連動画の連続再生中は、別の動画への移動も、動画内の移動も行いません"
+        />
         <Row label="マウスホイールの動作" hint="映像の上でホイールを回したときの動作。音量は5%ずつ、シークは5秒ずつ変わります">
           <ButtonGroup
             value={wheelAction}

@@ -21,8 +21,8 @@ export function useJumpCommand({
   video,
   videoSeq,
   comments,
-  isLocalRef,
-  autoNextFolderRef,
+  isPlaylistPlaying,
+  ignoreOnPlaylist,
   mode,
   onAskJump
 }: {
@@ -30,14 +30,17 @@ export function useJumpCommand({
   /** 動画を開くたびに増える番号 */
   videoSeq: number;
   comments: NNDDREComment[];
-  isLocalRef: MutableRefObject<boolean>;
-  autoNextFolderRef: MutableRefObject<boolean>;
+  isPlaylistPlaying: () => boolean;
+  /** 連続再生中は、次の動画へ進む流れを邪魔しないように命令を実行しない */
+  ignoreOnPlaylist: boolean;
   mode: 'ask' | 'auto' | 'off';
   /** mode が 'ask' のとき、別動画へ移る前に呼ぶ (移るかどうかは呼び出し側が確認する) */
   onAskJump: (videoId: string, msg?: string) => void;
 }): void {
   const onAskJumpRef = useRef(onAskJump);
   onAskJumpRef.current = onAskJump;
+  const isIgnoredRef = useRef<() => boolean>(() => false);
+  isIgnoredRef.current = () => ignoreOnPlaylist && isPlaylistPlaying();
   // 実行済みの命令。コメントの投稿や取り直しで配列が変わっても、同じ動画の間は保つ (直後の再実行を防ぐ)
   const triggeredRef = useRef(new Set<number>());
   useEffect(() => { triggeredRef.current = new Set(); }, [videoSeq]);
@@ -56,9 +59,8 @@ export function useJumpCommand({
 
     const triggered = triggeredRef.current;
     const run = (cmd: NicoScriptCommand, nowMs: number): void => {
+      if (isIgnoredRef.current()) return;
       if (cmd.kind === 'jump') {
-        // フォルダ連続再生中は、次の動画へ進む流れを邪魔しない
-        if (isLocalRef.current && autoNextFolderRef.current) return;
         if (mode === 'ask') onAskJumpRef.current(cmd.videoId, cmd.msg);
         else openVideo({ videoId: cmd.videoId, autoNext: true });
         return;

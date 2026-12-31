@@ -62,6 +62,7 @@ export const HONKE_CONFIG_MAP: Record<string, ConfigMapEntry> = {
   isRepeat: { reKey: 'player.repeat', convert: toBool },
   isNgUpEnable: { reKey: 'player.ngUpEnabled', convert: toBool },
   isShowOnlyPermissionComment: { reKey: 'player.permitOnly', convert: toBool },
+  isIgnoreJumpOnPlayList: { reKey: 'player.ignoreJumpOnPlaylist', convert: toBool },
   isShowComment: { reKey: 'player.showComments', convert: toBool },
   isCommentFontBold: { reKey: 'player.commentBold', convert: toBool },
   isAntiAlias: { reKey: 'player.commentAntiAlias', convert: toBool },

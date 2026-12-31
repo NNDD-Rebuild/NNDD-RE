@@ -283,6 +283,8 @@ export interface NnddConfig {
      *   - 'off': 実行しない
      */
     jumpCommand: 'ask' | 'auto' | 'off';
+    /** 連続再生中は、別の動画への移動も動画内の移動も行わない (元: 本家の「プレイリスト再生中のジャンプ命令を無視する」) */
+    ignoreJumpOnPlaylist: boolean;
     /** コメント一覧で「投稿者のみ」にしたときの文字サイズ (px) */
     ownerCommentFontSize: number;
     /**
@@ -629,6 +631,7 @@ export const DEFAULT_CONFIG: NnddConfig = {
     openVideoLinkInPlayer: true,
     resumePlayback: false,
     jumpCommand: 'ask',
+    ignoreJumpOnPlaylist: true,
     ownerCommentFontSize: 12,
     controlsAlwaysVisible: true,
     showCommentPostBar: true,

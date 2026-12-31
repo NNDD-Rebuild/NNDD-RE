@@ -148,6 +148,13 @@ export function usePlaylist({
     searchPlaylistRef.current.length > 0 ||
     autoNextFolderRef.current;
 
+  /** 連続再生中か (＠ジャンプで流れを止めないための判定)。フォルダ連続再生は、ローカルの動画のときだけ進む */
+  const isPlaylistPlaying = (): boolean =>
+    autoNextSeriesRef.current ||
+    autoNextRelatedRef.current ||
+    searchPlaylistRef.current.length > 0 ||
+    (autoNextFolderRef.current && isLocalRef.current);
+
   /** 関連動画のうち、まだ開いていない最初のもの */
   const nextRelatedId = (currentId: string | undefined): string | null =>
     sortRelated(relatedItemsRef.current, relatedSortRef.current).find((i) => i.videoId !== currentId && !playedRelatedRef.current.has(i.videoId))?.videoId ?? null;
@@ -486,6 +493,7 @@ export function usePlaylist({
     updateFolderVideos,
     isRepeatingSingle,
     isAutoPlayActive,
+    isPlaylistPlaying,
     resetPlayedRelated,
     getNextVideoId,
     advanceToNextVideo,
