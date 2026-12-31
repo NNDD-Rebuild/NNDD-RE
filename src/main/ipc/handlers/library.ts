@@ -744,6 +744,8 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
       if (!isSameOrInsideDir(library.videoDir, targetFolder)) throw new Error('ライブラリの外のフォルダへは移動できません');
       if (!fsmod.existsSync(targetFolder)) throw new Error('移動先のフォルダが見つかりません');
       const failed: string[] = [];
+      /** 本体は移せたが、移せなかった付属ファイルがある動画 */
+      const leftBehind: string[] = [];
       for (const id of videoIds) {
         const video = library.videoDao.getById(id);
         if (!video) continue;
@@ -774,21 +776,33 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
           failed.push(`${video.videoName}: ファイルを移動できませんでした (再生中なら閉じてください)`);
           continue;
         }
+        let left = 0;
         for (const src of targets) {
           if (pmod.relative(src, video.uri) === '') continue;
           const dest = pmod.join(targetFolder, pmod.basename(src));
-          try { fsmod.renameSync(src, dest); } catch (e) { log.warn('move error:', src, '->', dest, e); }
+          try {
+            fsmod.renameSync(src, dest);
+          } catch (e) {
+            log.warn('move error:', src, '->', dest, e);
+            left++;
+          }
         }
+        if (left > 0) leftBehind.push(`${video.videoName}: コメントなどのファイル ${left} 個が、元のフォルダ (${dir}) に残っています`);
         if (videoId) ctx.dlManager.relocateVideo(videoId, dir, targetFolder);
         const movedThumb = video.thumbUrl ? pmod.join(targetFolder, pmod.basename(video.thumbUrl)) : '';
         library.videoDao.relocateVideo(id, newUri, movedThumb && fsmod.existsSync(movedThumb) ? movedThumb : video.thumbUrl);
       }
       library.videoDao.cleanupOrphanFiles();
-      if (failed.length > 0) {
-        const shown = failed.slice(0, 5).join('\n');
-        const rest = failed.length > 5 ? `\nほか ${failed.length - 5} 件` : '';
-        throw new Error(`${failed.length} 件を移動できませんでした\n${shown}${rest}`);
-      }
+      const describe = (title: string, lines: string[]): string[] => {
+        if (lines.length === 0) return [];
+        const rest = lines.length > 5 ? [`ほか ${lines.length - 5} 件`] : [];
+        return [title, ...lines.slice(0, 5), ...rest];
+      };
+      const messages = [
+        ...describe(`${failed.length} 件を移動できませんでした`, failed),
+        ...describe(`${leftBehind.length} 件で、動画だけを移動しました`, leftBehind)
+      ];
+      if (messages.length > 0) throw new Error(messages.join('\n'));
       return true;
     }
   );
