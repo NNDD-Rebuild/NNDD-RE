@@ -387,10 +387,12 @@ function LibraryPane(): JSX.Element {
   const handleRenew = async (targets: NNDDREVideo[], kind: LibraryRenewKind): Promise<void> => {
     const items = renewable(targets);
     if (items.length === 0) return;
+    // 取り直した動画は .mp4 (音声のみは .m4a) で保存する。元が別の形式なら、元のファイルは残る
+    const kept = targets.filter((v) => renewable([v]).length > 0 && !/\.(?:mp4|m4a|xml)$/i.test(v.uri)).length;
     if (
       kind === 'all' &&
       !confirm(
-        `${items.length} 件の動画をダウンロードし直します (DLリストに追加します)。\n今の動画ファイルは、ダウンロードが終わったときに置き換わります。\nよろしいですか？`
+        `${items.length} 件の動画をダウンロードし直します (DLリストに追加します)。\n今の動画ファイルは、ダウンロードが終わったときに置き換わります。${kept > 0 ? `\nこのうち ${kept} 件は .flv など別の形式なので、.mp4 を新しく保存し、今のファイルも残します。` : ''}\nよろしいですか？`
       )
     ) return;
     const r = await enqueueRenew(items, kind);
