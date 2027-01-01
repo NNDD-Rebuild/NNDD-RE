@@ -41,6 +41,7 @@ export const SYNCABLE_CONFIG_KEYS: (keyof NnddConfig)[] = [
   'downloadEasyComments',
   'downloadAllComments',
   'downloadLiveToSubfolder',
+  'downloadNotify',
   'comment429RetryWaitSec',
   'hideWatchHistory',
   'openLinksInApp',

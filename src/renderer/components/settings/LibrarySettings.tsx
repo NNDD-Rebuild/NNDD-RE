@@ -35,6 +35,7 @@ export function DownloadSettings(): JSX.Element {
   const [downloadAllComments, setDownloadAllComments] = useConfig('downloadAllComments');
   const [comment429RetryWaitSec, setComment429RetryWaitSec] = useConfig('comment429RetryWaitSec');
   const [skipCommentsOnAudioOnly, setSkipCommentsOnAudioOnly] = useConfig('skipCommentsOnAudioOnly');
+  const [notify, setNotify] = useConfig('downloadNotify');
   const [useNativeVideoDownloader, setUseNativeVideoDownloader] = useConfig('useNativeVideoDownloader');
   const [muxImplementation, setMuxImplementation] = useConfig('downloadMuxImplementation');
   const [binaryStatus, setBinaryStatus] = useState<BinaryStatuses | null>(null);
@@ -133,6 +134,15 @@ export function DownloadSettings(): JSX.Element {
         >
           <NumberCommitInput min={0} max={300} step={10} value={comment429RetryWaitSec} onCommit={setComment429RetryWaitSec} />
         </Row>
+      </Section>
+
+      <Section title="通知">
+        <CheckRow
+          checked={notify}
+          onChange={setNotify}
+          label="ダウンロードの完了と失敗を通知する"
+          hint="Discord / Slack への通知は「外部ツール・連携」で設定します"
+        />
       </Section>
     </SettingsPage>
   );

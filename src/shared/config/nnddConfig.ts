@@ -104,6 +104,9 @@ export interface NnddConfig {
    */
   skipCommentsOnAudioOnly: boolean;
 
+  /** ダウンロードが完了・失敗したときに OS 通知を出すか (Webhook 通知と、録画が始まらない・止まっている知らせには効かない) */
+  downloadNotify: boolean;
+
   /**
    * コメント取得で HTTP 429 (Too Many Requests) が来た時の待機秒数。
    * 0 = リトライなし (即 break)。デフォルト 185。
@@ -600,6 +603,7 @@ export const DEFAULT_CONFIG: NnddConfig = {
   downloadEasyComments: false,
   downloadAllComments: false,
   skipCommentsOnAudioOnly: true,
+  downloadNotify: true,
   comment429RetryWaitSec: 185,
   hideWatchHistory: false,
   openLinksInApp: false,

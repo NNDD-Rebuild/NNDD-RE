@@ -24,10 +24,7 @@ export function registerDownloadHandlers(ctx: IpcHandlerContext): void {
     const doneText = (item.videoName || item.videoId) + (item.warning ? `\n${item.warning}` : '');
     // 完了通知
     if (item.status === DownloadStatusType.SUCCESS) {
-      trayManager?.notify(
-        'ダウンロード完了',
-        doneText
-      );
+      if (getConfigStore().store.downloadNotify) trayManager?.notify('ダウンロード完了', doneText);
       if (getConfigStore().store.webhookNotify.notifyOnDownloadComplete) {
         void sendWebhookNotify({
           title: 'ダウンロード完了',
@@ -37,10 +34,9 @@ export function registerDownloadHandlers(ctx: IpcHandlerContext): void {
         });
       }
     } else if (item.status === DownloadStatusType.FAIL) {
-      trayManager?.notify(
-        'ダウンロード失敗',
-        `${item.videoName || item.videoId}: ${item.errorMessage ?? ''}`
-      );
+      if (getConfigStore().store.downloadNotify) {
+        trayManager?.notify('ダウンロード失敗', `${item.videoName || item.videoId}: ${item.errorMessage ?? ''}`);
+      }
       if (getConfigStore().store.webhookNotify.notifyOnDownloadFail) {
         void sendWebhookNotify({
           title: 'ダウンロード失敗',
