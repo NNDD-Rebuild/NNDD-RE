@@ -45,6 +45,17 @@ export function parseMylistSource(input: string): ParsedMylistSource | null {
   return null;
 }
 
+/** 同じマイリスト等の登録か。登録した経路によって URL の書き方が違うことがあるので、種別と ID で比べる */
+export function isSameMylistSource(
+  a: { myListUrl: string; type: RssTypeValue },
+  b: { myListUrl: string; type: RssTypeValue }
+): boolean {
+  if (a.type !== b.type) return false;
+  if (a.myListUrl === b.myListUrl) return true;
+  const id = extractMylistLikeId(a.myListUrl, a.type);
+  return id !== null && extractMylistLikeId(b.myListUrl, b.type) === id;
+}
+
 /**
  * 保存済み myListUrl + type から取得用IDを抽出する。
  */

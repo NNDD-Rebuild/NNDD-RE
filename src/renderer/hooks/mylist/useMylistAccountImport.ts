@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { MyList } from '@shared/types';
 import { IpcChannel } from '@shared/types';
 import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
+import { isSameMylistSource } from '@shared/utils/parseMylistUrl';
 
 /**
  * ログイン中アカウントのマイリスト一覧を取得し、個別/一括で登録する。
@@ -18,6 +19,11 @@ export function useMylistAccountImport({
   const [accountError, setAccountError] = useState<string | null>(null);
   const [accountMylists, setAccountMylists] = useState<MyList[] | null>(null);
   const [importingIds, setImportingIds] = useState<Set<string>>(new Set());
+
+  /** 取得したもののうち、登録済みのものの URL */
+  const registeredAccountUrls = new Set(
+    accountMylists?.filter((ml) => mylists.some((m) => !m.isDir && isSameMylistSource(m, ml))).map((ml) => ml.myListUrl)
+  );
 
   /** アカウントを切り替えるたびに増える番号。前のアカウントで始めた取得・登録の続きを捨てる */
   const accountSeqRef = useRef(0);
@@ -68,8 +74,7 @@ export function useMylistAccountImport({
 
   const handleImportAll = async (): Promise<void> => {
     if (!accountMylists) return;
-    const registeredSet = new Set(mylists.map((m) => m.myListUrl));
-    const targets = accountMylists.filter((ml) => !registeredSet.has(ml.myListUrl));
+    const targets = accountMylists.filter((ml) => !registeredAccountUrls.has(ml.myListUrl));
     const seq = accountSeqRef.current;
     setAccountError(null);
     let failed = 0;
@@ -94,6 +99,7 @@ export function useMylistAccountImport({
     accountError,
     accountMylists,
     setAccountMylists,
+    registeredAccountUrls,
     resetAccountFetch,
     importingIds,
     handleFetchAccount,

@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron';
 import { IpcChannel, RssType } from '@shared/types';
-import { extractMylistLikeId, parseMylistSource } from '@shared/utils/parseMylistUrl';
+import { extractMylistLikeId, isSameMylistSource, parseMylistSource } from '@shared/utils/parseMylistUrl';
 import { mylistUrl, seriesUrl } from '@shared/utils/nicoUrl';
 import type { MyList, RssTypeValue } from '@shared/types';
 import { NicoApi, NicoEndpoint, NicoHeaders } from '@shared/constants';
@@ -51,19 +51,11 @@ export function registerBrowseHandlers(ctx: IpcHandlerContext): void {
     return MyListClient.fetchPublicMylist(mylistId);
   });
 
-  /** 同じマイリストの登録を探す。登録した経路によって URL の書き方が違うことがあるので、種別と ID で比べる */
-  const findSameMylist = (url: string, type: RssTypeValue, exceptUrl?: string): MyList | undefined => {
-    const id = extractMylistLikeId(url, type);
-    return library.myListDao
+  /** 同じマイリストの登録を探す */
+  const findSameMylist = (url: string, type: RssTypeValue, exceptUrl?: string): MyList | undefined =>
+    library.myListDao
       .list(AccountManager.key)
-      .find(
-        (m) =>
-          !m.isDir &&
-          m.type === type &&
-          m.myListUrl !== exceptUrl &&
-          (m.myListUrl === url || (id !== null && extractMylistLikeId(m.myListUrl, m.type) === id))
-      );
-  };
+      .find((m) => !m.isDir && m.myListUrl !== exceptUrl && isSameMylistSource(m, { myListUrl: url, type }));
 
   // 登録済みなら何も変えない (付けた名前・アイコン・フォルダを失わないため)。戻り値は、登録済みだったものの名前
   ipcMain.handle(IpcChannel.MYLIST_ADD, (_e, myList: MyList): { existing: string | null } => {

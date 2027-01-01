@@ -1307,7 +1307,7 @@ export function MyListView(): JSX.Element {
         {account.accountMylists !== null && (
           <AccountMylistPanel
             accountMylists={account.accountMylists}
-            registeredIds={registeredIds}
+            registeredIds={account.registeredAccountUrls}
             importingIds={account.importingIds}
             onImportAll={account.handleImportAll}
             onClose={() => account.setAccountMylists(null)}
