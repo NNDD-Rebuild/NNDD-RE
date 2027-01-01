@@ -228,6 +228,10 @@ export function HistoryView(): JSX.Element {
         ? `選択した ${targets.length} 件を、ニコニコ動画の視聴履歴から削除します。元に戻せません。\nよろしいですか？`
         : `選択した ${targets.length} 件を、アプリ内の視聴履歴から削除します。元に戻せません。\nよろしいですか？`;
       if (!window.confirm(message)) return;
+    } else if (nico) {
+      // ニコニコ側からも消えて取り消せないので、1件でも確認する
+      const ok = window.confirm(`「${targets[0].title}」を、ニコニコ動画の視聴履歴から削除します。元に戻せません。\nよろしいですか？`);
+      if (!ok) return;
     }
     setRemoving(true);
     try {
@@ -271,8 +275,8 @@ export function HistoryView(): JSX.Element {
     selectAll: selection.selectAll,
     clear: selection.clear,
     remove: () => {
-      // 1件でも確認を出す (キーの押し間違いで消さないため)
-      if (selectedRows.length === 1 && !window.confirm(`「${selectedRows[0].title}」を履歴から削除します。よろしいですか？`)) return;
+      // アプリ内履歴も、1件でも確認を出す (キーの押し間違いで消さないため)。ほかの場合の確認は handleRemove が出す
+      if (source === 'app' && selectedRows.length === 1 && !window.confirm(`「${selectedRows[0].title}」を履歴から削除します。よろしいですか？`)) return;
       void handleRemove(selectedRows);
     }
   });
