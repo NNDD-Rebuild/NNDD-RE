@@ -76,6 +76,10 @@ export function MyListView(): JSX.Element {
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
   const [totalItems, setTotalItems] = useState(0);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const totalItemsRef = useRef(totalItems);
+  totalItemsRef.current = totalItems;
 
   // マイリストごとの並び順 (リストのURLをキーに設定へ保存)。取得順以外は全ページを取得して並べ替える
   const [mylistSortMap, setMylistSortMap] = useConfig('ui.mylistSort');
@@ -1006,7 +1010,8 @@ export function MyListView(): JSX.Element {
       setAllItems((prev) => prev && prev.filter((it) => it.videoId !== videoId));
       setTotalItems((n) => Math.max(0, n - 1));
       // このページの動画をすべて消したら、残っているページを開く (一覧が空だと、ページを移るボタンも出ない)
-      if (totalItems > 1 && items.every((it) => it.videoId === videoId)) void fetchItems(ml, currentPage);
+      // 続けて消したときに、先に消した動画を数えないよう、今の一覧で判断する
+      if (totalItemsRef.current > 1 && itemsRef.current.every((it) => it.videoId === videoId)) void fetchItems(ml, currentPage);
     } catch (e) {
       showToast(`マイリストから削除できませんでした: ${toUserFriendlyErrorMessage(e)}`);
     }
