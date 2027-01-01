@@ -1,4 +1,5 @@
 import { ipcMain, webContents } from 'electron';
+import { toUserFriendlyErrorMessage } from '@shared/utils/errorMessage';
 import { normalizeSchedule, validateSchedule } from '@shared/utils/schedule';
 import { IpcChannel, DownloadStatusType, ScheduleTargetType } from '@shared/types';
 import type { Schedule } from '@shared/types';
@@ -34,13 +35,15 @@ export function registerDownloadHandlers(ctx: IpcHandlerContext): void {
         });
       }
     } else if (item.status === DownloadStatusType.FAIL) {
-      if (getConfigStore().store.downloadNotify) {
-        trayManager?.notify('ダウンロード失敗', `${item.videoName || item.videoId}: ${item.errorMessage ?? ''}`);
-      }
+      // DLリストと同じ文にする (保存できなかった録画は、データが残っていることを message で知らせる)
+      const reason =
+        item.hasUnsavedRecording && item.message ? item.message : toUserFriendlyErrorMessage(item.errorMessage ?? '');
+      const failText = `${item.videoName || item.videoId}: ${reason}`;
+      if (getConfigStore().store.downloadNotify) trayManager?.notify('ダウンロード失敗', failText);
       if (getConfigStore().store.webhookNotify.notifyOnDownloadFail) {
         void sendWebhookNotify({
           title: 'ダウンロード失敗',
-          description: `${item.videoName || item.videoId}: ${item.errorMessage ?? ''}`,
+          description: failText,
           level: 'error',
           videoId: item.videoId
         });
