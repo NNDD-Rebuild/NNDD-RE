@@ -15,6 +15,7 @@ import { isPathAllowed } from '../player/LocalVideoProtocol';
 import { getConfigStore, resolveBindMode, type HttpBindMode } from '../config/ConfigStore';
 import { parseByteRange } from '../util/httpRange';
 import { isInsideDir } from '../util/pathInside';
+import { hideLocation } from './hiddenLocation';
 import { createLogger } from '../util/Logger';
 import { forceAllowExternal, forcePort } from '../util/headless';
 import QRCode from 'qrcode';
@@ -705,12 +706,12 @@ export class NnddHttpServer {
       videoName: v.videoName,
       tags: v.tagStrings,
       duration: v.time,
-      thumbUrl: v.thumbUrl,
+      thumbUrl: this.allowVideo ? v.thumbUrl : hideLocation(this.library.videoDir, v.thumbUrl),
       playCount: v.playCount,
       creationDate: v.creationDate,
       lastPlayDate: v.lastPlayDate,
       pubDate: v.pubDate,
-      uri: v.uri,
+      uri: this.allowVideo ? v.uri : hideLocation(this.library.videoDir, v.uri),
       folder: path.basename(path.dirname(v.uri)),
       folderPath: this.folderPathOf(v.uri),
       description: thumbInfo?.description ?? null,

@@ -2,13 +2,14 @@ import type { Express, Request, Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NnddPaths } from '@shared/constants';
-import { IpcChannel } from '@shared/types';
+import { IpcChannel, type NNDDREVideo } from '@shared/types';
 import { extractVideoIdFromPath } from '@shared/utils/videoId';
 import type { LibraryManager } from '../db/LibraryManager';
 import { PlayerManager } from '../player/PlayerManager';
 import { invokeRegisteredHandler, hasRegisteredHandler } from '../ipc/ipcRegistry';
 import { isSameOrInsideDir } from '../util/pathInside';
 import { createLogger } from '../util/Logger';
+import { hideLocation } from './hiddenLocation';
 
 const log = createLogger('WebPlayerBridge');
 
@@ -66,6 +67,24 @@ function makePathChecker(library: LibraryManager): PathChecker {
     ![library.systemDir, path.join(library.videoDir, NnddPaths.SYSTEM_DIR_NAME)].some((d) => isSameOrInsideDir(d, p));
 }
 
+/** ライブラリの一覧に入っている、PC 内のファイルの場所を隠す */
+function hideLibraryLocations(channel: string, result: unknown, videoDir: string): unknown {
+  switch (channel) {
+    case IpcChannel.LIBRARY_LIST:
+    case IpcChannel.LIBRARY_LIST_COMMENT_ONLY:
+      return (result as NNDDREVideo[]).map((v) => ({
+        ...v,
+        uri: hideLocation(videoDir, v.uri),
+        thumbUrl: hideLocation(videoDir, v.thumbUrl)
+      }));
+    case IpcChannel.LIBRARY_FOLDER_LIST:
+    case IpcChannel.LIBRARY_FOLDER_VIDEOS:
+      return (result as string[]).map((p) => hideLocation(videoDir, p));
+    default:
+      return result;
+  }
+}
+
 export interface WebPlayerBridgeOptions {
   library: LibraryManager;
   /** 動画共有が許可されているか */
@@ -96,7 +115,8 @@ export function registerWebPlayerRoutes(app: Express, opts: WebPlayerBridgeOptio
       return;
     }
     try {
-      const result = await invokeRegisteredHandler(channel, args);
+      const raw = await invokeRegisteredHandler(channel, args);
+      const result = opts.isVideoAllowed() ? raw : hideLibraryLocations(channel, raw, library.videoDir);
       res.json({ result: result === undefined ? null : result });
     } catch (e) {
       log.warn(`ipc bridge failed: ${channel}`, e);
