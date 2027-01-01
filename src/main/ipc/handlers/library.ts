@@ -109,10 +109,12 @@ export function registerLibraryHandlers(ctx: IpcHandlerContext): void {
   const isStorageOffline = (uri: string): boolean => {
     const root = isInsideDir(library.videoDir, uri) ? library.videoDir : path.parse(path.resolve(uri)).root;
     try {
-      return fs.readdirSync(root).length === 0;
+      if (fs.readdirSync(root).length > 0) return false;
     } catch {
       return true;
     }
+    // 最後の1件だけが登録されているなら、ファイルを消して空になっただけとみなす
+    return library.videoDao.listScanSnapshot().filter((row) => isInsideDir(root, row.uri)).length > 1;
   };
 
   /** 動画を付属ファイルごと削除して、一覧から外す。動画ファイルを消せなければ、何も変えずに例外にする */
