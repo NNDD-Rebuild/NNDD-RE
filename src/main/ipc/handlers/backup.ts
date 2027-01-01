@@ -1,8 +1,10 @@
 import { ipcMain, webContents } from 'electron';
 import { IpcChannel } from '@shared/types';
-import type { DeviceFlowEvent, SyncProfile } from '@shared/types';
+import type { BackupResult, DeviceFlowEvent, SyncProfile } from '@shared/types';
 import { GitHubAuthManager } from '../../github/GitHubAuthManager';
 import { GistClient } from '../../github/GistClient';
+import { SYNCABLE_CONFIG_KEYS } from '../../githubSync/BackupManager';
+import { applyRestoredConfig } from './config';
 import type { IpcHandlerContext } from './context';
 
 /** GitHub 連携: OAuth Device Flow (GITHUB_*) と Gist によるバックアップ・同期 (BACKUP_*) */
@@ -82,8 +84,13 @@ export function registerBackupHandlers(ctx: IpcHandlerContext): void {
     return backupManager.upload(profileId);
   });
 
+  const reflect = (result: BackupResult): BackupResult => {
+    if (result.ok && result.applied?.config) applyRestoredConfig(ctx, SYNCABLE_CONFIG_KEYS);
+    return result;
+  };
+
   ipcMain.handle(IpcChannel.BACKUP_DOWNLOAD, async (_e, profileId: string) => {
-    return backupManager.download(profileId);
+    return reflect(await backupManager.download(profileId));
   });
 
   ipcMain.handle(IpcChannel.BACKUP_PREVIEW, async (_e, profileId: string) => {
@@ -95,6 +102,6 @@ export function registerBackupHandlers(ctx: IpcHandlerContext): void {
   });
 
   ipcMain.handle(IpcChannel.BACKUP_RESTORE_REVISION, async (_e, profileId: string, sha: string) => {
-    return backupManager.restoreRevision(profileId, sha);
+    return reflect(await backupManager.restoreRevision(profileId, sha));
   });
 }

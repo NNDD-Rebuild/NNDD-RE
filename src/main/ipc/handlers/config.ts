@@ -45,6 +45,25 @@ function broadcast(channel: string, ...args: unknown[]): void {
   }
 }
 
+/** テーマを、開いているプレイヤーやコメントウィンドウも含めて、すぐ反映する */
+function applyTheme(win: BrowserWindow | null | undefined): void {
+  const theme = getConfigStore().get('ui').theme === 'light' ? 'light' : 'dark';
+  win?.setBackgroundColor(theme === 'light' ? '#f0f0f0' : '#1e1e1e');
+  nativeTheme.themeSource = theme;
+  broadcast(IpcChannel.THEME_CHANGED, theme);
+}
+
+/** バックアップの復元で設定がまとめて変わったあとに、動いている機能と開いている画面へ反映する */
+export function applyRestoredConfig(ctx: IpcHandlerContext, keys: readonly string[]): void {
+  for (const key of keys) broadcast(IpcChannel.CONFIG_CHANGED, key);
+  applyTheme(ctx.mainWindowGetter?.());
+  broadcast(IpcChannel.NG_COMMENT_CHANGED); // 「許可IDのみ表示」
+  PlayerManager.get().applyAlwaysOnTop();
+  ctx.liveFollowNotifier.apply();
+  ctx.mylistRenewScheduler.apply();
+  void getDiscordRpcManager().onConfigChanged();
+}
+
 /** 設定 (CONFIG_*)。CONFIG_SET は一部キーの変更を各機能へ即時反映する */
 export function registerConfigHandlers(ctx: IpcHandlerContext): void {
   const { library, liveFollowNotifier, mylistRenewScheduler } = ctx;
@@ -94,13 +113,7 @@ export function registerConfigHandlers(ctx: IpcHandlerContext): void {
     }
     getConfigStore().set(key, value);
     broadcast(IpcChannel.CONFIG_CHANGED, key);
-    if (key === 'ui.theme') {
-      const bgColor = value === 'light' ? '#f0f0f0' : '#1e1e1e';
-      BrowserWindow.fromWebContents(e.sender)?.setBackgroundColor(bgColor);
-      nativeTheme.themeSource = value === 'light' ? 'light' : 'dark';
-      // 開いているプレイヤーやコメントウィンドウにも、すぐ反映する
-      broadcast(IpcChannel.THEME_CHANGED, value);
-    }
+    if (key === 'ui.theme') applyTheme(BrowserWindow.fromWebContents(e.sender));
     if (key === 'player.permitOnly') {
       // 「許可IDのみ表示」: 開いている全ウィンドウのコメント表示へ即時反映する
       broadcast(IpcChannel.NG_COMMENT_CHANGED);

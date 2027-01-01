@@ -32,9 +32,9 @@ const RESTORED_PAST_MESSAGE =
 /**
  * バックアップに含める設定キーのホワイトリスト。
  * 機微情報 (auth.*, developer.*, githubSync.*) と端末固有パス (libraryRoot 等)、
- * モニタ構成依存 (ui.window) は意図的に除外する。
+ * PC や回線の性能によるダウンロードの方式・帯域制限は意図的に除外する。
  */
-const SYNCABLE_CONFIG_KEYS: (keyof NnddConfig)[] = [
+export const SYNCABLE_CONFIG_KEYS: (keyof NnddConfig)[] = [
   'maxConcurrentDownloads',
   'downloadRetryCount',
   'downloadCooldownMs',
@@ -49,8 +49,37 @@ const SYNCABLE_CONFIG_KEYS: (keyof NnddConfig)[] = [
   'remoteNndd',
   'tray',
   'imageCache',
-  'logLevel'
+  'logLevel',
+  'ui',
+  'history',
+  'searchApi',
+  'hideSensitiveContents',
+  'live',
+  'mylistRenew',
+  'channelWatch',
+  'discordRpc',
+  'webhookNotify'
 ];
+
+/** 含める設定のうち、端末ごとに違う値と秘密の値。書き出さず、復元でも今の値を残す (過去のバックアップに入っていても使わない) */
+const LOCAL_ONLY_FIELDS: { [K in keyof NnddConfig]?: (keyof NnddConfig[K])[] } = {
+  // 公開範囲に関わる設定。bindMode が無い設定では allowExternal が公開範囲を決める
+  httpServer: ['allowedHosts', 'bindMode', 'allowExternal', 'shareAccountCookies'],
+  // ウィンドウの位置は、モニタの構成による
+  player: ['commentWindowBounds', 'windowBounds'],
+  ui: ['window'],
+  // NCV は、PC ごとに入っているかどうかも場所も違う
+  live: ['commentWindowBounds', 'ncvEnabled', 'ncvPath'],
+  // URL を知っていれば誰でも投稿できる
+  webhookNotify: ['webhookUrl']
+};
+
+/** 設定のうち、ほかの端末と共有してよい部分 */
+function shareableConfig(key: keyof NnddConfig, value: unknown): unknown {
+  const local = LOCAL_ONLY_FIELDS[key] as string[] | undefined;
+  if (!local) return value;
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([k]) => !local.includes(k)));
+}
 
 /**
  * GitHub Gist を使ったバックアップ・同期の中核ロジック。
@@ -200,20 +229,8 @@ export class BackupManager {
       const store = getConfigStore();
       const config: Record<string, unknown> = {};
       for (const key of SYNCABLE_CONFIG_KEYS) {
-        config[key] = store.get(key);
+        config[key] = shareableConfig(key, store.get(key));
       }
-      // 公開範囲に関わる設定は端末固有。他端末へ同期しない
-      const {
-        allowedHosts: _ah,
-        bindMode: _bm,
-        allowExternal: _ae,
-        shareAccountCookies: _sc,
-        ...httpSync
-      } = store.get('httpServer');
-      config['httpServer'] = httpSync;
-      // ウィンドウの位置はモニタの構成によるため、同期しない
-      const { commentWindowBounds: _cb, windowBounds: _wb, ...playerSync } = store.get('player');
-      config['player'] = playerSync;
       payload.config = config;
     }
 
@@ -403,33 +420,11 @@ export class BackupManager {
     if (scope.config && payload.config) {
       const store = getConfigStore();
       for (const key of SYNCABLE_CONFIG_KEYS) {
-        if (key in payload.config) {
-          if (key === 'httpServer') {
-            // 復元で公開範囲の設定が黙って変わらないよう、ローカルの値を保持する
-            const local = store.get('httpServer');
-            const incoming = payload.config[key] as Record<string, unknown>;
-            store.set('httpServer', {
-              ...incoming,
-              // 過去のバックアップに含まれていても、Cookie 共有はローカルの値を保持する
-              shareAccountCookies: local.shareAccountCookies,
-              allowedHosts: local.allowedHosts,
-              bindMode: local.bindMode,
-              // bindMode が無い設定では allowExternal が公開範囲を決めるため、これもローカルの値を保持する
-              allowExternal: local.allowExternal
-            } as never);
-          } else if (key === 'player') {
-            const incoming = payload.config[key] as Record<string, unknown>;
-            const { commentWindowBounds, windowBounds } = store.get('player');
-            const { commentWindowBounds: _cb, windowBounds: _wb, ...rest } = incoming;
-            store.set('player', {
-              ...rest,
-              ...(commentWindowBounds ? { commentWindowBounds } : {}),
-              ...(windowBounds ? { windowBounds } : {})
-            } as never);
-          } else {
-            store.set(key, payload.config[key] as never);
-          }
-        }
+        if (!(key in payload.config)) continue;
+        const incoming = shareableConfig(key, payload.config[key]);
+        const local = store.get(key) as Record<string, unknown>;
+        const kept = (LOCAL_ONLY_FIELDS[key] as string[] | undefined)?.filter((f) => local[f] !== undefined) ?? [];
+        store.set(key, (kept.length > 0 ? { ...(incoming as object), ...Object.fromEntries(kept.map((f) => [f, local[f]])) } : incoming) as never);
       }
       // 古い版で作ったバックアップには、後から増えた項目が無い
       fillConfigDefaults();
@@ -919,7 +914,12 @@ function parseBackupPayload(raw: string): BackupPayload {
   expectString(root.appVersion, 'appVersion');
   expectObject(root.scope, 'scope');
 
-  if (root.config !== undefined) expectObject(root.config, 'config');
+  if (root.config !== undefined) {
+    const config = expectObject(root.config, 'config');
+    for (const key of Object.keys(LOCAL_ONLY_FIELDS)) {
+      if (config[key] !== undefined) expectObject(config[key], `config.${key}`);
+    }
+  }
 
   if (root.ngList !== undefined) {
     const ngList = expectObject(root.ngList, 'ngList');
