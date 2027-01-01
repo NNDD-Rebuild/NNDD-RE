@@ -22,7 +22,7 @@ MineAP氏作のNNDD（Adobe AIR/ActionScript）を **Electron + TypeScript + Rea
 - ニコニココメント付き動画プレイヤー (Canvas APIで流れるコメント描画)
 - 再生コントロール強化 (画質切替、倍速再生 0.25x〜2.0x、音声のみ再生モード)
 - 連続再生強化 (残り5秒での自動プリロード、スキップボタン、検索結果・自作プレイリスト・フォルダの連続再生、再生中の一覧の並べ替え、全体リピート)
-- マイリスト・チャンネル・コミュニティ・ユーザー投稿・シリーズ取得 (シリーズはページネーション対応、マイリスト名はインライン編集可)
+- マイリスト・チャンネル・ユーザー投稿・シリーズ取得 (シリーズは全件をまとめて取得、マイリスト名はインライン編集可)
 - チャンネル動画対応 (CHバッジ表示)
 - フォロー中フィード (フォロー中ユーザーの新着動画、フォロー中チャンネルの動画)
 - ニコニコ生放送の視聴 (リアルタイム/タイムシフト/追っかけ再生、コメント表示・投稿、録画予約、放送のダウンロード)
@@ -61,7 +61,7 @@ Electron 43 (デスクトップ基盤)
 ├─ @bufbuild/protobuf (生放送コメント NDGR)
 ├─ @xpadev-net/niconicomments (コメント描画エンジン)
 ├─ tough-cookie (Cookie永続化)
-├─ fast-xml-parser (RSS/コメントXML解析)
+├─ fast-xml-parser (コメントXML・本家NNDDのデータの解析)
 ├─ electron-updater (自動更新)
 ├─ zustand (状態管理)
 └─ ほか: @tanstack/react-virtual, @xhayper/discord-rpc, @aptabase/electron, mediabunny, qrcode
@@ -83,10 +83,10 @@ src/
 │   │   ├── history/           ニコニコ視聴履歴
 │   │   ├── live/              生放送 (視聴API / NDGRコメント / 録画予約 / 放送DL、gen/ は protobuf 生成物)
 │   │   ├── ng/                アカウント側NGとの同期
-│   │   ├── search/            検索API (snapshot v2)
+│   │   ├── search/            検索API (snapshot v2 / nvapi)
 │   │   ├── series/            シリーズ取得
 │   │   ├── mylist/            マイリストAPI (nvapi v2)
-│   │   ├── ranking/           ランキングRSS
+│   │   ├── ranking/           ランキング (ランキングページの JSON)
 │   │   ├── follow/            フォロー中フィード
 │   │   ├── ConnectionDiag.ts  接続診断
 │   │   └── MaintenanceMonitor.ts  メンテナンス検知
@@ -96,21 +96,23 @@ src/
 │   ├── discord/               Discord Rich Presence
 │   ├── import/                本家NNDDのライブラリ取り込み
 │   ├── notification/          Webhook 通知
-│   ├── protocol/              nndd-re-cmd プロトコル
+│   ├── protocol/              nndd-re-cmd プロトコル / NNDD へのログイン情報の受け渡し
 │   ├── telemetry/             匿名利用統計
 │   ├── workers/               画像キャッシュ等のワーカー
-│   ├── library/                LibraryScanner
+│   ├── library/                LibraryScanner / VideoEditor (動画を編集) / プレイリストの m3u
 │   ├── player/                 PlayerManager / カスタムプロトコル / HLSプロキシ
 │   ├── server/                 内蔵HTTPサーバー / LANライブラリクライアント
 │   ├── tray/                   システムトレイ
 │   ├── update/                 自動更新
-│   ├── config/                 電子ストア設定
+│   ├── config/                 設定 (electron-store)
 │   ├── ipc/                    IPC登録
 │   └── util/                   Logger, BinaryInstaller (yt-dlp/FFmpeg管理)
 ├── preload/                   contextBridge IPC API
 ├── renderer/                  React UI
 │   ├── App.tsx                メインウィンドウ (10タブ)
 │   ├── PlayerApp.tsx          プレイヤーウィンドウ
+│   ├── CommentApp.tsx         コメント一覧の浮動ウィンドウ
+│   ├── CommentXmlApp.tsx      コメントファイル (XML) ビューア
 │   ├── components/
 │   │   ├── ranking/           ランキング
 │   │   ├── search/            検索
@@ -121,6 +123,7 @@ src/
 │   │   ├── history/           履歴
 │   │   ├── live/              生放送 (一覧/視聴/コメント)
 │   │   ├── stats/             統計
+│   │   ├── import/            本家NNDDからの移行の案内ダイアログ
 │   │   ├── telemetry/         利用統計の確認ダイアログ
 │   │   ├── settings/          設定 (12サブタブ、githubSync/ サブフォルダ含む)
 │   │   ├── player/            VideoPlayer / CommentOverlay / CommentRenderer / CommentList / NgListDialog
@@ -179,7 +182,7 @@ npm run tc:all
 npm run build        # 全プラットフォーム共通ビルド
 npm run dist:win     # Windowsインストーラ (.exe)
 npm run dist:mac     # macOS DMG
-npm run dist:linux   # Linux AppImage
+npm run dist:linux   # Linux AppImage / deb / rpm / tar.gz
 ```
 
 成果物は `dist/` フォルダに出力されます。
@@ -205,13 +208,13 @@ Space / F / M / V / ←→ / ↑↓ など。一覧は [プレイヤー](https:/
 
 ## 内蔵HTTPサーバー (他アプリ連携)
 
-設定 → 外部ツール・連携 → サーバー・LAN「起動」をクリックすると `http://127.0.0.1:12345/` で稼働します。エンドポイント一覧は [内蔵HTTPサーバー連携](https://nndd-rebuild.github.io/NNDD-RE/http-server-integration/) を参照してください。
+設定 → 外部ツール・連携 → サーバー・LAN「起動」をクリックすると `http://127.0.0.1:12345/` で稼働します。使い方は [内蔵HTTPサーバー・LAN共有](https://nndd-rebuild.github.io/NNDD-RE/http-server-integration/)、主なエンドポイントは [dev_readme.md](dev_readme.md) の `NnddHttpServer` を参照してください。
 
 ## アーキテクチャの要点
 
 ### 動画の再生とダウンロード
 
-再生 (ストリーミング) は hls.js が niconico CDN に直接アクセスするため、常に yt-dlp・FFmpeg は不要です。ダウンロードも既定の設定では内蔵の方式で動作し、外部ツールは不要です。詳細な経路図は [トラブルシューティング](https://nndd-rebuild.github.io/NNDD-RE/troubleshooting/) を参照してください。
+再生 (ストリーミング) は hls.js が niconico CDN に直接アクセスするため、常に yt-dlp・FFmpeg は不要です。ダウンロードも既定の設定では内蔵の方式で動作し、外部ツールは不要です。設定ごとの動作の違いは [トラブルシューティング](https://nndd-rebuild.github.io/NNDD-RE/troubleshooting/) を参照してください。
 
 ### コメント描画
 
