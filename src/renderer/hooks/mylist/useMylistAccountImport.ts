@@ -52,7 +52,8 @@ export function useMylistAccountImport({
     setAccountError(null);
     setImportingIds((prev) => new Set(prev).add(ml.myListUrl));
     try {
-      await window.nndd.invoke(IpcChannel.MYLIST_ADD, ml);
+      const { existing } = await window.nndd.invoke<{ existing: string | null }>(IpcChannel.MYLIST_ADD, ml);
+      if (existing !== null && seq === accountSeqRef.current) setAccountError(`「${ml.myListName}」は、「${existing}」としてすでに登録されています`);
       reloadMylists();
     } catch (e) {
       if (seq === accountSeqRef.current) setAccountError(`「${ml.myListName}」を登録できませんでした: ${toUserFriendlyErrorMessage(e)}`);
