@@ -99,7 +99,7 @@ export function useJumpCommand({
 }
 
 /**
- * owner コメントの ＠CM (ユーザーニコ割): 指定 vpos に達したらニコ割を動画上部に表示する。
+ * owner コメントの ＠CM (ユーザーニコ割): 指定 vpos に達したらニコ割を動画上部に表示する。巻き戻して再び達したら、もう一度表示する。
  * 書式: ＠CM nm12345 [再生|停止] [hhmm]。「停止」ならニコ割の間は本編を止める (本家NNDD準拠)。
  * 時刻 (hhmm) があれば時報で、そのコメントの位置を過ぎたあと、再生中に時計がその時刻になったら表示する。
  * ニコ割SWFはローカル再生時のみ手元にある (本家NNDDで保存した動画)。
@@ -194,8 +194,17 @@ export function useNicowari({
       chimedRef.current = hhmm;
       play(chime);
     };
+    // ニコ割の位置より前へ戻ったら、再び通過したときに表示する (＠ジャンプと同じ)
+    const onSeeked = (): void => {
+      const nowMs = video.currentTime * 1000;
+      for (const c of cms) if (c.vposMs > nowMs) triggered.delete(c.no);
+    };
     video.addEventListener('timeupdate', onTime);
-    return () => video.removeEventListener('timeupdate', onTime);
+    video.addEventListener('seeked', onSeeked);
+    return () => {
+      video.removeEventListener('timeupdate', onTime);
+      video.removeEventListener('seeked', onSeeked);
+    };
   }, [video, videoSeq, comments, nicowariFiles, enabled, isLocal]);
 
   const endNicowari = useCallback((): void => {
