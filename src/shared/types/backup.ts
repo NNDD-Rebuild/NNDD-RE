@@ -54,6 +54,8 @@ export interface SyncProfile {
   pendingUploadHash?: string;
   /** 最後に同期したときの Gist の版。これと違えば、別の PC が更新している */
   lastSyncedRevision?: string;
+  /** 過去の版を復元したままか。古い内容を最新の版として送らないよう、手動でアップロード・ダウンロードするまで自動アップロードを止める */
+  restoredPastRevision?: boolean;
   /** 自動アップロードを止めている理由。手動でアップロード・ダウンロードすると消える */
   autoUploadBlocked?: string;
 }

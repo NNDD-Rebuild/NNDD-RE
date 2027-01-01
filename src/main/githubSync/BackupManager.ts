@@ -26,6 +26,9 @@ const CLOCK_SKEW_MS = 5 * 60_000;
  */
 const SYNC_LOCK = 'github-sync';
 
+const RESTORED_PAST_MESSAGE =
+  '過去の版を復元したため、自動アップロードを止めています。今の内容を最新の版にするにはアップロード、復元をやめて最新の版に戻すにはダウンロードを行ってください';
+
 /**
  * バックアップに含める設定キーのホワイトリスト。
  * 機微情報 (auth.*, developer.*, githubSync.*) と端末固有パス (libraryRoot 等)、
@@ -120,6 +123,7 @@ export class BackupManager {
       lastUploadedContentHash: undefined,
       pendingUploadHash: undefined,
       lastSyncedRevision: undefined,
+      restoredPastRevision: undefined,
       autoUploadBlocked: undefined
     });
   }
@@ -525,6 +529,7 @@ export class BackupManager {
         lastUploadedContentHash: hash,
         pendingUploadHash: undefined,
         lastSyncedRevision: gist.revision,
+        restoredPastRevision: undefined,
         autoUploadBlocked: undefined
       });
       return { ok: true, gistUrl: gist.htmlUrl };
@@ -557,7 +562,7 @@ export class BackupManager {
 
   /**
    * 復元したあとに、同期の記録を更新する。
-   * @param isLatest 最新の版を復元したか。過去の版なら Gist と内容が違うので、次の自動アップロードで送られるようにする
+   * @param isLatest 最新の版を復元したか。過去の版なら、自動アップロードを止める
    */
   private markDownloaded(profile: SyncProfile, revision: string | undefined, isLatest: boolean): void {
     this.updateProfile(profile.id, {
@@ -567,7 +572,8 @@ export class BackupManager {
       lastSyncedAt: new Date().toISOString(),
       lastSyncDirection: 'download',
       lastSyncedRevision: revision,
-      autoUploadBlocked: undefined
+      restoredPastRevision: isLatest ? undefined : true,
+      autoUploadBlocked: isLatest ? undefined : RESTORED_PAST_MESSAGE
     });
   }
 
@@ -623,9 +629,10 @@ export class BackupManager {
     return `${GitHubApi.BACKUP_DESCRIPTION_PREFIX}: ${profile.name}`;
   }
 
-  /** 自動アップロードで、別の PC の内容を上書きしてしまう場合に、その理由を返す。問題なければ null */
+  /** 自動アップロードで、別の PC の内容や新しい版を上書きしてしまう場合に、その理由を返す。問題なければ null */
   private async findUploadConflict(token: string, profile: SyncProfile): Promise<string | null> {
     if (!profile.gistId) return null;
+    if (profile.restoredPastRevision) return RESTORED_PAST_MESSAGE;
     if (!profile.lastSyncedAt) {
       return 'この PC ではまだ一度も同期していないため、自動アップロードを止めています。ダウンロードかアップロードを手動で行ってください';
     }

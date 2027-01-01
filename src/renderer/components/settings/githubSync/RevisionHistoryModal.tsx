@@ -71,7 +71,7 @@ export function RevisionHistoryModal({
         </div>
 
         <Hint className="mb-3">
-          過去のバックアップ内容をローカルへ復元します。Gist自体(リモート)は変更されません。
+          過去のバックアップ内容をローカルへ復元します。Gist自体(リモート)は変更されません。復元したあとは、手動でアップロードかダウンロードをするまで、自動アップロードを止めます。
         </Hint>
 
         {error && <StatusText kind="error">{error}</StatusText>}
