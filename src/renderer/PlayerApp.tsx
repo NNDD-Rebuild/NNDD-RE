@@ -379,6 +379,8 @@ export default function PlayerApp(): JSX.Element {
     updateFolderVideos([]);
     setAvailableQualities([]);
     setSelectedQualityId(null);
+    // 「履歴を残して再生」の許可は、その動画だけのもの。次の動画へ持ち越さない
+    forceAllowHistoryRef.current = false;
   };
 
   /** 再生できないとき: 連続再生中なら次へスキップ、そうでなければエラー表示 */
