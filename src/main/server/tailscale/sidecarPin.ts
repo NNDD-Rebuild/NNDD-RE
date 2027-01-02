@@ -17,12 +17,12 @@ export interface SidecarPin {
 }
 
 export const SIDECAR_PIN: SidecarPin = {
-  version: 'v0.1.4',
+  version: 'v0.1.5',
   assets: {
-    'nndd-re-tailscale-windows-amd64.exe': '2d107571ffda06b56be116a3e4a0e24b014573d5cf6581556439fe012a3b5f74',
-    'nndd-re-tailscale-darwin-amd64': '26785328630988d3af484437571ca6ed72ebd8679db087c8ace3bdc9e87e26a3',
-    'nndd-re-tailscale-darwin-arm64': 'ba879bb6bb457ef03c9d8f891f0c70171df8f8b6b446ac81446ad14f1519951f',
-    'nndd-re-tailscale-linux-amd64': '97240d07fc116722f0e3a9ec429329cdc5a53b52186bddbef69587d23dab9964'
+    'nndd-re-tailscale-windows-amd64.exe': 'c4a3cc804ac662582c6fc5e68b30e27060e65e4917bb4eb1d76c54b1b483fb99',
+    'nndd-re-tailscale-darwin-amd64': 'fbd079d9e0f288e730283a78d6583ef8a5d5cb1e7749f21b11f3e2b85eeae3b1',
+    'nndd-re-tailscale-darwin-arm64': 'af54c612aafd62dd0d5208f1d7ba8c55e099f9b53a275341e2ab90aa6302ca2b',
+    'nndd-re-tailscale-linux-amd64': '59c1d9f181d2a7afc0b84f5a0490191c6bb514c4f2d2b193004c0cfb8c7859c8'
   }
 };
 
